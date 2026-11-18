@@ -9,8 +9,9 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 
 - [x] **A-01 Repository skeleton v0.4.** AGENTS.md, CLAUDE.md, skills, design check, template, CI, prototype Core and example.
   - Accept: `pytest -q` green, `design_check.py` shows only known failures (D-003 native backend), `examples/weather` builds for `blackpill_f411ce` and `esp32dev`.
-- [ ] **A-02 Core basics + native backend.** `Pin`, `I2c`, `I2cDevice`, `Every`, `log`, `vr::format`, `vr::begin`; `src/backends/native.cpp` with a fake I2C bus that replays recorded transactions; Unity tests (`pio test -e native`).
+- [x] **A-02 Core basics + native backend.** `Pin`, `I2c`, `I2cDevice`, `Every`, `log`, `vr::format`, `vr::begin`; `src/backends/native.cpp` with a fake I2C bus that replays recorded transactions; Unity tests (`pio test -e native`).
   - Accept: D-003 passes; `vr::format` tests cover `%d %u %x %s %c %% %.Nf`, negative numbers, rounding, truncation.
+  - Done 2026-11-19: `tests/native` 28 tests green with ASan + UBSan; BME280 checked against an independent model; change note 0002.
 - [ ] **A-03 SPI and UART.** `Spi`, `SpiDevice{bus, cs, vr::mhz(n), vr::SpiMode0}`, `Uart` with `read(buf, timeout_ms)`, `available()`, `read_line()`.
   - Accept: native tests; builds on both chips.
 - [ ] **A-04 STM32 families.** `chipdata/families.json` drives `tools/verino_pre.py`; generated `vr_hal.h` selects the HAL header; stand-alone backend supports only the phase A boards (F411) and says so at compile time for others.
@@ -31,3 +32,6 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 ## Parked
 
 - (add out-of-scope findings here, one line each)
+- `VR_I2C_TRACE` on hardware backends: log I2C transactions in the replay-script format so hardware runs become native tests (A-12, change note 0002).
+- Template: add an `[env:native]` test environment and a sample test to `template/` (A-08).
+- SSD1306 native test with a recorded init sequence (A-09, together with the verino-drivers port).
