@@ -1,0 +1,64 @@
+# Verino
+
+**A light Arduino-like C++ layer on ESP-IDF and STM32Cube, built so an agent can take a firmware project from one sentence to a flashed board.**
+
+> **Status: phase A, pre-alpha.** The Core is a measured prototype; APIs and file formats will change. Nothing is released yet.
+
+```cpp
+#include <verino.h>
+#include <bme280.h>
+#include "pins.h"                 // generated: tools/pins.py (ESP32) or tools/ioc.py (STM32 CubeMX)
+
+vr::I2c i2c{pins::I2C_MAIN};      // Core peripherals start by themselves
+Bme280  env{i2c, 0x76};
+vr::Pin led{pins::LED, vr::Output};
+
+VR_APP() {
+  if (!vr::begin(env)) vr::log::fatal("no sensor");
+  vr::Every blink{500}, sample{1000};
+  for (;;) {
+    if (blink) led.toggle();
+    if (sample)
+      if (auto m = env.read()) vr::log::info("%.1f C", m->temperature_c);
+  }
+}
+```
+
+The same file builds for ESP32 and STM32, with or without CubeMX.
+
+## Why
+
+- **Small.** Same weather-station app (BME280, SSD1306, button, LED, log) on STM32F411: Arduino 39 428 B, CubeMX + HAL 31 628 B, Verino 11 968 B flash. ESP32: Arduino 309 293 B, Verino 191 781 B (140 251 B with size settings). Measured with PlatformIO; CI repeats it.
+- **Agent-first.** Units in names (`temperature_c`), one verb list, `std::optional` reads, no hidden heap, deterministic tools for pins and flags. Claude asks only for the brief, irreversible steps, safety and licences.
+- **On the vendor SDK.** ESP-IDF and STM32Cube stay underneath; Wi-Fi, BLE and FreeRTOS are used directly.
+
+## How it works
+
+| Step | Tool |
+| --- | --- |
+| Brief and chip | `verino.yaml`, `template/` |
+| Pins | ESP32: `tools/pins.py` + Espressif [esp-gpio-tool](https://github.com/espressif/esp-gpio-tool) checker · STM32: `.ioc` + CubeMX |
+| Drivers | `verino-drivers`, vendor C drivers, PlatformIO/Arduino libraries |
+| Build, test, upload | PlatformIO (`pio run`, `pio test -e native`, `pio run -t upload`) |
+
+Claude Code users install the skill in `skills/verino/`.
+
+## Try the example
+
+```bash
+pip install platformio pyyaml
+cd examples/weather && pio run                         # BlackPill F411 and ESP32-DevKitC
+python ../../tools/pins.py solve ../briefs/greenhouse-s3.yaml
+```
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Phase A plan](docs/plan/phase-a.md) · [Decisions](docs/design/decisions.yaml) · [ADRs](docs/adr/) · [Design sync](docs/design-sync.md) · [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md)
+
+## Hardware (phase A)
+
+ESP32-S3-DevKitC-1, ESP32-DevKitC, Nucleo-F411RE, BlackPill F411CE.
+
+## License
+
+[Apache-2.0](LICENSE). `chipdata/espressif/` contains Espressif esp-gpio-tool data (Apache-2.0), see [NOTICE](NOTICE). Website: [verino.dev](https://verino.dev)

@@ -1,0 +1,13 @@
+# Board data that the chip data (chipdata/espressif, from esp-gpio-tool) cannot know.
+# Source: ESP32-DevKitC V4 user guide (Espressif), module ESP32-WROOM-32.
+board: esp32dev
+chip: esp32
+soc: ESP32-D0WD-V3
+module_reserved: {6: flash, 7: flash, 8: flash, 9: flash, 10: flash, 11: flash}   # not in the chip data
+taken:
+  1: console U0TXD
+  3: console U0RXD
+prefer:
+  i2c_sda: 21
+  i2c_scl: 22
+  led: 2

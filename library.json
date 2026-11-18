@@ -1,0 +1,20 @@
+{
+  "name": "verino",
+  "version": "0.1.0-dev",
+  "description": "Light Arduino-like C++17 API on ESP-IDF and STM32Cube, built for autonomous agents.",
+  "keywords": "esp32, stm32, esp-idf, stm32cube, hal, drivers, arduino",
+  "homepage": "https://verino.dev",
+  "license": "Apache-2.0",
+  "frameworks": ["espidf", "stm32cube"],
+  "platforms": ["espressif32", "ststm32"],
+  "headers": "verino.h",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "extraScript": "tools/library_build.py",
+    "libArchive": false
+  },
+  "export": {
+    "exclude": ["bench", "tests", "docs", ".github", ".claude", "chipdata/espressif/*.yaml"]
+  }
+}

@@ -1,0 +1,2 @@
+# Verino defaults (design v0.4): -Og is the ESP-IDF default, Verino builds for size.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

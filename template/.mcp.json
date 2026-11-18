@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "esp-gpio": {
+      "command": "python",
+      "args": ["-m", "esp_gpio_tool_cli.ai_agent.mcp_gpio_server"],
+      "_comment": "Espressif esp-gpio-tool MCP server: pip install 'esp-gpio-tool[mcp]'. Verify the module path against the package README (task A-06)."
+    }
+  }
+}

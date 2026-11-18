@@ -1,0 +1,18 @@
+{
+  "_comment": "Read by tools/verino_pre.py and CI. Source: design v0.4, section 'Chip families'.",
+  "stm32": {
+    "toolchain": "platformio/toolchain-gccarmnoneeabi@~1.120301.0",
+    "cxxflags": ["-std=gnu++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fno-use-cxa-atexit"],
+    "fpu": {
+      "cortex-m0": [], "cortex-m0plus": [], "cortex-m3": [],
+      "cortex-m4": ["-mfloat-abi=hard", "-mfpu=fpv4-sp-d16"],
+      "cortex-m7": ["-mfloat-abi=hard", "-mfpu=fpv5-sp-d16"],
+      "cortex-m33": ["-mfloat-abi=hard", "-mfpu=fpv5-sp-d16"]
+    },
+    "i2c_peripheral": {"v1_clockspeed": ["STM32F1", "STM32F2", "STM32F4", "STM32L1"], "v2_timing": ["STM32F0", "STM32F3", "STM32F7", "STM32G0", "STM32G4", "STM32H7", "STM32L0", "STM32L4", "STM32U5", "STM32WB"]}
+  },
+  "esp32": {
+    "sdkconfig_defaults": ["CONFIG_COMPILER_OPTIMIZATION_SIZE=y"],
+    "pin_data": "chipdata/espressif (esp-gpio-tool targets, Apache-2.0)"
+  }
+}

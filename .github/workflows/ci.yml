@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pyyaml pytest
+      - run: pytest -q
+      - name: design check
+        run: python tools/design_check.py --allow-file .github/design-check-allow.txt
+      - name: pin solver on example briefs
+        run: |
+          for b in examples/briefs/*.yaml; do python tools/pins.py solve "$b" --check-yaml "build/$(basename "$b")"; done
+      - name: esp-gpio-tool check
+        continue-on-error: true   # becomes blocking in task A-06
+        run: |
+          pip install esp-gpio-tool
+          for f in build/*.yaml; do espins-cli check "$f"; done
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [blackpill_f411ce, esp32dev]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ matrix.env }}-${{ hashFiles('examples/weather/platformio.ini') }}
+      - run: pip install platformio
+      - name: build
+        working-directory: examples/weather
+        run: pio run -e ${{ matrix.env }}
+      - name: size
+        working-directory: examples/weather
+        run: pio run -e ${{ matrix.env }} -t size | tee "size-${{ matrix.env }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: size-${{ matrix.env }}
+          path: examples/weather/size-${{ matrix.env }}.txt

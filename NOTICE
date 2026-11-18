@@ -1,0 +1,6 @@
+Verino
+Copyright 2026 The Verino contributors
+
+This product includes data from ESP GPIO Tool (https://github.com/espressif/esp-gpio-tool),
+Copyright 2024-2026 Espressif Systems (Shanghai) CO LTD, licensed under the Apache License 2.0.
+Files: chipdata/espressif/*.yaml (unchanged copies; see chipdata/espressif/UPSTREAM_COMMIT).

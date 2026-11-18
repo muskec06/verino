@@ -1,0 +1,9 @@
+project: my-device
+board: esp32-s3-devkitc-1
+wifi: false
+devices:
+  - {name: env, driver: bme280, bus: i2c, address: 0x76}
+pins:
+  - {name: i2c_sda, role: i2c_sda}
+  - {name: i2c_scl, role: i2c_scl}
+  - {name: led, role: output}

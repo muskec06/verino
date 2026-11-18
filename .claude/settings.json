@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(pio run:*)", "Bash(pio test:*)", "Bash(pio check:*)", "Bash(pio pkg:*)", "Bash(pio boards:*)", "Bash(pio project:*)",
+      "Bash(python tools/*)", "Bash(python3 tools/*)", "Bash(pytest:*)", "Bash(python -m pytest:*)",
+      "Bash(git status)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git mv:*)",
+      "WebSearch", "WebFetch"
+    ],
+    "ask": [
+      "Bash(pio run -t upload:*)", "Bash(pio run --target upload:*)",
+      "Bash(git push:*)", "Bash(gh pr create:*)", "Bash(gh release:*)", "Bash(pio pkg publish:*)", "Bash(twine:*)"
+    ]
+  }
+}

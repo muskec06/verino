@@ -1,0 +1,15 @@
+# Board data that the chip data (chipdata/espressif, from esp-gpio-tool) cannot know.
+# Source: ESP32-S3-DevKitC-1 user guide (Espressif), module ESP32-S3-WROOM-1-N8R8.
+board: esp32-s3-devkitc-1
+chip: esp32s3
+soc: ESP32-S3R8          # octal PSRAM inside the module -> GPIO33..37 reserved by the chip data
+module_reserved: {26: flash, 27: flash, 28: flash, 29: flash, 30: flash, 31: flash, 32: flash}
+taken:
+  48: on-board RGB LED (WS2812)
+  43: console U0TXD
+  44: console U0RXD
+  19: USB D-
+  20: USB D+
+prefer:
+  i2c_sda: 8
+  i2c_scl: 9
