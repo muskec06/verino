@@ -3,7 +3,20 @@
   "version": "0.1.0-dev",
   "description": "BME280 driver for Verino (prototype; moves to verino-drivers)",
   "license": "Apache-2.0",
-  "frameworks": ["espidf", "stm32cube"],
-  "dependencies": [{ "name": "verino" }],
-  "verino": { "level": "build", "bus": "i2c", "io_voltage": "3.3" }
+  "frameworks": "*",
+  "dependencies": [
+    {
+      "name": "verino"
+    }
+  ],
+  "verino": {
+    "level": "build",
+    "bus": "i2c",
+    "io_voltage": "3.3"
+  },
+  "platforms": [
+    "espressif32",
+    "ststm32",
+    "native"
+  ]
 }

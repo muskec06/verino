@@ -5,8 +5,12 @@
   "keywords": "esp32, stm32, esp-idf, stm32cube, hal, drivers, arduino",
   "homepage": "https://verino.dev",
   "license": "Apache-2.0",
-  "frameworks": ["espidf", "stm32cube"],
-  "platforms": ["espressif32", "ststm32"],
+  "frameworks": "*",
+  "platforms": [
+    "espressif32",
+    "ststm32",
+    "native"
+  ],
   "headers": "verino.h",
   "build": {
     "srcDir": "src",
@@ -15,6 +19,13 @@
     "libArchive": false
   },
   "export": {
-    "exclude": ["bench", "tests", "docs", ".github", ".claude", "chipdata/espressif/*.yaml"]
+    "exclude": [
+      "bench",
+      "tests",
+      "docs",
+      ".github",
+      ".claude",
+      "chipdata/espressif/*.yaml"
+    ]
   }
 }

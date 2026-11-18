@@ -1,0 +1,136 @@
+// Core basics on the native backend: Pin, interrupts, Every, AutoBegin, vr::begin, log.
+#include <unity.h>
+#include <verino.h>
+#include <verino_native.h>
+#include <csetjmp>
+#include <cstring>
+
+namespace native = vr::native;
+
+// Global Core objects register themselves for AutoBegin, as in an application.
+vr::Pin led{2, vr::Output};
+vr::Pin btn{13, vr::InputPullup};
+vr::I2c bus{0};
+
+void setUp() { native::log_quiet(true); }
+void tearDown() {}
+
+static void test_autobegin_starts_core_objects() {
+  native::reset();
+  TEST_ASSERT_FALSE(native::pin_configured(2));
+  TEST_ASSERT_TRUE(vr::detail::AutoBegin::begin_all());
+  TEST_ASSERT_TRUE(native::pin_configured(2));
+  TEST_ASSERT_EQUAL(vr::Output, native::pin_mode(2));
+  TEST_ASSERT_EQUAL(vr::InputPullup, native::pin_mode(13));
+  TEST_ASSERT_TRUE(btn.read());  // pull-up idles high
+}
+
+static void test_pin_output() {
+  native::reset();
+  led.begin();
+  led.high();
+  TEST_ASSERT_TRUE(native::pin_level(2));
+  led.toggle();
+  TEST_ASSERT_FALSE(led.read());
+  led.write(true);
+  TEST_ASSERT_TRUE(led.read());
+  led.low();
+  TEST_ASSERT_FALSE(native::pin_level(2));
+}
+
+static int falls = 0, rises = 0;
+static void test_pin_interrupts() {
+  native::reset();
+  btn.begin();
+  falls = rises = 0;
+  btn.on_falling([](void* ctx) { ++*static_cast<int*>(ctx); }, &falls);
+  btn.on_rising([](void*) { ++rises; });
+  native::drive(13, false);
+  native::drive(13, false);  // no edge, no call
+  native::drive(13, true);
+  TEST_ASSERT_EQUAL(1, falls);
+  TEST_ASSERT_EQUAL(1, rises);
+}
+
+static void test_every_is_non_blocking() {
+  native::reset();
+  vr::Every tick{100};
+  TEST_ASSERT_FALSE(bool(tick));  // first period has not passed
+  native::advance_ms(99);
+  TEST_ASSERT_FALSE(bool(tick));
+  native::advance_ms(1);
+  TEST_ASSERT_TRUE(bool(tick));
+  TEST_ASSERT_FALSE(bool(tick));  // fires once per period
+  native::advance_ms(250);
+  TEST_ASSERT_TRUE(bool(tick));   // late check fires once, no burst
+  TEST_ASSERT_FALSE(bool(tick));
+}
+
+static void test_every_survives_millis_wrap() {
+  native::reset();
+  native::set_micros(0xFFFFFFFFu - 50000);  // ~50 ms before the 32-bit micros wrap
+  vr::Every tick{10};
+  (void)bool(tick);
+  native::advance_ms(10);
+  TEST_ASSERT_TRUE(bool(tick));
+}
+
+static void test_delay_advances_clock() {
+  native::reset();
+  vr::delay_ms(5);
+  vr::delay_us(250);
+  TEST_ASSERT_EQUAL_UINT32(5, vr::millis());
+  TEST_ASSERT_EQUAL_UINT32(5250, vr::micros());
+}
+
+struct Good { static constexpr const char* kName = "GOOD"; int calls = 0; bool begin() { return ++calls > 0; } };
+struct Bad { static constexpr const char* kName = "BAD"; int calls = 0; bool begin() { ++calls; return false; } };
+
+static void test_begin_starts_all_and_names_failures() {
+  native::reset();
+  Good a, c;
+  Bad b;
+  TEST_ASSERT_FALSE(vr::begin(a, b, c));
+  TEST_ASSERT_EQUAL(1, a.calls);
+  TEST_ASSERT_EQUAL(1, b.calls);
+  TEST_ASSERT_EQUAL(1, c.calls);  // a failure does not stop the others
+  TEST_ASSERT_EQUAL_STRING("[E] BAD failed to start\n", native::log_text());
+  TEST_ASSERT_TRUE(vr::begin(a, c));
+}
+
+static void test_log_format() {
+  native::reset();
+  vr::log::info("T: %.1f C", 21.46);
+  vr::log::error("code %d", -3);
+  TEST_ASSERT_EQUAL_STRING("[I] T: 21.5 C\n[E] code -3\n", native::log_text());
+}
+
+static std::jmp_buf fatal_jump;
+static char fatal_msg[64];
+static void test_fatal_calls_handler() {
+  native::reset();
+  native::set_fatal_handler([](const char* m) {
+    std::strncpy(fatal_msg, m, sizeof fatal_msg - 1);
+    std::longjmp(fatal_jump, 1);
+  });
+  if (setjmp(fatal_jump) == 0) {
+    vr::log::fatal("no sensor %d", 2);
+    TEST_FAIL_MESSAGE("fatal returned");
+  }
+  TEST_ASSERT_EQUAL_STRING("[F] no sensor 2\n", fatal_msg);
+  native::set_fatal_handler(nullptr);
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_autobegin_starts_core_objects);
+  RUN_TEST(test_pin_output);
+  RUN_TEST(test_pin_interrupts);
+  RUN_TEST(test_every_is_non_blocking);
+  RUN_TEST(test_every_survives_millis_wrap);
+  RUN_TEST(test_delay_advances_clock);
+  RUN_TEST(test_begin_starts_all_and_names_failures);
+  RUN_TEST(test_log_format);
+  RUN_TEST(test_fatal_calls_handler);
+  return UNITY_END();
+}

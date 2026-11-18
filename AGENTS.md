@@ -47,7 +47,7 @@ examples/briefs/         verino.yaml examples for the pin solver
 template/                files copied into a new user project
 skills/verino/           user-facing skill (installed into Claude Code by users)
 .claude/                 settings, commands (/change-note, /handoff, /design-check), skills (design-sync, port-driver)
-tests/                   pytest for tools/
+tests/                   pytest for tools/; tests/native/ PlatformIO Unity tests on the host
 docs/                    design/, adr/, plan/, changes/, STATUS.md, design-sync.md
 ```
 
@@ -58,6 +58,8 @@ Ask before adding a top-level folder that is not in this list (`bench/` is plann
 ```bash
 pip install pyyaml pytest platformio          # tools and build
 pytest -q                                     # tools tests
+cd tests/native && pio test -e native         # Core + driver tests on the host
+python tests/native/bme280_reference.py       # regenerate the BME280 replay data
 python tools/design_check.py                  # design conformance
 python tools/pins.py solve examples/briefs/greenhouse-s3.yaml
 cd examples/weather && pio run                # both boards
