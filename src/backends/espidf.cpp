@@ -1,3 +1,5 @@
+// ESP-IDF backend (ESP-IDF 5.x: i2c_master, spi_master, uart drivers). Apache-2.0.
+// Pins come from the bus descriptors in pins.h; the GPIO matrix routes any pin.
 #if defined(ESP_PLATFORM)
 #include "verino.h"
 #include <stdio.h>
@@ -5,27 +7,71 @@
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/spi_master.h"
+#include "driver/uart.h"
 #include "esp_timer.h"
 #include "rom/ets_sys.h"
 
 namespace verino {
 namespace {
-i2c_master_bus_handle_t g_bus;
-struct Dev { uint8_t addr; i2c_master_dev_handle_t h; };
-Dev g_dev[8];
-uint8_t g_ndev = 0;
-uint32_t g_hz = 400000;
-uint32_t g_out = 0;  // output latch for toggle()
+constexpr uint32_t kBusTimeoutMs = 50;
+uint32_t g_out[2] = {};  // output latches for toggle(), GPIO 0..63
 
-i2c_master_dev_handle_t dev(uint8_t addr) {
-  for (uint8_t i = 0; i < g_ndev; ++i) if (g_dev[i].addr == addr) return g_dev[i].h;
-  if (g_ndev == 8) return nullptr;
-  i2c_device_config_t c{}; c.dev_addr_length = I2C_ADDR_BIT_LEN_7; c.device_address = addr; c.scl_speed_hz = g_hz;
-  i2c_master_dev_handle_t h; if (i2c_master_bus_add_device(g_bus, &c, &h) != ESP_OK) return nullptr;
-  g_dev[g_ndev++] = {addr, h};
+Err map(esp_err_t e) {
+  return e == ESP_OK ? Err::Ok : e == ESP_ERR_TIMEOUT ? Err::Timeout
+       : e == ESP_ERR_INVALID_ARG || e == ESP_ERR_INVALID_STATE ? Err::Invalid : Err::Nack;
+}
+int pin_or_none(PinId p) { return p == kNoPin ? -1 : int(p); }
+
+// I2C: one master bus per port, devices added on first use.
+struct I2cPort {
+  i2c_master_bus_handle_t bus = nullptr;
+  uint32_t hz = 400000;
+  struct Dev { uint8_t addr; i2c_master_dev_handle_t h; } dev[8];
+  uint8_t ndev = 0;
+};
+I2cPort g_i2c[SOC_I2C_NUM];
+
+i2c_master_dev_handle_t i2c_dev(uint8_t port, uint8_t addr) {
+  if (port >= SOC_I2C_NUM || !g_i2c[port].bus) return nullptr;
+  I2cPort& p = g_i2c[port];
+  for (uint8_t i = 0; i < p.ndev; ++i) if (p.dev[i].addr == addr) return p.dev[i].h;
+  if (p.ndev == 8) return nullptr;
+  i2c_device_config_t c{};
+  c.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+  c.device_address = addr;
+  c.scl_speed_hz = p.hz;
+  i2c_master_dev_handle_t h;
+  if (i2c_master_bus_add_device(p.bus, &c, &h) != ESP_OK) return nullptr;
+  p.dev[p.ndev++] = {addr, h};
   return h;
 }
-Err map(esp_err_t e) { return e == ESP_OK ? Err::Ok : e == ESP_ERR_TIMEOUT ? Err::Timeout : Err::Nack; }
+
+// SPI: CS is a plain GPIO, so one device handle per (clock, mode) is enough.
+struct SpiPort {
+  bool ready = false;
+  struct Dev { uint32_t hz; uint8_t mode; spi_device_handle_t h; } dev[4];
+  uint8_t ndev = 0;
+  uint64_t cs_ready = 0;
+};
+SpiPort g_spi[SOC_SPI_PERIPH_NUM + 1];
+
+spi_device_handle_t spi_dev(uint8_t port, uint32_t hz, uint8_t mode) {
+  SpiPort& p = g_spi[port];
+  for (uint8_t i = 0; i < p.ndev; ++i)
+    if (p.dev[i].hz == hz && p.dev[i].mode == mode) return p.dev[i].h;
+  if (p.ndev == 4) return nullptr;
+  spi_device_interface_config_t c{};
+  c.clock_speed_hz = int(hz);
+  c.mode = mode;
+  c.spics_io_num = -1;
+  c.queue_size = 1;
+  spi_device_handle_t h;
+  if (spi_bus_add_device(spi_host_device_t(port - 1), &c, &h) != ESP_OK) return nullptr;
+  p.dev[p.ndev++] = {hz, mode, h};
+  return h;
+}
+
 void vlog(const char* tag, const char* fmt, va_list ap) {
   char buf[128];
   size_t n = format(buf, sizeof buf, "[%s] ", tag);
@@ -42,15 +88,16 @@ void delay_ms(uint32_t ms) { vTaskDelay(ms >= portTICK_PERIOD_MS ? pdMS_TO_TICKS
 void delay_us(uint32_t us) { ets_delay_us(us); }
 
 bool Pin::begin() {
-  gpio_config_t c{}; c.pin_bit_mask = 1ull << id_;
-  c.mode = mode_ == Output ? GPIO_MODE_OUTPUT : GPIO_MODE_INPUT;
+  gpio_config_t c{};
+  c.pin_bit_mask = 1ull << id_;
+  c.mode = mode_ == Output ? GPIO_MODE_INPUT_OUTPUT : GPIO_MODE_INPUT;
   c.pull_up_en = mode_ == InputPullup ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
   c.pull_down_en = mode_ == InputPulldown ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
   return gpio_config(&c) == ESP_OK;
 }
-void Pin::high() { g_out |= 1u << (id_ & 31); gpio_set_level(gpio_num_t(id_), 1); }
-void Pin::low() { g_out &= ~(1u << (id_ & 31)); gpio_set_level(gpio_num_t(id_), 0); }
-void Pin::toggle() { (g_out >> (id_ & 31) & 1) ? low() : high(); }
+void Pin::high() { g_out[id_ >> 5 & 1] |= 1u << (id_ & 31); gpio_set_level(gpio_num_t(id_), 1); }
+void Pin::low() { g_out[id_ >> 5 & 1] &= ~(1u << (id_ & 31)); gpio_set_level(gpio_num_t(id_), 0); }
+void Pin::toggle() { (g_out[id_ >> 5 & 1] >> (id_ & 31) & 1) ? low() : high(); }
 bool Pin::read() const { return gpio_get_level(gpio_num_t(id_)); }
 void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
 void Pin::on_rising(Callback cb, void* ctx) { attach(cb, ctx, 1); }
@@ -62,18 +109,109 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
 }
 
 Err I2c::begin() {
-  g_hz = hz_;
-  i2c_master_bus_config_t c{}; c.i2c_port = I2C_NUM_0; c.sda_io_num = GPIO_NUM_21; c.scl_io_num = GPIO_NUM_22;
-  c.clk_source = I2C_CLK_SRC_DEFAULT; c.glitch_ignore_cnt = 7; c.flags.enable_internal_pullup = true;
-  return map(i2c_new_master_bus(&c, &g_bus));
+  if (bus_.port >= SOC_I2C_NUM) return Err::Invalid;
+  I2cPort& p = g_i2c[bus_.port];
+  if (p.bus) return Err::Ok;
+  p.hz = hz_;
+  i2c_master_bus_config_t c{};
+  c.i2c_port = i2c_port_num_t(bus_.port);
+  c.sda_io_num = gpio_num_t(bus_.sda);
+  c.scl_io_num = gpio_num_t(bus_.scl);
+  c.clk_source = I2C_CLK_SRC_DEFAULT;
+  c.glitch_ignore_cnt = 7;
+  c.flags.enable_internal_pullup = true;
+  return map(i2c_new_master_bus(&c, &p.bus));
 }
 Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
-  auto h = dev(addr); if (!h) return Err::Invalid;
-  return map(i2c_master_transmit(h, d, n, 50));
+  auto h = i2c_dev(bus_.port, addr);
+  if (!h) return Err::Invalid;
+  return map(i2c_master_transmit(h, d, n, kBusTimeoutMs));
 }
 Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
-  auto h = dev(addr); if (!h) return Err::Invalid;
-  return map(i2c_master_transmit_receive(h, w, wn, r, rn, 50));
+  auto h = i2c_dev(bus_.port, addr);
+  if (!h) return Err::Invalid;
+  return map(i2c_master_transmit_receive(h, w, wn, r, rn, kBusTimeoutMs));
+}
+
+// SpiBus.port: 2 = SPI2_HOST, 3 = SPI3_HOST (SPI1 is the flash).
+Err Spi::begin() {
+  if (bus_.port < 2 || bus_.port > SOC_SPI_PERIPH_NUM) return Err::Invalid;
+  SpiPort& p = g_spi[bus_.port];
+  if (p.ready) return Err::Ok;
+  spi_bus_config_t c{};
+  c.sclk_io_num = pin_or_none(bus_.sck);
+  c.mosi_io_num = pin_or_none(bus_.mosi);
+  c.miso_io_num = pin_or_none(bus_.miso);
+  c.quadwp_io_num = -1;
+  c.quadhd_io_num = -1;
+  c.max_transfer_sz = 4096;
+  Err e = map(spi_bus_initialize(spi_host_device_t(bus_.port - 1), &c, SPI_DMA_CH_AUTO));
+  p.ready = e == Err::Ok;
+  return e;
+}
+Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r,
+                  size_t rn, bool duplex) {
+  if (duplex && wn != rn) return Err::Invalid;
+  SpiPort& p = g_spi[bus_.port];
+  if (!p.ready) return Err::Invalid;
+  spi_device_handle_t h = spi_dev(bus_.port, hz, mode);
+  if (!h) return Err::Invalid;
+  if (!(p.cs_ready >> cs & 1)) {
+    gpio_set_level(gpio_num_t(cs), 1);
+    gpio_set_direction(gpio_num_t(cs), GPIO_MODE_OUTPUT);
+    p.cs_ready |= 1ull << cs;
+  }
+  // No spi_device_acquire_bus: it only accepts an unbounded wait (D-016). Sharing one SPI bus
+  // between tasks gets a mutex with a timeout in task A-07.
+  Err e = Err::Ok;
+  gpio_set_level(gpio_num_t(cs), 0);
+  spi_transaction_t t{};
+  if (duplex) {
+    t.length = wn * 8; t.tx_buffer = w; t.rx_buffer = r;
+    e = map(spi_device_polling_transmit(h, &t));
+  } else {
+    if (wn) {
+      t.length = wn * 8; t.tx_buffer = w;
+      e = map(spi_device_polling_transmit(h, &t));
+    }
+    if (e == Err::Ok && rn) {
+      spi_transaction_t q{};
+      q.length = rn * 8; q.rxlength = rn * 8; q.rx_buffer = r;
+      e = map(spi_device_polling_transmit(h, &q));
+    }
+  }
+  gpio_set_level(gpio_num_t(cs), 1);
+  return e;
+}
+
+Err Uart::begin() {
+  if (bus_.port >= SOC_UART_NUM) return Err::Invalid;
+  uart_port_t u = uart_port_t(bus_.port);
+  if (uart_is_driver_installed(u)) return Err::Ok;
+  uart_config_t c{};
+  c.baud_rate = int(baud_);
+  c.data_bits = UART_DATA_8_BITS;
+  c.parity = UART_PARITY_DISABLE;
+  c.stop_bits = UART_STOP_BITS_1;
+  c.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+  c.source_clk = UART_SCLK_DEFAULT;
+  Err e = map(uart_driver_install(u, 256, 0, 0, nullptr, 0));
+  if (e == Err::Ok) e = map(uart_param_config(u, &c));
+  if (e == Err::Ok) e = map(uart_set_pin(u, pin_or_none(bus_.tx), pin_or_none(bus_.rx), -1, -1));
+  return e;
+}
+size_t Uart::write(const uint8_t* d, size_t n) {
+  int k = uart_write_bytes(uart_port_t(bus_.port), d, n);
+  return k < 0 ? 0 : size_t(k);
+}
+size_t Uart::available() {
+  size_t n = 0;
+  uart_get_buffered_data_len(uart_port_t(bus_.port), &n);
+  return n;
+}
+size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
+  int k = uart_read_bytes(uart_port_t(bus_.port), buf, n, pdMS_TO_TICKS(timeout_ms));
+  return k < 0 ? 0 : size_t(k);
 }
 
 namespace log {

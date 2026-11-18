@@ -24,10 +24,12 @@ struct PinState {
   void* rise_ctx = nullptr;
 };
 
+enum Kind : char { I2cWrite = 'W', I2cRead = 'R', SpiSeq = 'S', SpiDuplex = 'X' };
+
 struct Txn {
-  uint8_t addr = 0;
+  Kind kind = I2cWrite;
+  uint8_t addr = 0;  // I2C address or SPI chip-select pin
   std::vector<uint8_t> w, r;
-  bool is_read = false;
   bool any = false;   // "?N": read length only
   size_t rn = 0;
   Err result = Err::Ok;
@@ -41,6 +43,8 @@ struct State {
   std::vector<Txn> txns;
   size_t next = 0;
   std::string error, trace, log;
+  std::string rx[8], tx[8];
+  uint32_t baud[8] = {};
   bool quiet = false;
   native::FatalHandler fatal = nullptr;
 };
@@ -60,13 +64,14 @@ std::string hex(const uint8_t* d, size_t n) {
   return s;
 }
 
-std::string describe(uint8_t addr, const uint8_t* w, size_t wn, size_t rn, bool is_read) {
+std::string describe(Kind k, uint8_t addr, const uint8_t* w, size_t wn, const uint8_t* r, size_t rn,
+                     bool any) {
   char a[8];
-  format(a, sizeof a, " %02X", addr);
-  std::string s = is_read ? "R" : "W";
-  s += a;
+  format(a, sizeof a, "%c %02X", char(k), addr);
+  std::string s = a;
   s += hex(w, wn);
-  if (is_read) s += " > ?" + std::to_string(rn);
+  bool show_read = k == I2cRead || k == SpiDuplex || rn > 0;
+  if (show_read) s += r && !any ? " >" + hex(r, rn) : " > ?" + std::to_string(rn);
   return s;
 }
 
@@ -74,27 +79,29 @@ void fail(const std::string& msg) {
   if (st().error.empty()) st().error = msg;
 }
 
-Err transfer(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn, bool is_read) {
+Err transfer(Kind k, uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   State& s = st();
-  std::string seen = describe(addr, w, wn, rn, is_read);
+  std::string seen = describe(k, addr, w, wn, nullptr, rn, true);
   s.trace += seen + "\n";
-  if (!s.script) return Err::Nack;
+  if (!s.script) {
+    if (r) std::memset(r, 0, rn);
+    return k == I2cWrite || k == I2cRead ? Err::Nack : Err::Ok;
+  }
   if (s.next >= s.txns.size()) {
-    fail("unexpected I2C transaction after the script ended: " + seen);
+    fail("unexpected bus transaction after the script ended: " + seen);
     return Err::Invalid;
   }
   const Txn& t = s.txns[s.next];
-  bool match = t.addr == addr && t.is_read == is_read && t.w.size() == wn &&
-               std::memcmp(t.w.data(), w, wn) == 0 && (!is_read || t.rn == rn);
+  bool match = t.kind == k && t.addr == addr && t.w.size() == wn &&
+               (wn == 0 || std::memcmp(t.w.data(), w, wn) == 0) && t.rn == rn;
   if (!match) {
-    std::string want = describe(t.addr, t.w.data(), t.w.size(), t.rn, t.is_read);
-    fail("I2C script line " + std::to_string(t.line) + ": expected " + want + ", got " + seen);
-    // Keep the rest of the replay meaningful: do not consume the line.
-    return Err::Invalid;
+    std::string want = describe(t.kind, t.addr, t.w.data(), t.w.size(), nullptr, t.rn, true);
+    fail("script line " + std::to_string(t.line) + ": expected " + want + ", got " + seen);
+    return Err::Invalid;  // the line is not consumed, so the rest of the replay stays meaningful
   }
   ++s.next;
   if (t.result != Err::Ok) return t.result;
-  if (is_read) {
+  if (rn) {
     if (t.any) std::memset(r, 0, rn);
     else std::memcpy(r, t.r.data(), rn);
   }
@@ -150,10 +157,41 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
 
 Err I2c::begin() { return Err::Ok; }
 Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
-  return transfer(addr, d, n, nullptr, 0, false);
+  return transfer(I2cWrite, addr, d, n, nullptr, 0);
 }
 Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
-  return transfer(addr, w, wn, r, rn, true);
+  return transfer(I2cRead, addr, w, wn, r, rn);
+}
+
+Err Spi::begin() { return Err::Ok; }
+Err Spi::transfer(PinId cs, uint32_t, SpiMode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn,
+                  bool duplex) {
+  if (duplex && wn != rn) return Err::Invalid;
+  PinState& p = st().pins[cs];
+  p.configured = true;
+  p.mode = Output;
+  p.level = true;  // CS idles high between transfers
+  return verino::transfer(duplex ? SpiDuplex : SpiSeq, cs, w, wn, r, rn);
+}
+
+Err Uart::begin() {
+  if (bus_.port >= 8) return Err::Invalid;
+  st().baud[bus_.port] = baud_;
+  return Err::Ok;
+}
+size_t Uart::write(const uint8_t* d, size_t n) {
+  st().tx[bus_.port & 7].append(reinterpret_cast<const char*>(d), n);
+  return n;
+}
+size_t Uart::available() { return st().rx[bus_.port & 7].size(); }
+size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
+  std::string& q = st().rx[bus_.port & 7];
+  // Nothing can arrive while the program waits on the host, so a wait only moves the clock.
+  if (q.size() < n && timeout_ms) delay_ms(timeout_ms);
+  size_t k = q.size() < n ? q.size() : n;
+  std::memcpy(buf, q.data(), k);
+  q.erase(0, k);
+  return k;
 }
 
 namespace log {
@@ -199,7 +237,7 @@ void drive(PinId id, bool level) {
   if (!old && level && p.rise) p.rise(p.rise_ctx);
 }
 
-bool i2c_load(const char* script) {
+bool script_load(const char* script) {
   State& s = st();
   s.txns.clear();
   s.next = 0;
@@ -224,23 +262,25 @@ bool i2c_load(const char* script) {
     }
     if (tok.empty()) continue;
     auto bad = [&](const std::string& why) {
-      s.error = "I2C script line " + std::to_string(line_no) + ": " + why;
+      s.error = "script line " + std::to_string(line_no) + ": " + why;
       s.txns.clear();
       return false;
     };
     Txn t;
     t.line = line_no;
-    if (tok[0] == "R") t.is_read = true;
-    else if (tok[0] != "W") return bad("starts with '" + tok[0] + "', expected W or R");
-    if (tok.size() < 2 || !parse_byte(tok[1].c_str(), t.addr) || t.addr > 0x7F)
-      return bad("missing or invalid 7-bit address");
+    if (tok[0].size() != 1 || std::strchr("WRSX", tok[0][0]) == nullptr)
+      return bad("starts with '" + tok[0] + "', expected W, R, S or X");
+    t.kind = Kind(tok[0][0]);
+    bool i2c = t.kind == I2cWrite || t.kind == I2cRead;
+    if (tok.size() < 2 || !parse_byte(tok[1].c_str(), t.addr) || (i2c && t.addr > 0x7F))
+      return bad(i2c ? "missing or invalid 7-bit address" : "missing or invalid chip-select pin");
     size_t i = 2;
     bool after = false;
     for (; i < tok.size(); ++i) {
       const std::string& x = tok[i];
       if (x == "=") break;
       if (x == ">") {
-        if (!t.is_read || after) return bad("'>' only once and only in an R line");
+        if (t.kind == I2cWrite || after) return bad("'>' only once and not in a W line");
         after = true;
         continue;
       }
@@ -253,8 +293,10 @@ bool i2c_load(const char* script) {
       if (!parse_byte(x.c_str(), b)) return bad("invalid byte '" + x + "'");
       (after ? t.r : t.w).push_back(b);
     }
-    if (t.is_read && !after) return bad("R line needs '> data'");
+    if ((t.kind == I2cRead || t.kind == SpiDuplex) && !after)
+      return bad(std::string(1, char(t.kind)) + " line needs '> data'");
     if (!t.any) t.rn = t.r.size();
+    if (t.kind == SpiDuplex && t.rn != t.w.size()) return bad("X line sends and receives the same length");
     if (i < tok.size()) {
       if (i + 1 >= tok.size()) return bad("'=' needs nack, timeout or busy");
       const std::string& r = tok[i + 1];
@@ -267,17 +309,24 @@ bool i2c_load(const char* script) {
   }
   return true;
 }
-bool i2c_done() {
+bool script_done() {
   State& s = st();
   if (!s.error.empty()) return false;
   if (s.next < s.txns.size()) {
-    fail("I2C script line " + std::to_string(s.txns[s.next].line) + " was never used");
+    fail("script line " + std::to_string(s.txns[s.next].line) + " was never used");
     return false;
   }
   return true;
 }
-const char* i2c_error() { return st().error.c_str(); }
-const char* i2c_trace() { return st().trace.c_str(); }
+const char* script_error() { return st().error.c_str(); }
+const char* trace() { return st().trace.c_str(); }
+
+void uart_feed(uint8_t port, const char* text) { st().rx[port & 7] += text; }
+void uart_feed(uint8_t port, const uint8_t* d, size_t n) {
+  st().rx[port & 7].append(reinterpret_cast<const char*>(d), n);
+}
+const char* uart_output(uint8_t port) { return st().tx[port & 7].c_str(); }
+uint32_t uart_baud(uint8_t port) { return st().baud[port & 7]; }
 
 const char* log_text() { return st().log.c_str(); }
 void log_quiet(bool quiet) { st().quiet = quiet; }

@@ -145,7 +145,8 @@ def render_pins_h(board: Board, res: list[Assignment]) -> str:
             continue
         lines.append(f"constexpr vr::PinId {a.name.upper()} = {a.gpio};".ljust(44) + f"// {a.role}")
     if i2c:
-        lines.append("constexpr uint8_t I2C_MAIN = 0;".ljust(44) + f"// I2C0: SDA=GPIO{i2c.get('i2c_sda')}, SCL=GPIO{i2c.get('i2c_scl')}")
+        sda, scl = i2c.get("i2c_sda"), i2c.get("i2c_scl")
+        lines.append(f"constexpr vr::I2cBus I2C_MAIN{{0, {sda}, {scl}}};".ljust(44) + f"// I2C0: SDA=GPIO{sda}, SCL=GPIO{scl}")
     lines += ["}  // namespace pins", ""]
     return "\n".join(lines)
 

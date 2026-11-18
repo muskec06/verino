@@ -1,15 +1,16 @@
 // Test hooks of the native (host) backend. Include only in tests; Apache-2.0.
-// The native backend runs Core and drivers on the PC: a simulated clock, simulated pins and an
-// I2C bus that replays a recorded transaction script instead of talking to hardware.
+// The native backend runs Core and drivers on the PC: a simulated clock, simulated pins, a
+// bus that replays a recorded transaction script instead of talking to hardware, and
+// serial ports fed from the test.
 #pragma once
 #include "verino.h"
 
 namespace verino::native {
 
-// Back to the power-on state: clock 0, pins unconfigured, no I2C script, log cleared.
+// Back to the power-on state: clock 0, pins unconfigured, no script, ports and log empty.
 void reset();
 
-// Simulated clock. delay_ms/delay_us advance it; nothing else does.
+// Simulated clock. delay_ms/delay_us (and waiting Uart reads) advance it; nothing else does.
 void set_micros(uint32_t us);
 void advance_ms(uint32_t ms);
 
@@ -19,18 +20,29 @@ PinMode pin_mode(PinId id);
 bool pin_level(PinId id);              // output latch or driven input level
 void drive(PinId id, bool level);      // set an input level; fires on_falling/on_rising
 
-// I2C replay. One transaction per line, hex bytes, '#' starts a comment:
-//   W 76 F4 27            write F4 27 to 0x76
-//   R 76 D0 > 60          write D0, then read one byte: 60
-//   R 76 F7 > ?8          write F7, read 8 bytes, any content accepted (returns zeros)
-//   W 3C 00 AE = nack     the device answers with NACK (also: = timeout, = busy)
+// Bus replay script. One transaction per line, hex bytes, '#' starts a comment.
+//   I2C, address first:
+//     W 76 F4 27            write F4 27 to 0x76
+//     R 76 D0 > 60          write D0, then read one byte: 60
+//     R 76 F7 > ?8          write F7, read 8 bytes, any content accepted (returns zeros)
+//     W 3C 00 AE = nack     the device answers with NACK (also: = timeout, = busy)
+//   SPI, chip-select pin first:
+//     S 05 9F > EF 40 18    CS pin 5: send 9F, then read EF 40 18
+//     S 05 02 00 10 AA      CS pin 5: send only
+//     X 05 01 02 > 0A 0B    CS pin 5: full duplex, send 01 02 while receiving 0A 0B
 // Transactions must come in script order. A mismatch or an extra transaction fails the call
-// with Err::Invalid and is reported by i2c_error(). Without a loaded script every address
-// NACKs, like an empty bus.
-bool i2c_load(const char* script);     // false and i2c_error() on a parse error
-bool i2c_done();                       // every line used and no mismatch
-const char* i2c_error();               // "" when fine
-const char* i2c_trace();               // every transaction seen, in the script format
+// with Err::Invalid and is reported by script_error(). Without a loaded script every I2C
+// address NACKs, like an empty bus, and SPI reads return zeros.
+bool script_load(const char* script);  // false and script_error() on a parse error
+bool script_done();                    // every line used and no mismatch
+const char* script_error();            // "" when fine
+const char* trace();                   // every bus transaction seen, in the script format
+
+// Serial ports: bytes the test sends to the device, and what the device wrote.
+void uart_feed(uint8_t port, const char* text);
+void uart_feed(uint8_t port, const uint8_t* data, size_t n);
+const char* uart_output(uint8_t port);
+uint32_t uart_baud(uint8_t port);      // 0 until Uart::begin()
 
 // Log capture: every vr::log line, newline separated, also printed to stdout.
 const char* log_text();

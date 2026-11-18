@@ -10,7 +10,7 @@ namespace native = vr::native;
 // Global Core objects register themselves for AutoBegin, as in an application.
 vr::Pin led{2, vr::Output};
 vr::Pin btn{13, vr::InputPullup};
-vr::I2c bus{0};
+vr::I2c bus{{0, 21, 22}};
 
 void setUp() { native::log_quiet(true); }
 void tearDown() {}

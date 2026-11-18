@@ -5,7 +5,7 @@
 #include <cstring>
 
 namespace native = vr::native;
-vr::I2c bus{0};
+vr::I2c bus{{0, 21, 22}};
 vr::I2cDevice dev{bus, 0x76};
 
 void setUp() { native::reset(); native::log_quiet(true); }
@@ -17,7 +17,7 @@ static void test_empty_bus_nacks() {
 }
 
 static void test_replay_in_order() {
-  TEST_ASSERT_TRUE(native::i2c_load(
+  TEST_ASSERT_TRUE(native::script_load(
       "# chip id, then a config write\n"
       "R 76 D0 > 60\n"
       "W 76 F4 27   # normal mode\n"
@@ -29,50 +29,50 @@ static void test_replay_in_order() {
   TEST_ASSERT_EQUAL(vr::Err::Ok, dev.write_reg(0xF4, 0x27));
   TEST_ASSERT_EQUAL(vr::Err::Ok, dev.read_reg(0xF7, d, 3));
   TEST_ASSERT_EQUAL_HEX8(0, d[0]);  // "?3" accepts the read and returns zeros
-  TEST_ASSERT_TRUE_MESSAGE(native::i2c_done(), native::i2c_error());
-  TEST_ASSERT_EQUAL_STRING("R 76 D0 > ?1\nW 76 F4 27\nR 76 F7 > ?3\n", native::i2c_trace());
+  TEST_ASSERT_TRUE_MESSAGE(native::script_done(), native::script_error());
+  TEST_ASSERT_EQUAL_STRING("R 76 D0 > ?1\nW 76 F4 27\nR 76 F7 > ?3\n", native::trace());
 }
 
 static void test_mismatch_is_reported_with_line() {
-  native::i2c_load("W 76 F4 27\n");
+  native::script_load("W 76 F4 27\n");
   TEST_ASSERT_EQUAL(vr::Err::Invalid, dev.write_reg(0xF4, 0x25));
-  TEST_ASSERT_FALSE(native::i2c_done());
-  TEST_ASSERT_EQUAL_STRING("I2C script line 1: expected W 76 F4 27, got W 76 F4 25",
-                           native::i2c_error());
+  TEST_ASSERT_FALSE(native::script_done());
+  TEST_ASSERT_EQUAL_STRING("script line 1: expected W 76 F4 27, got W 76 F4 25",
+                           native::script_error());
 }
 
 static void test_extra_and_missing_transactions() {
-  native::i2c_load("W 76 01\nW 76 02\n");
+  native::script_load("W 76 01\nW 76 02\n");
   uint8_t one = 0x01;
   TEST_ASSERT_EQUAL(vr::Err::Ok, dev.write(&one, 1));
-  TEST_ASSERT_FALSE(native::i2c_done());
-  TEST_ASSERT_EQUAL_STRING("I2C script line 2 was never used", native::i2c_error());
+  TEST_ASSERT_FALSE(native::script_done());
+  TEST_ASSERT_EQUAL_STRING("script line 2 was never used", native::script_error());
 
   native::reset();
-  native::i2c_load("W 76 01\n");
+  native::script_load("W 76 01\n");
   TEST_ASSERT_EQUAL(vr::Err::Ok, dev.write(&one, 1));
   TEST_ASSERT_EQUAL(vr::Err::Invalid, dev.write(&one, 1));
-  TEST_ASSERT_NOT_NULL(std::strstr(native::i2c_error(), "after the script ended"));
+  TEST_ASSERT_NOT_NULL(std::strstr(native::script_error(), "after the script ended"));
 }
 
 static void test_scripted_errors() {
-  native::i2c_load("W 3C 00 AE = nack\nR 76 D0 > 60 = timeout\nW 76 E0 B6 = busy\n");
+  native::script_load("W 3C 00 AE = nack\nR 76 D0 > 60 = timeout\nW 76 E0 B6 = busy\n");
   vr::I2cDevice oled{bus, 0x3C};
   uint8_t cmd[2] = {0x00, 0xAE}, id = 0;
   TEST_ASSERT_EQUAL(vr::Err::Nack, oled.write(cmd, 2));
   TEST_ASSERT_EQUAL(vr::Err::Timeout, dev.read_reg(0xD0, &id, 1));
   TEST_ASSERT_EQUAL(vr::Err::Busy, dev.write_reg(0xE0, 0xB6));
-  TEST_ASSERT_TRUE_MESSAGE(native::i2c_done(), native::i2c_error());
+  TEST_ASSERT_TRUE_MESSAGE(native::script_done(), native::script_error());
 }
 
 static void test_parse_errors() {
-  TEST_ASSERT_FALSE(native::i2c_load("X 76 00\n"));
-  TEST_ASSERT_EQUAL_STRING("I2C script line 1: starts with 'X', expected W or R", native::i2c_error());
-  TEST_ASSERT_FALSE(native::i2c_load("W 76 00\nR 76 D0\n"));
-  TEST_ASSERT_EQUAL_STRING("I2C script line 2: R line needs '> data'", native::i2c_error());
-  TEST_ASSERT_FALSE(native::i2c_load("W 80 00\n"));
-  TEST_ASSERT_FALSE(native::i2c_load("W 76 1FF\n"));
-  TEST_ASSERT_FALSE(native::i2c_load("W 76 00 = maybe\n"));
+  TEST_ASSERT_FALSE(native::script_load("Q 76 00\n"));
+  TEST_ASSERT_EQUAL_STRING("script line 1: starts with 'Q', expected W, R, S or X", native::script_error());
+  TEST_ASSERT_FALSE(native::script_load("W 76 00\nR 76 D0\n"));
+  TEST_ASSERT_EQUAL_STRING("script line 2: R line needs '> data'", native::script_error());
+  TEST_ASSERT_FALSE(native::script_load("W 80 00\n"));
+  TEST_ASSERT_FALSE(native::script_load("W 76 1FF\n"));
+  TEST_ASSERT_FALSE(native::script_load("W 76 00 = maybe\n"));
 }
 
 int main() {

@@ -69,3 +69,11 @@ def test_output_is_deterministic(tmp_path):
     pins.main(["solve", str(brief), "--out", str(a)])
     pins.main(["solve", str(brief), "--out", str(b)])
     assert a.read_bytes() == b.read_bytes()
+
+
+def test_pins_h_passes_the_solved_i2c_pins_to_the_bus():
+    # The backend takes the pins from the descriptor; a bare bus number would let the
+    # firmware use different pins than the solver chose.
+    b = pins.load_board("esp32-s3-devkitc-1")
+    h = pins.render_pins_h(b, pins.solve(b, GREENHOUSE, True))
+    assert "constexpr vr::I2cBus I2C_MAIN{0, 8, 9};" in h

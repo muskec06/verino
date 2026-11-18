@@ -51,9 +51,20 @@ class Pin {
   detail::AutoBegin reg_;
 };
 
+// Bus descriptors come from the generated pins.h: the peripheral number plus its pins.
+// ESP32 routes any pin through the GPIO matrix; STM32 checks the pins against its AF table
+// (stand-alone mode) or uses the CubeMX handle for the peripheral number (CubeMX mode).
+constexpr PinId kNoPin = 0xFF;  // e.g. no MISO on a write-only display, no RX on a log port
+struct I2cBus { uint8_t port; PinId sda, scl; };
+struct SpiBus { uint8_t port; PinId sck, mosi, miso; };
+struct UartBus { uint8_t port; PinId tx, rx; };
+
+constexpr uint32_t khz(uint32_t n) { return n * 1000u; }
+constexpr uint32_t mhz(uint32_t n) { return n * 1000000u; }
+
 class I2c {
  public:
-  explicit I2c(uint8_t bus, uint32_t hz = 400000) : bus_(bus), hz_(hz), reg_(&thunk, this) {}
+  explicit I2c(const I2cBus& bus, uint32_t hz = khz(400)) : bus_(bus), hz_(hz), reg_(&thunk, this) {}
   I2c(const I2c&) = delete;
   I2c& operator=(const I2c&) = delete;
   Err begin();
@@ -61,7 +72,7 @@ class I2c {
   Err write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);
  private:
   static bool thunk(void* p) { return static_cast<I2c*>(p)->begin() == Err::Ok; }
-  uint8_t bus_;
+  I2cBus bus_;
   uint32_t hz_;
   detail::AutoBegin reg_;
 };
@@ -75,6 +86,67 @@ class I2cDevice {
  private:
   I2c& bus_;
   uint8_t addr_;
+};
+
+enum SpiMode : uint8_t { SpiMode0, SpiMode1, SpiMode2, SpiMode3 };  // CPOL << 1 | CPHA
+
+class Spi {
+ public:
+  explicit Spi(const SpiBus& bus) : bus_(bus), reg_(&thunk, this) {}
+  Spi(const Spi&) = delete;
+  Spi& operator=(const Spi&) = delete;
+  Err begin();
+  // One chip-select cycle: CS low, send w (wn bytes), then receive rn bytes into r, CS high.
+  // duplex: send w and receive into r at the same time (wn == rn). CS is a plain GPIO.
+  Err transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r,
+               size_t rn, bool duplex = false);
+ private:
+  static bool thunk(void* p) { return static_cast<Spi*>(p)->begin() == Err::Ok; }
+  SpiBus bus_;
+  detail::AutoBegin reg_;
+};
+
+class SpiDevice {
+ public:
+  constexpr SpiDevice(Spi& bus, PinId cs, uint32_t hz, SpiMode mode = SpiMode0)
+      : bus_(bus), cs_(cs), hz_(hz), mode_(mode) {}
+  Err write(const uint8_t* data, size_t n) { return bus_.transfer(cs_, hz_, mode_, data, n, nullptr, 0); }
+  Err read(uint8_t* buf, size_t n) { return bus_.transfer(cs_, hz_, mode_, nullptr, 0, buf, n); }
+  Err write_read(const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+    return bus_.transfer(cs_, hz_, mode_, w, wn, r, rn);
+  }
+  Err exchange(const uint8_t* tx, uint8_t* rx, size_t n) {
+    return bus_.transfer(cs_, hz_, mode_, tx, n, rx, n, true);
+  }
+ private:
+  Spi& bus_;
+  PinId cs_;
+  uint32_t hz_;
+  SpiMode mode_;
+};
+
+// Serial port with a receive buffer filled in the background (interrupt or SDK driver).
+class Uart {
+ public:
+  explicit Uart(const UartBus& bus, uint32_t baud = 115200) : bus_(bus), baud_(baud), reg_(&thunk, this) {}
+  Uart(const Uart&) = delete;
+  Uart& operator=(const Uart&) = delete;
+  Err begin();
+  size_t write(const uint8_t* data, size_t n);
+  size_t write(const char* text);
+  size_t print(const char* fmt, ...);    // formatted with vr::format, at most 127 bytes per call
+  size_t available();
+  // Up to n bytes. Waits at most timeout_ms for the n bytes; 0 returns what is buffered now.
+  size_t read(uint8_t* buf, size_t n, uint32_t timeout_ms = 0);
+  // Non-blocking line reader: call it again with the same buffer until it returns true; the
+  // line is then in buf, terminated, without "\r\n". Longer lines are cut to n - 1 characters.
+  bool read_line(char* buf, size_t n, uint32_t timeout_ms = 0);
+ private:
+  static bool thunk(void* p) { return static_cast<Uart*>(p)->begin() == Err::Ok; }
+  UartBus bus_;
+  uint32_t baud_;
+  uint16_t line_len_ = 0;
+  detail::AutoBegin reg_;
 };
 
 // Periodic check without blocking: if (every) { ... }
