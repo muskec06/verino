@@ -1,49 +1,115 @@
+// vr::format: a small printf subset without heap or newlib printf. Apache-2.0.
+// Supported: %d %i %u %x %X %c %s %% and %.Nf (N <= 6, default 2, float precision), with
+// optional width and zero padding ("%5d", "%02x", "%08.3f"). Returns the length the full
+// output would have, like snprintf; the buffer is always terminated when n > 0.
+// Size matters here (measured on STM32F4, see docs/STATUS.md): every conversion renders into
+// one small buffer, then a single step pads and copies it.
 #include "verino.h"
+
 namespace verino {
 namespace {
-struct Out {
-  char* p; size_t n, i;
-  void put(char c) { if (i + 1 < n) p[i] = c; ++i; }
-  void str(const char* s) { while (*s) put(*s++); }
-  void uint(uint32_t v, unsigned base) {
-    char t[11]; int k = 0;
-    do { unsigned d = v % base; t[k++] = char(d < 10 ? '0' + d : 'a' + d - 10); v /= base; } while (v);
-    while (k) put(t[--k]);
-  }
-};
+// Appends v in the given base to t at k (most significant digit first); returns the end index.
+int put_uint(char* t, int k, uint32_t v, unsigned base, char a) {
+  char r[10];
+  int m = 0;
+  do {
+    unsigned d = v % base;
+    r[m++] = char(d < 10 ? '0' + d : a + d - 10);
+    v /= base;
+  } while (v);
+  while (m) t[k++] = r[--m];
+  return k;
+}
 }  // namespace
+
 size_t vformat(char* buf, size_t n, const char* f, va_list ap) {
-  Out o{buf, n, 0};
+  size_t i = 0;
+  auto put = [&](char c) {
+    if (i + 1 < n) buf[i] = c;
+    ++i;
+  };
   for (; *f; ++f) {
-    if (*f != '%') { o.put(*f); continue; }
-    int prec = -1;
-    if (*++f == '.') { prec = 0; while (*++f >= '0' && *f <= '9') prec = prec * 10 + (*f - '0'); }
+    if (*f != '%') { put(*f); continue; }
+    const char* start = f++;
+    bool zero = *f == '0';
+    if (zero) ++f;
+    int width = 0, prec = -1;
+    while (*f >= '0' && *f <= '9') width = width * 10 + (*f++ - '0');
+    if (*f == '.') {
+      prec = 0;
+      while (*++f >= '0' && *f <= '9') prec = prec * 10 + (*f - '0');
+    }
+    char t[24];
+    const char* s = t;
+    int len = 0;
+    bool neg = false;
     switch (*f) {
-      case 'd': case 'i': { int32_t v = va_arg(ap, int); if (v < 0) { o.put('-'); v = -v; } o.uint(uint32_t(v), 10); break; }
-      case 'u': o.uint(va_arg(ap, unsigned), 10); break;
-      case 'x': o.uint(va_arg(ap, unsigned), 16); break;
-      case 'c': o.put(char(va_arg(ap, int))); break;
-      case 's': o.str(va_arg(ap, const char*)); break;
+      case 'd':
+      case 'i':
+      case 'u':
+      case 'x':
+      case 'X': {
+        uint32_t v = va_arg(ap, unsigned);
+        if ((*f == 'd' || *f == 'i') && int32_t(v) < 0) { neg = true; v = 0u - v; }  // no INT_MIN overflow
+        len = put_uint(t, 0, v, *f == 'x' || *f == 'X' ? 16 : 10, *f == 'X' ? 'A' : 'a');
+        break;
+      }
+      case 'c': t[0] = char(va_arg(ap, int)); len = 1; zero = false; break;
+      case 's':
+        s = va_arg(ap, const char*);
+        if (!s) s = "(null)";
+        while (s[len] && (prec < 0 || len < prec)) ++len;
+        zero = false;
+        break;
       case 'f': {
+        // Float math on purpose: STM32F4/ESP32 have a single-precision FPU, double would need
+        // software emulation. About 7 significant digits.
         float v = float(va_arg(ap, double));
         if (prec < 0) prec = 2;
         if (prec > 6) prec = 6;
-        if (v < 0) { o.put('-'); v = -v; }
-        uint32_t scale = 1; for (int k = 0; k < prec; ++k) scale *= 10;
-        uint32_t whole = uint32_t(v), frac = uint32_t((v - float(whole)) * float(scale) + 0.5f);
-        if (frac >= scale) { ++whole; frac -= scale; }
-        o.uint(whole, 10);
-        if (prec) { o.put('.'); for (uint32_t s = scale / 10; s > 1 && frac < s; s /= 10) o.put('0'); o.uint(frac, 10); }
+        neg = v < 0;
+        if (neg) v = -v;
+        if (!(v < 4294967040.0f)) {  // NaN, inf, or beyond 32 bits: no 64-bit math on MCUs
+          s = v != v ? (neg = false, "nan") : v > 3.4e38f ? "inf" : "ovf";
+          len = 3;
+          zero = false;
+          break;
+        }
+        uint32_t scale = 1;
+        for (int k = 0; k < prec; ++k) scale *= 10;
+        uint32_t whole = uint32_t(v);
+        uint32_t frac = uint32_t((v - float(whole)) * float(scale) + 0.5f);
+        if (frac >= scale) { frac -= scale; ++whole; }
+        len = put_uint(t, 0, whole, 10, 'a');
+        if (prec) {
+          t[len++] = '.';
+          for (uint32_t z = scale / 10; z > 1 && frac < z; z /= 10) t[len++] = '0';
+          len = put_uint(t, len, frac, 10, 'a');
+        }
+        if (whole == 0 && frac == 0) neg = false;  // "-0.00" prints as "0.00"
         break;
       }
-      case '%': o.put('%'); break;
-      default: o.put('%'); o.put(*f); break;
+      case '%': put('%'); continue;
+      default:  // unknown conversion or a lone '%' at the end: print it unchanged
+        if (!*f) --f;
+        for (const char* c = start; c <= f; ++c) put(*c);
+        continue;
     }
+    int padn = width - len - (neg ? 1 : 0);
+    if (!zero) for (; padn > 0; --padn) put(' ');
+    if (neg) put('-');
+    for (; padn > 0; --padn) put('0');
+    for (int k = 0; k < len; ++k) put(s[k]);
   }
-  if (n) buf[o.i < n ? o.i : n - 1] = 0;
-  return o.i;
+  if (n) buf[i < n ? i : n - 1] = 0;
+  return i;
 }
+
 size_t format(char* out, size_t n, const char* fmt, ...) {
-  va_list ap; va_start(ap, fmt); size_t r = vformat(out, n, fmt, ap); va_end(ap); return r;
+  va_list ap;
+  va_start(ap, fmt);
+  size_t r = vformat(out, n, fmt, ap);
+  va_end(ap);
+  return r;
 }
 }  // namespace verino

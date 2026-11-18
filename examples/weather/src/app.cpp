@@ -18,12 +18,12 @@ static void show(const Bme280::Measurement& m) {
   vr::log::info("T: %.1f C  H: %.0f %%  P: %.1f hPa", m.temperature_c, m.humidity_pct, hpa);
   oled.clear();
   if (page == 0) { oled.set_text_size(2); oled.printf("%.1f C\n%.0f %%", m.temperature_c, m.humidity_pct); }
-  else           { oled.set_text_size(1); oled.printf("Basinc: %.1f hPa", hpa); }
+  else           { oled.set_text_size(1); oled.printf("Pressure: %.1f hPa", hpa); }
   oled.display();
 }
 
 VR_APP() {
-  if (!vr::begin(oled, env)) vr::log::fatal("surucu yok");
+  if (!vr::begin(oled, env)) vr::log::fatal("drivers missing");
 
   // Interrupt: the handler only sets a flag; the work happens in the loop.
   btn.on_falling([](void*) { pressed = true; });
@@ -39,7 +39,7 @@ VR_APP() {
     if (measuring && env.ready()) {
       measuring = false;
       if (auto m = env.read()) show(*m);             // blocking, but bounded (~0.3 ms)
-      else vr::log::error("BME280 okunamadi");
+      else vr::log::error("BME280 read failed");
     }
   }
 }

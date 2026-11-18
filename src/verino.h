@@ -12,7 +12,7 @@ uint32_t micros();
 void delay_ms(uint32_t ms);
 void delay_us(uint32_t us);
 
-using PinId = uint8_t;  // port * 16 + pin
+using PinId = uint8_t;  // STM32: port * 16 + pin; ESP32: GPIO number; native: any 0..255
 enum PinMode : uint8_t { Output, Input, InputPullup, InputPulldown };
 enum class Err : uint8_t { Ok, Timeout, Nack, Busy, Invalid };
 
@@ -33,6 +33,8 @@ class Pin {
  public:
   using Callback = void (*)(void*);
   Pin(PinId id, PinMode mode) : id_(id), mode_(mode), reg_(&thunk, this) {}
+  Pin(const Pin&) = delete;             // registered by address in the AutoBegin list
+  Pin& operator=(const Pin&) = delete;
   bool begin();
   void high();
   void low();
@@ -52,6 +54,8 @@ class Pin {
 class I2c {
  public:
   explicit I2c(uint8_t bus, uint32_t hz = 400000) : bus_(bus), hz_(hz), reg_(&thunk, this) {}
+  I2c(const I2c&) = delete;
+  I2c& operator=(const I2c&) = delete;
   Err begin();
   Err write(uint8_t addr, const uint8_t* data, size_t n);
   Err write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);
@@ -87,7 +91,8 @@ class Every {
   uint32_t period_, last_;
 };
 
-// Small formatter: %d %i %u %x %c %s %% and %.Nf (float, N <= 6). No heap, no newlib printf.
+// Small formatter: %d %i %u %x %X %c %s %% and %.Nf (float, N <= 6), optional width and zero
+// padding. No heap, no newlib printf. Returns the untruncated length, like snprintf.
 size_t vformat(char* out, size_t n, const char* fmt, va_list ap);
 size_t format(char* out, size_t n, const char* fmt, ...);
 
@@ -100,8 +105,9 @@ void error(const char* fmt, ...);
 // Start drivers together: if (!vr::begin(oled, env)) ...  Logs the name of each driver that fails.
 template <class... D>
 bool begin(D&... d) {
+  static_assert(sizeof...(D) > 0, "vr::begin needs at least one driver");
   bool ok = true;
-  ((d.begin() ? void() : (log::error("%s baslatilamadi", D::kName), ok = false, void())), ...);
+  ((d.begin() ? void() : (log::error("%s failed to start", D::kName), ok = false, void())), ...);
   return ok;
 }
 
@@ -117,7 +123,7 @@ namespace vr = verino;
   static void vr_user_main();                       \
   extern "C" void vr_app_main() {                   \
     if (!::verino::detail::AutoBegin::begin_all())  \
-      ::verino::log::fatal("Core baslatilamadi");   \
+      ::verino::log::fatal("Core start failed");   \
     vr_user_main();                                 \
     for (;;) {}                                     \
   }                                                 \
@@ -127,7 +133,7 @@ namespace vr = verino;
   void vr_app_main();                              \
   extern "C" void app_main() {                     \
     if (!::verino::detail::AutoBegin::begin_all())   \
-      ::verino::log::fatal("Core baslatilamadi");    \
+      ::verino::log::fatal("Core start failed");    \
     vr_app_main();                                 \
   }    \
   void vr_app_main()
@@ -137,7 +143,7 @@ namespace vr = verino;
   extern "C" int main() {                          \
     ::verino::detail::system_init();               \
     if (!::verino::detail::AutoBegin::begin_all()) \
-      ::verino::log::fatal("Core baslatilamadi");  \
+      ::verino::log::fatal("Core start failed");  \
     vr_app_main();                                 \
     for (;;) {}                                    \
   }                                                \
