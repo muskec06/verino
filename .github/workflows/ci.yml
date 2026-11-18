@@ -45,7 +45,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [blackpill_f411ce, esp32dev]
+        include:
+          - {project: examples/weather, env: blackpill_f411ce}
+          - {project: examples/weather, env: esp32dev}
+          - {project: examples/buses, env: blackpill_f411ce}
+          - {project: examples/buses, env: esp32dev}
+          - {project: tests/cubemx_f411, env: blackpill_f411ce_ioc}   # CubeMX mode backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,15 +58,19 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ matrix.env }}-${{ hashFiles('examples/weather/platformio.ini') }}
+          key: pio-${{ matrix.env }}-${{ hashFiles(format('{0}/platformio.ini', matrix.project)) }}
       - run: pip install platformio
       - name: build
-        working-directory: examples/weather
+        working-directory: ${{ matrix.project }}
         run: pio run -e ${{ matrix.env }}
       - name: size
-        working-directory: examples/weather
-        run: pio run -e ${{ matrix.env }} -t size | tee "size-${{ matrix.env }}.txt"
+        id: size
+        working-directory: ${{ matrix.project }}
+        run: |
+          name="size-$(basename ${{ matrix.project }})-${{ matrix.env }}"
+          pio run -e ${{ matrix.env }} -t size | tee "$name.txt"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: size-${{ matrix.env }}
-          path: examples/weather/size-${{ matrix.env }}.txt
+          name: ${{ steps.size.outputs.name }}
+          path: ${{ matrix.project }}/${{ steps.size.outputs.name }}.txt
