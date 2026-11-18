@@ -19,7 +19,7 @@ Claude asks only for: missing brief/chip, irreversible or paid steps, safety, li
 
 | Piece | Where |
 | --- | --- |
-| Verino Core (`vr::`): `Pin`, `I2c`, `I2cDevice`, `Every`, `log`, `format`, `begin`; backends `espidf`, `stm32cube`, `stm32cube_ioc`, `native` | `src/` |
+| Verino Core (`vr::`): `Pin`, `I2c`/`I2cDevice`, `Spi`/`SpiDevice`, `Uart`, `Every`, `log`, `format`, `begin`; bus descriptors `I2cBus`/`SpiBus`/`UartBus` from `pins.h`; backends `espidf`, `stm32cube`, `stm32cube_ioc`, `native` | `src/` |
 | Project pre-script (flags per chip family) | `tools/verino_pre.py`, `chipdata/families.json` |
 | ESP32 pin solver | `tools/pins.py`, `chipdata/boards/`, `chipdata/espressif/` (esp-gpio-tool data) |
 | Design check | `tools/design_check.py`, `docs/design/decisions.yaml` |

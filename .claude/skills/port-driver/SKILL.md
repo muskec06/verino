@@ -34,6 +34,18 @@ Only MIT, BSD, Apache-2.0 or zlib. Anything else: ask the user (AGENTS.md case 4
 
 `static constexpr const char* kName`; `bool begin()`; `std::optional<Measurement> read()`; units in names (`temperature_c`, `humidity_pct`, `pressure_pa`); verbs from the fixed list (`begin end read write write_read read_reg write_reg available flush set_* on_*`); `trigger()`/`ready()` for conversions longer than ~10 ms; `float` not `double`; `vr::format` not `printf`; static buffers, no heap; no waiting in interrupts; one host unit test on the native backend.
 
+## Host test (native backend)
+
+Pattern: `tests/native/test/test_bme280/` with `tests/native/bme280_reference.py`.
+
+1. Write an **independent model** of the chip in Python from the datasheet (register map, compensation formulas in double precision). Never derive it from the driver under test.
+2. Let the model print the **replay script** (`R 76 D0 > 60`, `W 76 F4 27`, SPI: `S 05 9F > EF 40 18`; grammar in `src/verino_native.h`) and the expected values. Use the datasheet's worked example when there is one.
+3. The Unity test loads the script with `vr::native::script_load`, runs `begin()`/`read()`, compares with the model within a stated tolerance and ends with `script_done()` (every expected transaction happened, in order).
+4. Add one failure case: wrong chip ID, NACK (`= nack`), or not ready.
+5. **Mutation check** before calling the test done: break the driver on purpose (a constant, a bit shift), see the test fail, restore it.
+
+Run: `cd tests/native && pio test -e native` (ASan + UBSan on).
+
 ## Verification level
 
 `ported` (copied, builds in one project) → `build` (CI builds both chips) → `sim` (emulator test against an independent model, phase C) → `hardware` (ran on a board, the maintainer confirms) → `rig` (CI test rig). `sim` never counts as `hardware`. Measure flash/RAM with `pio run -t size` and write them into the manifest.

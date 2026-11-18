@@ -12,8 +12,9 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - [x] **A-02 Core basics + native backend.** `Pin`, `I2c`, `I2cDevice`, `Every`, `log`, `vr::format`, `vr::begin`; `src/backends/native.cpp` with a fake I2C bus that replays recorded transactions; Unity tests (`pio test -e native`).
   - Accept: D-003 passes; `vr::format` tests cover `%d %u %x %s %c %% %.Nf`, negative numbers, rounding, truncation.
   - Done 2026-11-19: `tests/native` 28 tests green with ASan + UBSan; BME280 checked against an independent model; change note 0002.
-- [ ] **A-03 SPI and UART.** `Spi`, `SpiDevice{bus, cs, vr::mhz(n), vr::SpiMode0}`, `Uart` with `read(buf, timeout_ms)`, `available()`, `read_line()`.
+- [x] **A-03 SPI and UART.** `Spi`, `SpiDevice{bus, cs, vr::mhz(n), vr::SpiMode0}`, `Uart` with `read(buf, timeout_ms)`, `available()`, `read_line()`.
   - Accept: native tests; builds on both chips.
+  - Done 2026-11-19: bus descriptors in `pins.h` (`vr::I2cBus/SpiBus/UartBus`), STM32 AF table generated from stm32-data, `examples/buses`, `tests/cubemx_f411`; change note 0003.
 - [ ] **A-04 STM32 families.** `chipdata/families.json` drives `tools/verino_pre.py`; generated `vr_hal.h` selects the HAL header; stand-alone backend supports only the phase A boards (F411) and says so at compile time for others.
   - Accept: a G0 or L4 board fails with a clear `#error` pointing to CubeMX mode.
 - [ ] **A-05 CubeMX mode with a real .ioc.** `tools/ioc.py`: read `.ioc`, write `include/pins.h` from GPIO labels and `src/verino_ioc.c` handle table, insert the two `USER CODE` lines in `main.c`; run CubeMX `-q` locally when available. Resolve the `system_stm32f4xx.c` / startup duplication with PlatformIO.
@@ -35,3 +36,7 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - `VR_I2C_TRACE` on hardware backends: log I2C transactions in the replay-script format so hardware runs become native tests (A-12, change note 0002).
 - Template: add an `[env:native]` test environment and a sample test to `template/` (A-08).
 - SSD1306 native test with a recorded init sequence (A-09, together with the verino-drivers port).
+- `tools/pins.py`: SPI and UART roles and `vr::SpiBus`/`vr::UartBus` output (A-06).
+- STM32 log console port per board (`VR_LOG_UART_PORT`) in the board table (A-04).
+- `-nostartfiles` + empty `_init` drops newlib `crt0` and the "_write is not implemented" link warnings; measured only 84 B, not taken.
+- STM32 stand-alone: I2C/SPI/UART handles for all ports are static (I2C 3 × 84 B RAM); per-object storage if RAM matters.
