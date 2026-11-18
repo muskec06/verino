@@ -1,0 +1,33 @@
+# Phase A — Core flow on two chips
+
+Design: v0.4 ([design document](https://claude.ai/artifact/MTzAqJrb5UnRPUPDbjmZUe), decisions in `docs/design/decisions.yaml`).
+Gate A: the example project runs on ESP32-S3-DevKitC-1 and Nucleo-F411RE, and the human is involved only at the start (brief, chip) and at the end (upload and test).
+
+Tick a task when its acceptance criteria hold and `python tools/design_check.py` has no new failure.
+
+## Tasks
+
+- [x] **A-01 Repository skeleton v0.4.** AGENTS.md, CLAUDE.md, skills, design check, template, CI, prototype Core and example.
+  - Accept: `pytest -q` green, `design_check.py` shows only known failures (D-003 native backend), `examples/weather` builds for `blackpill_f411ce` and `esp32dev`.
+- [ ] **A-02 Core basics + native backend.** `Pin`, `I2c`, `I2cDevice`, `Every`, `log`, `vr::format`, `vr::begin`; `src/backends/native.cpp` with a fake I2C bus that replays recorded transactions; Unity tests (`pio test -e native`).
+  - Accept: D-003 passes; `vr::format` tests cover `%d %u %x %s %c %% %.Nf`, negative numbers, rounding, truncation.
+- [ ] **A-03 SPI and UART.** `Spi`, `SpiDevice{bus, cs, vr::mhz(n), vr::SpiMode0}`, `Uart` with `read(buf, timeout_ms)`, `available()`, `read_line()`.
+  - Accept: native tests; builds on both chips.
+- [ ] **A-04 STM32 families.** `chipdata/families.json` drives `tools/verino_pre.py`; generated `vr_hal.h` selects the HAL header; stand-alone backend supports only the phase A boards (F411) and says so at compile time for others.
+  - Accept: a G0 or L4 board fails with a clear `#error` pointing to CubeMX mode.
+- [ ] **A-05 CubeMX mode with a real .ioc.** `tools/ioc.py`: read `.ioc`, write `include/pins.h` from GPIO labels and `src/verino_ioc.c` handle table, insert the two `USER CODE` lines in `main.c`; run CubeMX `-q` locally when available. Resolve the `system_stm32f4xx.c` / startup duplication with PlatformIO.
+  - Accept: a CubeMX-generated Nucleo-F411RE project (I2C1, USART2, EXTI button) builds with `custom_verino_pins = ioc` and the unchanged `examples/weather/src/app.cpp`.
+- [ ] **A-06 ESP32 pin solver.** `tools/pins.py` tests for every rule (module flash pins, input-only, ADC2 with Wi-Fi, strapping notes, locked pins, board defaults); CI runs `espins-cli check` on the generated check files; template `.mcp.json` adds the esp-gpio-tool MCP server.
+  - Accept: tests green; `espins-cli check` reports no error for both example briefs.
+- [ ] **A-07 RTOS.** STM32 backend guards I2C with a mutex when FreeRTOS is present; ESP32 example with a task and an ISR-to-queue event builds.
+- [ ] **A-08 Template and verino skill end to end.** `skills/verino/SKILL.md` drives brief → pins → drivers → code → build → test → upload on ESP32-S3; `DECISIONS.md` filled by Claude; only the four ask cases stop the flow.
+  - Accept: a fresh project from one sentence reaches `pio run` success without questions (dry run without hardware).
+- [ ] **A-09 verino-drivers.** Repository with `index.json`; BME280 (Adafruit via compat), SSD1306 (native port), LIS3DH (ST C driver + wrapper); `tools/drivers.py fetch <name>` copies into the project's `lib/`.
+- [ ] **A-10 Driver harvest v1.** `tools/harvest.py`: Arduino library index + PlatformIO registry → licence filter → one source per chip → port plan; first 20–30 chips at `build` level.
+- [ ] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
+- [ ] **A-12 Hardware check (maintainer).** Run `examples/weather` on ESP32-DevKitC and BlackPill/Nucleo; record results in the driver manifests (`hardware` level).
+- [ ] **A-13 espressif32 7.x.** Build everything with espressif32 7.x (ESP-IDF 6); decide on the switch with a change note if anything breaks.
+
+## Parked
+
+- (add out-of-scope findings here, one line each)

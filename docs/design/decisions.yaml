@@ -1,0 +1,194 @@
+# Machine-readable decision list of the Verino design.
+#
+# Source of truth for the design is the design document (Claude Docs, see docs/design/README.md).
+# This file is its executable summary: every decision has a stable ID and, where possible,
+# checks that tools/design_check.py runs against the repository.
+#
+# Owned by design sessions. Coding sessions do not edit it; they write change notes (docs/changes/).
+# Check kinds:
+#   file:   {path}                         the path exists
+#   grep:   {paths: [globs], pattern: re}  at least one match
+#   absent: {paths: [globs], pattern: re}  no match (forbidden pattern)
+# A decision is enforced when its phase is <= the current phase (docs/STATUS.md -> "Phase").
+# Decisions without checks are reported as "manual".
+
+design_version: "0.4"
+design_doc: https://claude.ai/artifact/MTzAqJrb5UnRPUPDbjmZUe
+
+decisions:
+  - id: D-001
+    title: End-to-end flow is brief + chip, pins, drivers, code and build, test and upload, publish
+    since: "0.3"
+    phase: A
+    checks:
+      - file: {path: skills/verino/SKILL.md}
+
+  - id: D-002
+    title: Autonomy policy - ask only for missing brief/chip, irreversible or paid steps, safety, licence
+    since: "0.3"
+    phase: A
+    checks:
+      - grep: {paths: [AGENTS.md], pattern: "Ask the user only"}
+      - grep: {paths: [template/.claude/settings.json], pattern: "git push"}
+      - file: {path: template/DECISIONS.md}
+
+  - id: D-003
+    title: Verino Core is a light Arduino-like C++17 API with espidf, stm32cube and native backends
+    since: "0.3"
+    phase: A
+    checks:
+      - file: {path: src/verino.h}
+      - file: {path: src/backends/espidf.cpp}
+      - file: {path: src/backends/stm32cube.cpp}
+      - file: {path: src/backends/native.cpp}
+
+  - id: D-004
+    title: Build, packages, tests and upload use PlatformIO; Verino is a library plus scripts
+    since: "0.3"
+    phase: A
+    checks:
+      - file: {path: library.json}
+      - grep: {paths: [library.json], pattern: '"extraScript"'}
+
+  - id: D-005
+    title: ESP32 SDK is ESP-IDF through espressif32@6.13.0 (IDF 5.5); 7.x (IDF 6) at the end of phase A
+    since: "0.3"
+    phase: A
+    checks:
+      - grep: {paths: [template/platformio.esp32.ini], pattern: "espressif32@6\\.13\\.0"}
+
+  - id: D-006
+    title: STM32 SDK is STM32Cube HAL; pins and init from .ioc + CubeMX (CubeMX mode is a second backend)
+    since: "0.3"
+    phase: A
+    checks:
+      - file: {path: src/backends/stm32cube_ioc.cpp}
+      - grep: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "HAL_GPIO_EXTI_Callback"}
+      - absent: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "SysTick_Handler|IRQHandler\\s*\\("}
+
+  - id: D-007
+    title: ESP32 pins are solved automatically; chip data and checking come from Espressif esp-gpio-tool
+    since: "0.4"
+    phase: A
+    checks:
+      - file: {path: tools/pins.py}
+      - file: {path: chipdata/espressif/esp32s3.yaml}
+      - file: {path: chipdata/boards/esp32dev.yaml}
+      - grep: {paths: [chipdata/boards/esp32dev.yaml], pattern: "module_reserved"}
+
+  - id: D-008
+    title: Driver standard has 4 mandatory rules, the rest are recommendations
+    since: "0.3"
+    phase: A
+    checks:
+      - grep: {paths: [.claude/skills/port-driver/SKILL.md], pattern: "Mandatory"}
+
+  - id: D-009
+    title: Driver repository verino-drivers; projects get vendored copies in lib/
+    since: "0.3"
+    phase: A
+    manual: verino-drivers repository exists and tools/drivers.py fetch copies into lib/
+
+  - id: D-010
+    title: Everything that needs hardware runs once, at the end
+    since: "0.3"
+    phase: A
+    checks:
+      - grep: {paths: [skills/verino/SKILL.md], pattern: "upload"}
+
+  - id: D-011
+    title: First boards are ESP32-S3-DevKitC-1, ESP32-DevKitC, Nucleo-F411RE, BlackPill F411CE
+    since: "0.3"
+    phase: A
+    checks:
+      - grep: {paths: [.github/workflows/ci.yml], pattern: "blackpill_f411ce"}
+      - grep: {paths: [.github/workflows/ci.yml], pattern: "esp32dev"}
+
+  - id: D-012
+    title: "C++ policy: Core strict, drivers flexible; no heap, exceptions, RTTI, virtual bus, Result, transaction, std::function, printf in Core"
+    since: "0.3"
+    phase: A
+    checks:
+      - absent: {paths: ["src/**/*.h", "src/**/*.cpp"], pattern: "\\bvirtual\\b|std::function|\\bnew\\s+[A-Za-z_]|\\bmalloc\\s*\\(|\\bthrow\\b|typeid|dynamic_cast"}
+      - absent: {paths: ["src/**/*.cpp"], pattern: "\\b(s?n?printf|vsnprintf)\\s*\\("}
+      - absent: {paths: ["src/**/*.h"], pattern: "Result<|transaction\\("}
+
+  - id: D-013
+    title: PlatformIO integration is a library plus a project pre-script and custom targets; no platform fork before gate B
+    since: "0.3"
+    phase: A
+    checks:
+      - file: {path: tools/verino_pre.py}
+      - grep: {paths: [template/platformio.stm32.ini, template/platformio.esp32.ini], pattern: "pre:tools/verino_pre.py"}
+
+  - id: D-014
+    title: Full autonomy (phase D) - LLM picks chip and sensors, deterministic checks, BOM approval is the only human gate
+    since: "0.3"
+    phase: D
+    manual: requirements -> capabilities, find_chips, BOM approval step in skills/verino
+
+  - id: D-015
+    title: Core peripherals start automatically before VR_APP(); drivers start with vr::begin(...)
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "AutoBegin"}
+      - grep: {paths: [src/verino.h], pattern: "bool begin\\(D&\\.\\.\\. d\\)"}
+
+  - id: D-016
+    title: "Execution model: blocking with timeouts by default, trigger/ready/read for slow sensors, interrupts set flags only"
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [examples/weather/src/app.cpp], pattern: "trigger\\(\\)"}
+      - absent: {paths: ["src/backends/*.cpp"], pattern: "HAL_MAX_DELAY|portMAX_DELAY"}
+
+  - id: D-017
+    title: RTOS and Wi-Fi are not wrapped; the SDK is used directly; STM32 I2C takes a mutex when an RTOS is present
+    since: "0.4"
+    phase: A
+    manual: STM32 backend guards I2C with a mutex when FreeRTOS is enabled (task A-07)
+
+  - id: D-018
+    title: "Logging uses Verino's own formatter (vr::format); the printf family is not used in Core"
+    since: "0.4"
+    phase: A
+    checks:
+      - file: {path: src/format.cpp}
+      - grep: {paths: [src/verino.h], pattern: "size_t format\\("}
+
+  - id: D-019
+    title: "Single mandatory flag set: STM32 GCC 12.3, FPU from the CPU, gnu++17, C++-only flags; ESP-IDF -Os via sdkconfig.defaults"
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [template/platformio.stm32.ini], pattern: "toolchain-gccarmnoneeabi@~1\\.120301"}
+      - grep: {paths: [tools/verino_pre.py], pattern: "mfloat-abi=hard"}
+      - grep: {paths: [template/sdkconfig.defaults], pattern: "CONFIG_COMPILER_OPTIMIZATION_SIZE=y"}
+      - file: {path: chipdata/families.json}
+
+  - id: D-020
+    title: Driver harvest from the Arduino and PlatformIO registries, one source per chip, permissive licences only
+    since: "0.4"
+    phase: A
+    manual: tools/harvest.py first version, 20-30 chips (task A-10)
+
+  - id: D-021
+    title: Flash/RAM size of Verino, Arduino and CubeMX + HAL versions is measured in CI on every release
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [.github/workflows/ci.yml], pattern: "size"}
+
+  - id: D-022
+    title: Emulators - Wokwi for ESP32, Renode for STM32F4; differential tests against independent models; sim never counts as hardware
+    since: "0.4"
+    phase: C
+    manual: emulator jobs in CI, sim verification level
+
+  - id: D-023
+    title: Repository content is English; design documents may be Turkish (docs/tr)
+    since: "0.2"
+    phase: A
+    checks:
+      - absent: {paths: ["src/**/*.cpp", "src/**/*.h", "tools/*.py"], pattern: "[çğıöşüÇĞİÖŞÜ]"}
