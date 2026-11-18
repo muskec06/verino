@@ -1,6 +1,6 @@
 # 0001: Compiler flags come from a project pre-script, not from the library extraScript
 
-- **Status:** applied-pending-review
+- **Status:** incorporated (design document v0.4 updated 2026-11-19)
 - **Date:** 2026-11-19
 - **Design version:** 0.4
 - **Phase / task:** Phase A / A-01

@@ -4,4 +4,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 
 | # | Title | Status | Design version |
 | --- | --- | --- | --- |
-| [0001](0001-flags-from-project-pre-script.md) | Compiler flags come from a project pre-script | applied-pending-review | 0.4 |
+| [0001](0001-flags-from-project-pre-script.md) | Compiler flags come from a project pre-script | incorporated | 0.4 |

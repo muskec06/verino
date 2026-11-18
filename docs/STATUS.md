@@ -17,11 +17,11 @@
 
 ## Change notes awaiting review
 
-- 0001 — compiler flags must come from a project pre-script, not the library extraScript (applied-pending-review).
+- (none) — 0001 (flags from a project pre-script) was incorporated into the design document on 2026-11-19.
 
 ## Open questions for the design session
 
-- None blocking. 0001 changes the wording of D-013 and the PlatformIO section of the design document.
+- None.
 
 ## Risks / blockers
 
