@@ -5,6 +5,24 @@
 #include <stdarg.h>
 #include <optional>
 
+// VR_HAS_DAC: 1 when the chip has a DAC that vr::AnalogOut drives. ESP32 and ESP32-S2 have one; the
+// STM32 lines with stand-alone support (F411) have none, and STM32 DACs in CubeMX mode are not wired
+// to Core yet; native simulates one.
+#ifndef VR_HAS_DAC
+#if defined(ESP_PLATFORM)
+#include "soc/soc_caps.h"
+#if defined(SOC_DAC_SUPPORTED) && SOC_DAC_SUPPORTED
+#define VR_HAS_DAC 1
+#else
+#define VR_HAS_DAC 0
+#endif
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#define VR_HAS_DAC 0
+#else
+#define VR_HAS_DAC 1
+#endif
+#endif
+
 namespace verino {
 
 uint32_t millis();
@@ -88,6 +106,33 @@ class Pwm {
   uint32_t hz_;
   uint8_t timer_ = 0xFF, channel_ = 0xFF;   // backend's timer and channel after begin()
   uint32_t top_ = 0;                        // counts per period
+  detail::AutoBegin reg_;
+};
+
+// Analog output on a DAC pin, 8 bit (ESP32: GPIO25 and GPIO26, ESP32-S2: GPIO17 and GPIO18). The
+// range is 0 .. VDD (nominal 3300 mV, not calibrated; about 13 mV a step). On a chip without a DAC
+// (STM32F411, ESP32-S3, C3, C6) a vr::AnalogOut does not compile: use vr::Pwm with an RC filter.
+// write_raw() and write_mv() may be called from interrupt context (a vr::Timer callback).
+class AnalogOut {
+ public:
+#if VR_HAS_DAC
+  explicit AnalogOut(PinId pin) : pin_(pin), reg_(&thunk, this) {}
+#else
+  template <int NoDac = 0>
+  explicit AnalogOut(PinId pin) : pin_(pin), reg_(&thunk, this) {
+    static_assert(NoDac != 0, "vr::AnalogOut: this chip has no DAC (ESP32 and ESP32-S2 have one; STM32F411, "
+                              "ESP32-S3, C3 and C6 do not). Use vr::Pwm with an RC low-pass filter instead.");
+  }
+#endif
+  AnalogOut(const AnalogOut&) = delete;
+  AnalogOut& operator=(const AnalogOut&) = delete;
+  Err begin();                          // fails (with a log line) on a pin without a DAC channel; starts at 0
+  bool write_raw(uint8_t value);        // 0 .. 255
+  bool write_mv(uint16_t mv);           // rounded to the nearest step, values above 3300 mV give 255
+ private:
+  static bool thunk(void* p) { return static_cast<AnalogOut*>(p)->begin() == Err::Ok; }
+  PinId pin_;
+  uint8_t channel_ = 0xFF;              // backend's DAC channel after begin()
   detail::AutoBegin reg_;
 };
 

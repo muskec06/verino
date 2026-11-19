@@ -28,6 +28,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `vr::Pwm`: duty in per mille; STM32 stand-alone on TIM channels generated from stm32-data (timers shared by frequency), ESP32 on LEDC; native `pwm_duty_permille` / `pwm_hz`.
 - `vr::Counter` (rising, falling or both edges) and `vr::Encoder` (x4 quadrature), 32-bit values: STM32 stand-alone on timers (external clock mode, encoder mode), ESP32 on PCNT; native `pulses` / `quadrature`; `examples/knob`.
 - `vr::Timer`: periodic callback in interrupt context, 1 Hz .. 100 kHz, `stop()` / `start()`; ESP32 gptimer, STM32 stand-alone timer update interrupt; native timers on the simulated clock and `native::advance_us`; `examples/timer`; `vr::hz()`.
+- `vr::AnalogOut`: 8-bit DAC output on ESP32 and ESP32-S2 (`write_raw`, `write_mv`); a compile-time error on chips without a DAC (`VR_HAS_DAC`); native `dac_raw` / `dac_mv`; `examples/dac`. `tests/families/expect_fail.sh` also checks that error.
 - STM32 pin table split into bus, ADC and timer tables; programs without timers link no timer state. Weather on BlackPill: 14 820 → 14 444 B.
 - CubeMX mode: `vr::AnalogIn` on the CubeMX ADC handles; `tools/ioc.py` exports ADC inputs and reports ADCs that user code runs (continuous, scan, DMA).
 - `VR_I2C_TRACE`: I2C transactions in the log as replay-script lines; `tools/hwcheck.py` (upload, check the serial log, `TEST_REPORT.md`, promote drivers to `hardware`); `docs/hw-check.md`.

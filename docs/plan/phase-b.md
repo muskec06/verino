@@ -48,7 +48,16 @@
     pre-phase-B, fixed to +88 B. The pin table is split into bus, ADC and timer tables (+250 B before); timer
     interrupt handlers only call through a pointer set by `Timer::begin()` (timer state, 1 KB RAM, is no longer
     linked); a shared `""` literal kept the Counter messages linked. The 88 B left are the seven handler stubs.
-- [ ] **B-06 `vr::AnalogOut`.** ESP32/S2 DAC, compile-time error elsewhere (F411, S3, C3, C6).
+- [x] **B-06 `vr::AnalogOut`.** ESP32/S2 DAC, compile-time error elsewhere (F411, S3, C3, C6).
+  - Done 2026-11-20: `write_raw()` (8 bit) and `write_mv()` (nearest step of 3300 / 255 mV, not calibrated),
+    callable from a `vr::Timer` callback. ESP32 `dac_oneshot` on GPIO25/26, ESP32-S2 on GPIO17/18.
+    `VR_HAS_DAC` comes from `SOC_DAC_SUPPORTED`; without a DAC the constructor is a template whose
+    `static_assert` fires only when an `AnalogOut` is created, so other programs build unchanged. Checked:
+    `tests/families` env `f411_no_dac` must fail with that message (`expect_fail.sh`), ESP32-S3 fails the same
+    way. STM32 lines with a DAC (G0, L4, F446) are CubeMX-mode only and keep the error until their DAC handle
+    is used (with B-10). Native: two channels on pins 25/26, `dac_raw` / `dac_mv`; 3 host tests.
+    `examples/dac`: 1 Hz sine from a 64 Hz Timer + 0..3.3 V ramp; 141 611 B (ESP32), 140 572 B (ESP32-S2).
+    ESP32 weather unchanged at 157 555 B.
 - [ ] **B-07 Capability table.** `chipdata/` per chip from ESP-IDF `soc_caps.h` and stm32-data; the pin solver uses it
   (ADC2 + Wi-Fi warning, shared timers).
 - [ ] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +

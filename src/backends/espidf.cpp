@@ -12,6 +12,10 @@
 #include "esp_timer.h"
 #include "driver/ledc.h"
 #include "driver/gptimer.h"
+#if SOC_DAC_SUPPORTED
+#include "driver/dac_oneshot.h"
+#include "soc/dac_channel.h"
+#endif
 #if SOC_PCNT_SUPPORTED
 #include "driver/pulse_cnt.h"
 #endif
@@ -373,6 +377,33 @@ void Counter::reset() {}
 Err Encoder::begin() { log::error("this chip has no PCNT: decode the encoder with vr::Pin interrupts"); return Err::Invalid; }
 int32_t Encoder::position() { return 0; }
 void Encoder::reset() {}
+#endif
+
+#if SOC_DAC_SUPPORTED
+// AnalogOut on the 8-bit DAC, one-shot mode. Output 0 .. VDD3P3, not calibrated.
+namespace {
+dac_oneshot_handle_t g_dac[SOC_DAC_CHAN_NUM];
+}  // namespace
+
+Err AnalogOut::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  int ch = pin_ == DAC_CHAN0_GPIO_NUM ? 0 : pin_ == DAC_CHAN1_GPIO_NUM ? 1 : -1;
+  if (ch < 0) {
+    log::error("GPIO%u: no DAC channel (GPIO%u and GPIO%u have one)", unsigned(pin_), unsigned(DAC_CHAN0_GPIO_NUM),
+               unsigned(DAC_CHAN1_GPIO_NUM));
+    return Err::Invalid;
+  }
+  if (g_dac[ch]) return Err::Busy;
+  dac_oneshot_config_t c{};
+  c.chan_id = dac_channel_t(ch);
+  if (dac_oneshot_new_channel(&c, &g_dac[ch]) != ESP_OK) return Err::Busy;
+  channel_ = uint8_t(ch);
+  return dac_oneshot_output_voltage(g_dac[ch], 0) == ESP_OK ? Err::Ok : Err::Invalid;
+}
+bool AnalogOut::write_raw(uint8_t value) {
+  return channel_ != 0xFF && dac_oneshot_output_voltage(g_dac[channel_], value) == ESP_OK;
+}
+bool AnalogOut::write_mv(uint16_t mv) { return write_raw(uint8_t(mv >= 3300 ? 255 : (uint32_t(mv) * 255 + 1650) / 3300)); }
 #endif
 
 // Timer on gptimer: 1 MHz count, auto-reload alarm. The callback runs in the gptimer interrupt (not

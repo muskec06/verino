@@ -360,3 +360,12 @@ decisions:
       - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "kTimCh"}
       - grep: {paths: [src/backends/espidf.cpp], pattern: "gptimer_new_timer"}
       - file: {path: tests/native/test/test_timer/test_main.cpp}
+  - id: D-039
+    title: "vr::AnalogOut: 8-bit DAC, write_raw() and write_mv() (uncalibrated, 0..3300 mV nominal), interrupt-safe; ESP32/S2 dac_oneshot; on chips without a DAC (VR_HAS_DAC 0: STM32 for now, ESP32-S3/C3/C6) the constructor's static_assert stops the build only where an AnalogOut is created"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "vr::AnalogOut: this chip has no DAC"}
+      - grep: {paths: [src/backends/espidf.cpp], pattern: "dac_oneshot_new_channel"}
+      - grep: {paths: [tests/families/expect_fail.sh], pattern: "f411_no_dac"}
+      - file: {path: tests/native/test/test_analog_out/test_main.cpp}

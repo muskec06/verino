@@ -22,6 +22,7 @@ struct PinState {
   bool analog = false, analog_busy = false;   // AnalogIn::begin() ran; reads fail
   uint32_t pwm_hz = 0;
   uint16_t pwm_permille = 0;
+  int16_t dac = -1;                  // AnalogOut value, -1 before begin()
   int8_t counter = -1;               // index of the Counter / Encoder slot fed by this pin
   uint8_t counter_edges = 0;         // Counter: bit 0 rising, bit 1 falling
   uint16_t mv = 0;
@@ -294,6 +295,26 @@ Err Encoder::begin() {
 int32_t Encoder::position() { return unit_ == 0xFF ? 0 : int32_t(uint32_t(st().counts[unit_].value)); }
 void Encoder::reset() { if (unit_ != 0xFF) st().counts[unit_].value = 0; }
 
+// Simulated DAC like the ESP32: two 8-bit channels on pins 25 and 26.
+Err AnalogOut::begin() {
+  if (pin_ != 25 && pin_ != 26) {
+    log::error("pin %u: no DAC channel (25 and 26 have one)", unsigned(pin_));
+    return Err::Invalid;
+  }
+  PinState& p = st().pins[pin_];
+  if (p.configured || p.counter >= 0 || p.pwm_hz) return Err::Busy;
+  p.configured = true;
+  p.dac = 0;
+  channel_ = uint8_t(pin_ - 25);
+  return Err::Ok;
+}
+bool AnalogOut::write_raw(uint8_t value) {
+  if (channel_ == 0xFF) return false;
+  st().pins[pin_].dac = value;
+  return true;
+}
+bool AnalogOut::write_mv(uint16_t mv) { return write_raw(uint8_t(mv >= 3300 ? 255 : (uint32_t(mv) * 255 + 1650) / 3300)); }
+
 Err Timer::begin() {
   State& s = st();
   if (unit_ != 0xFF) return Err::Ok;
@@ -396,6 +417,11 @@ void analog_set_mv(PinId id, uint16_t mv) { st().pins[id].mv = mv; }
 void analog_unavailable(PinId id, bool busy) { st().pins[id].analog_busy = busy; }
 uint16_t pwm_duty_permille(PinId id) { return st().pins[id].pwm_permille; }
 uint32_t pwm_hz(PinId id) { return st().pins[id].pwm_hz; }
+int dac_raw(PinId id) { return st().pins[id].dac; }
+uint16_t dac_mv(PinId id) {
+  int r = st().pins[id].dac;
+  return r < 0 ? 0 : uint16_t((uint32_t(r) * 3300 + 127) / 255);
+}
 void drive(PinId id, bool level) {
   PinState& p = st().pins[id];
   bool old = p.level;

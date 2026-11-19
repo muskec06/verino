@@ -31,6 +31,10 @@ void analog_unavailable(PinId id, bool busy);   // reads fail, like ESP32 ADC2 w
 uint16_t pwm_duty_permille(PinId id);   // last duty set on the pin (0 before begin())
 uint32_t pwm_hz(PinId id);              // 0 when no Pwm runs on the pin
 
+// Simulated DAC: 8-bit channels on pins 25 and 26 (like the ESP32), output 0 .. 3300 mV.
+int dac_raw(PinId id);                  // last value written, -1 before AnalogOut::begin()
+uint16_t dac_mv(PinId id);              // that value as millivolts (raw * 3300 / 255)
+
 // Counter and Encoder count the edges made with drive(), also while a vr::NoIrq is held (hardware).
 void pulses(PinId id, uint32_t n);                 // n full pulses (up, down) on an input
 void quadrature(PinId a, PinId b, int32_t counts); // A/B signal for that many counts (negative: backwards)
