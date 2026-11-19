@@ -181,7 +181,7 @@ decisions:
       - file: {path: tools/harvest.py}
       - file: {path: tests/test_harvest.py}
       - grep: {paths: [tools/harvest.py], pattern: "PERMISSIVE"}
-    manual: 20-30 chips at build level in verino-drivers (task A-10)
+    manual: 20-30 chips at build level in verino-drivers (task A-10; 21 on 2026-11-19, published with verino-drivers)
 
   - id: D-021
     title: Flash/RAM size of Verino, Arduino and CubeMX + HAL versions is measured in CI on every release

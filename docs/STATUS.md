@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** A-10 — driver harvest v1
+- **Current task:** A-11 — size benchmark in CI
 - **Last updated:** 2026-11-19
 
 ## Done since last design sync
@@ -42,11 +42,12 @@
   ESP32-DevKitC and BlackPill and writes sizes into `library.json`. `tools/drivers.py` (list, search, info, fetch,
   sync, index, check); `drivers:` in verino.yaml, `pio run -t drivers`, stamped vendored copies that are not
   overwritten after local changes. BME280 via Arduino compat moved to phase B (change note 0006).
-- A-10 (in progress): `tools/harvest.py` (Arduino index + PlatformIO popularity → licence from the archives →
-  one source per chip → `harvest/PLAN.md` for 41 chips). Found on the way: SparkFun Si7021's LICENSE says MIT but
-  its .cpp carries a GPL notice, so it is rejected. New drivers: lsm6dso, lis2dw12 (ST), sht4x, scd4x (Sensirion,
-  with a shared `sensirion-i2c` support library; `drivers.py` resolves `requires`), bh1750, ina219 (datasheet).
-  9 chips, 40 driver host tests. Core: `vr::I2c::read` / `I2cDevice::read`.
+- A-10: `tools/harvest.py` (Arduino index + PlatformIO popularity → licence from the archives → one source per
+  chip → `harvest/PLAN.md`, 41 chips). Found on the way: SparkFun Si7021's LICENSE says MIT but its .cpp carries a
+  GPL notice, so it is rejected. 21 chips at `build` in verino-drivers (8 I2C sensor families, 2 SPI thermocouple
+  converters, ADC/DAC/PWM/IO expanders, RTC), 93 host tests against independent models, every driver
+  mutation-checked; Sensirion drivers share a `sensirion-i2c` support library (`drivers.py` resolves `requires`).
+  Core: `vr::I2c::read` / `I2cDevice::read`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
