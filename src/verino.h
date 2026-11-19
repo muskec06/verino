@@ -91,6 +91,48 @@ class Pwm {
   detail::AutoBegin reg_;
 };
 
+// Hardware pulse counter on one pin: counts without interrupts or CPU time. 32 bit; the backend
+// collects the overflows of the 16-bit hardware (ESP32 PCNT, STM32 16-bit timers: read count() at
+// least once per 32 768 pulses there; TIM2/TIM5 are 32 bit and taken first). STM32: the pin must be
+// channel 1 or 2 of a timer; Edge::Both only on channel 1.
+class Counter {
+ public:
+  enum class Edge : uint8_t { Rising, Falling, Both };
+  explicit Counter(PinId pin, Edge edge = Edge::Rising) : pin_(pin), edge_(edge), reg_(&thunk, this) {}
+  Counter(const Counter&) = delete;
+  Counter& operator=(const Counter&) = delete;
+  Err begin();
+  uint32_t count();   // pulses since begin() or reset(), wraps at 2^32
+  void reset();
+ private:
+  static bool thunk(void* p) { return static_cast<Counter*>(p)->begin() == Err::Ok; }
+  PinId pin_;
+  Edge edge_;
+  uint8_t unit_ = 0xFF;                 // backend's counter unit / timer
+  uint32_t last_ = 0, total_ = 0;       // 16-bit hardware: last raw value, sum of the deltas
+  detail::AutoBegin reg_;
+};
+
+// Quadrature encoder (A/B), every edge of both signals counted (4 counts per cycle), signed 32 bit.
+// Turning the other way counts down; swap A and B to change the direction. Same hardware and the same
+// 16-bit rule as Counter; STM32: A and B are channel 1 and 2 of one timer.
+class Encoder {
+ public:
+  Encoder(PinId a, PinId b) : a_(a), b_(b), reg_(&thunk, this) {}
+  Encoder(const Encoder&) = delete;
+  Encoder& operator=(const Encoder&) = delete;
+  Err begin();
+  int32_t position();
+  void reset();
+ private:
+  static bool thunk(void* p) { return static_cast<Encoder*>(p)->begin() == Err::Ok; }
+  PinId a_, b_;
+  uint8_t unit_ = 0xFF;
+  uint32_t last_ = 0;
+  int32_t total_ = 0;
+  detail::AutoBegin reg_;
+};
+
 // Bus descriptors come from the generated pins.h: the peripheral number plus its pins.
 // ESP32 routes any pin through the GPIO matrix; STM32 checks the pins against its AF table
 // (stand-alone mode) or uses the CubeMX handle for the peripheral number (CubeMX mode).

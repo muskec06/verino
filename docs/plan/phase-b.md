@@ -27,8 +27,16 @@
     frequency, resolution up to 14 bit. Native: 8 timers x 4 channels, `pwm_duty_permille` / `pwm_hz`;
     4 host tests. `examples/analog`: pot -> LED (1 kHz) + servo (50 Hz). The pin-solver grouping moves to
     B-07 with the capability table; CubeMX mode refuses until B-10.
-- [ ] **B-04 `vr::Counter` / `vr::Encoder`.** 32-bit with overflow handled inside; ESP32 PCNT (not on C3), STM32
+- [x] **B-04 `vr::Counter` / `vr::Encoder`.** 32-bit with overflow handled inside; ESP32 PCNT (not on C3), STM32
   timer encoder mode.
+  - Done 2026-11-20: STM32 Counter in external clock mode 1 on channel 1 or 2 (TIM2, 5, 3, 4, 1, 9; both edges
+    only on channel 1, TI1F_ED), Encoder in TI12 mode (A = CH1, B = CH2 of TIM2, 5, 3, 4, 1); pull-up and input
+    filter; a timer counts or runs PWM, never both. TIM2/TIM5 are 32 bit; on 16-bit timers the value is widened
+    on each read (Counter: read within 65 535 counts, Encoder within 32 767). ESP32 PCNT units with
+    `accum_count`, limits +-30 000, 1 us glitch filter; chips without PCNT refuse at `begin()`. Native:
+    `pulses()` / `quadrature()`, edges counted with interrupts off; 6 host tests. `examples/knob`: encoder ->
+    LED brightness, pulse count per second; 11 052 B (BlackPill), 11 016 B (Nucleo), 147 571 B (ESP32).
+    CubeMX mode refuses until B-10.
 - [ ] **B-05 `vr::Timer`.** Periodic callback in interrupt context; ESP32 gptimer, STM32 basic timers.
 - [ ] **B-06 `vr::AnalogOut`.** ESP32/S2 DAC, compile-time error elsewhere (F411, S3, C3, C6).
 - [ ] **B-07 Capability table.** `chipdata/` per chip from ESP-IDF `soc_caps.h` and stm32-data; the pin solver uses it

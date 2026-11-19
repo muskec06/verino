@@ -11,6 +11,9 @@
 #include "driver/uart.h"
 #include "esp_timer.h"
 #include "driver/ledc.h"
+#if SOC_PCNT_SUPPORTED
+#include "driver/pulse_cnt.h"
+#endif
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
@@ -285,6 +288,91 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   return ledc_set_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(channel_), duty) == ESP_OK &&
          ledc_update_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(channel_)) == ESP_OK;
 }
+
+// Counter / Encoder on PCNT. The driver adds the hardware overflows itself (accum_count with watch
+// points at both limits); 1 us glitch filter. Chips without PCNT (ESP32-C3) refuse at begin().
+#if SOC_PCNT_SUPPORTED
+namespace {
+constexpr int kPcntLimit = 30000;
+pcnt_unit_handle_t g_pcnt[8];
+uint8_t g_pcnt_used = 0;
+
+int pcnt_unit_new(pcnt_unit_handle_t& u) {
+  if (g_pcnt_used >= sizeof g_pcnt / sizeof g_pcnt[0]) return -1;
+  pcnt_unit_config_t uc{};
+  uc.low_limit = -kPcntLimit;
+  uc.high_limit = kPcntLimit;
+  uc.flags.accum_count = 1;
+  if (pcnt_new_unit(&uc, &u) != ESP_OK) return -1;
+  pcnt_glitch_filter_config_t f{};
+  f.max_glitch_ns = 1000;
+  pcnt_unit_set_glitch_filter(u, &f);
+  pcnt_unit_add_watch_point(u, kPcntLimit);
+  pcnt_unit_add_watch_point(u, -kPcntLimit);
+  g_pcnt[g_pcnt_used] = u;
+  return g_pcnt_used++;
+}
+
+bool pcnt_go(pcnt_unit_handle_t u) {
+  return pcnt_unit_enable(u) == ESP_OK && pcnt_unit_clear_count(u) == ESP_OK && pcnt_unit_start(u) == ESP_OK;
+}
+
+int pcnt_value(uint8_t n) {
+  int v = 0;
+  if (n < g_pcnt_used) pcnt_unit_get_count(g_pcnt[n], &v);
+  return v;
+}
+}  // namespace
+
+Err Counter::begin() {
+  pcnt_unit_handle_t u;
+  int n = pcnt_unit_new(u);
+  if (n < 0) { log::error("GPIO%u: no PCNT unit left", unsigned(pin_)); return Err::Busy; }
+  pcnt_chan_config_t cc{};
+  cc.edge_gpio_num = pin_;
+  cc.level_gpio_num = -1;
+  pcnt_channel_handle_t ch;
+  if (pcnt_new_channel(u, &cc, &ch) != ESP_OK) return Err::Invalid;
+  auto inc = PCNT_CHANNEL_EDGE_ACTION_INCREASE, hold = PCNT_CHANNEL_EDGE_ACTION_HOLD;
+  pcnt_channel_set_edge_action(ch, edge_ == Edge::Falling ? hold : inc, edge_ == Edge::Rising ? hold : inc);
+  if (!pcnt_go(u)) return Err::Invalid;
+  unit_ = uint8_t(n);
+  return Err::Ok;
+}
+uint32_t Counter::count() { return unit_ == 0xFF ? 0 : uint32_t(pcnt_value(unit_)); }
+void Counter::reset() { if (unit_ != 0xFF) pcnt_unit_clear_count(g_pcnt[unit_]); }
+
+// Two channels, as in ESP-IDF's rotary-encoder example: every edge of A and of B counts (x4); A ahead
+// of B counts up.
+Err Encoder::begin() {
+  pcnt_unit_handle_t u;
+  int n = pcnt_unit_new(u);
+  if (n < 0) { log::error("GPIO%u/%u: no PCNT unit left", unsigned(a_), unsigned(b_)); return Err::Busy; }
+  pcnt_chan_config_t ca{}, cb{};
+  ca.edge_gpio_num = a_;
+  ca.level_gpio_num = b_;
+  cb.edge_gpio_num = b_;
+  cb.level_gpio_num = a_;
+  pcnt_channel_handle_t cha, chb;
+  if (pcnt_new_channel(u, &ca, &cha) != ESP_OK || pcnt_new_channel(u, &cb, &chb) != ESP_OK) return Err::Invalid;
+  pcnt_channel_set_edge_action(cha, PCNT_CHANNEL_EDGE_ACTION_DECREASE, PCNT_CHANNEL_EDGE_ACTION_INCREASE);
+  pcnt_channel_set_level_action(cha, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
+  pcnt_channel_set_edge_action(chb, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_DECREASE);
+  pcnt_channel_set_level_action(chb, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
+  if (!pcnt_go(u)) return Err::Invalid;
+  unit_ = uint8_t(n);
+  return Err::Ok;
+}
+int32_t Encoder::position() { return unit_ == 0xFF ? 0 : int32_t(pcnt_value(unit_)); }
+void Encoder::reset() { if (unit_ != 0xFF) pcnt_unit_clear_count(g_pcnt[unit_]); }
+#else
+Err Counter::begin() { log::error("this chip has no PCNT: count edges with vr::Pin::on_rising"); return Err::Invalid; }
+uint32_t Counter::count() { return 0; }
+void Counter::reset() {}
+Err Encoder::begin() { log::error("this chip has no PCNT: decode the encoder with vr::Pin interrupts"); return Err::Invalid; }
+int32_t Encoder::position() { return 0; }
+void Encoder::reset() {}
+#endif
 
 // SpiBus.port: 2 = SPI2_HOST, 3 = SPI3_HOST (SPI1 is the flash).
 Err Spi::begin() {

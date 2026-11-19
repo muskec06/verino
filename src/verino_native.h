@@ -30,6 +30,10 @@ void analog_unavailable(PinId id, bool busy);   // reads fail, like ESP32 ADC2 w
 uint16_t pwm_duty_permille(PinId id);   // last duty set on the pin (0 before begin())
 uint32_t pwm_hz(PinId id);              // 0 when no Pwm runs on the pin
 
+// Counter and Encoder count the edges made with drive(), also while a vr::NoIrq is held (hardware).
+void pulses(PinId id, uint32_t n);                 // n full pulses (up, down) on an input
+void quadrature(PinId a, PinId b, int32_t counts); // A/B signal for that many counts (negative: backwards)
+
 // Bus replay script. One transaction per line, hex bytes, '#' starts a comment.
 //   I2C, address first:
 //     W 76 F4 27            write F4 27 to 0x76

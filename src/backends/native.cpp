@@ -22,6 +22,8 @@ struct PinState {
   bool analog = false, analog_busy = false;   // AnalogIn::begin() ran; reads fail
   uint32_t pwm_hz = 0;
   uint16_t pwm_permille = 0;
+  int8_t counter = -1;               // index of the Counter / Encoder slot fed by this pin
+  uint8_t counter_edges = 0;         // Counter: bit 0 rising, bit 1 falling
   uint16_t mv = 0;
   Pin::Callback fall = nullptr, rise = nullptr;
   void* fall_ctx = nullptr;
@@ -54,6 +56,8 @@ struct State {
   int irq_depth = 0;
   uint32_t timer_hz[8] = {};   // simulated PWM timers
   uint8_t timer_used[8] = {};
+  struct Count { bool encoder = false; PinId a = 0, b = 0; int64_t value = 0; };
+  std::vector<Count> counts;     // Counter / Encoder hardware
   struct Pending { Pin::Callback cb; void* ctx; };
   std::vector<Pending> pending;  // edges that arrived while a NoIrq was held
 };
@@ -218,6 +222,35 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   return true;
 }
 
+// Counter / Encoder: a slot in State::counts fed by drive(); reads take the low 32 bits like the
+// hardware backends after their overflow handling.
+Err Counter::begin() {
+  State& s = st();
+  if (s.pins[pin_].counter >= 0) return Err::Busy;
+  s.counts.push_back({});
+  s.pins[pin_].counter = int8_t(s.counts.size() - 1);
+  s.pins[pin_].counter_edges = edge_ == Edge::Rising ? 1 : edge_ == Edge::Falling ? 2 : 3;
+  unit_ = uint8_t(s.counts.size() - 1);
+  return Err::Ok;
+}
+uint32_t Counter::count() { return unit_ == 0xFF ? 0 : uint32_t(st().counts[unit_].value); }
+void Counter::reset() { if (unit_ != 0xFF) st().counts[unit_].value = 0; }
+
+Err Encoder::begin() {
+  State& s = st();
+  if (s.pins[a_].counter >= 0 || s.pins[b_].counter >= 0 || a_ == b_) return Err::Busy;
+  State::Count c;
+  c.encoder = true;
+  c.a = a_;
+  c.b = b_;
+  s.counts.push_back(c);
+  unit_ = uint8_t(s.counts.size() - 1);
+  s.pins[a_].counter = s.pins[b_].counter = int8_t(unit_);
+  return Err::Ok;
+}
+int32_t Encoder::position() { return unit_ == 0xFF ? 0 : int32_t(uint32_t(st().counts[unit_].value)); }
+void Encoder::reset() { if (unit_ != 0xFF) st().counts[unit_].value = 0; }
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   return transfer(I2cWrite, addr, d, n, nullptr, 0);
 }
@@ -303,8 +336,36 @@ void drive(PinId id, bool level) {
     if (st().irq_depth > 0) st().pending.push_back({cb, ctx});
     else cb(ctx);
   };
+  if (p.counter >= 0 && old != level) {   // counting hardware: no interrupt, not masked by NoIrq
+    State::Count& c = st().counts[size_t(p.counter)];
+    if (!c.encoder) {
+      if ((level && (p.counter_edges & 1)) || (!level && (p.counter_edges & 2))) ++c.value;
+    } else {
+      // x4 decoding: an edge on A counts up when A != B afterwards; an edge on B when A == B.
+      bool a = st().pins[c.a].level, b = st().pins[c.b].level;
+      bool up = id == c.a ? a != b : a == b;
+      c.value += up ? 1 : -1;
+    }
+  }
   if (old && !level && p.fall) fire(p.fall, p.fall_ctx);
   if (!old && level && p.rise) fire(p.rise, p.rise_ctx);
+}
+
+void pulses(PinId id, uint32_t n) {
+  for (uint32_t i = 0; i < n; ++i) {
+    drive(id, true);
+    drive(id, false);
+  }
+}
+
+void quadrature(PinId a, PinId b, int32_t counts) {
+  // Forward: A leads B (00 -> 10 -> 11 -> 01 -> 00); each change is one count.
+  for (int32_t i = 0; i < (counts < 0 ? -counts : counts); ++i) {
+    bool la = st().pins[a].level, lb = st().pins[b].level;
+    bool move_a = (la == lb) == (counts > 0);
+    if (move_a) drive(a, !la);
+    else drive(b, !lb);
+  }
 }
 
 bool script_load(const char* script) {

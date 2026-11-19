@@ -341,3 +341,12 @@ decisions:
       - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "kTimBus"}
       - grep: {paths: [src/backends/espidf.cpp], pattern: "ledc_find_suitable_duty_resolution"}
       - file: {path: tests/native/test/test_pwm/test_main.cpp}
+  - id: D-037
+    title: "vr::Counter / vr::Encoder: 32-bit values, overflow handled inside; STM32 Counter in external clock mode 1 (channel 1 or 2; both edges on channel 1 only), Encoder in TI12 mode (A = CH1, B = CH2), 16-bit timers widened on each read; a timer counts or runs PWM, never both; ESP32 PCNT with accum_count, refused at begin() on chips without PCNT"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "class Encoder"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "TIM_ENCODERMODE_TI12"}
+      - grep: {paths: [src/backends/espidf.cpp], pattern: "accum_count"}
+      - file: {path: tests/native/test/test_counter/test_main.cpp}

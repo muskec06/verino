@@ -327,7 +327,7 @@ std::optional<uint16_t> AnalogIn::read_mv() {
 // --- PWM on TIM channels (kind 5 of the generated table). PWM mode 1, up-counting; prescaler and
 // period from the timer clock: twice PCLK when that APB is divided (RM0383 6.2), APB from kTimBus.
 namespace {
-struct TimState { TIM_HandleTypeDef h; uint32_t hz; };
+struct TimState { TIM_HandleTypeDef h; uint32_t hz; uint8_t counting; };   // counting: Counter or Encoder owns it
 TimState g_tim[12];   // index: timer number
 
 TIM_TypeDef* tim_instance(uint8_t n) {
@@ -404,6 +404,7 @@ uint32_t tim_clock_hz(uint8_t n) {
 
 bool tim_start(uint8_t n, uint32_t hz) {
   TimState& t = g_tim[n];
+  if (t.counting) return false;
   if (t.hz) return t.hz == hz;
   TIM_TypeDef* inst = tim_instance(n);
   if (!inst) return false;
@@ -462,6 +463,137 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   uint32_t ccr = uint32_t((uint64_t(top_) * permille + 500) / 1000);   // top_ = always high (CCR > ARR)
   __HAL_TIM_SET_COMPARE(&g_tim[timer_].h, uint32_t(channel_ - 1) * 4u, ccr);
   return true;
+}
+
+// --- Counter / Encoder on timers. 32-bit TIM2/TIM5 first; on 16-bit timers the signed difference of
+// two reads is added, so the 32-bit total stays right while reads are less than 32 768 counts apart.
+namespace {
+bool tim_32bit(uint8_t n) { return n == 2 || n == 5; }
+
+const stm32::Af* tim_channel(uint8_t n, PinId pin, uint8_t slot) {
+  for (const stm32::Af& a : stm32::kAf)
+    if (a.kind == 5 && a.num == n && a.pin == pin && (slot == 0 || a.slot == slot)) return &a;
+  return nullptr;
+}
+
+void tim_input_pin(const stm32::Af& a) {
+  clock_on(a.pin);
+  GPIO_InitTypeDef g{};
+  g.Pin = mask(a.pin);
+  g.Mode = GPIO_MODE_AF_PP;
+  g.Pull = GPIO_PULLUP;   // open-collector sensors and mechanical encoders
+  g.Speed = GPIO_SPEED_FREQ_LOW;
+  g.Alternate = a.af;
+  HAL_GPIO_Init(port(a.pin), &g);
+}
+
+bool tim_take(uint8_t n) {
+  TimState& t = g_tim[n];
+  if (t.hz || t.counting || !tim_instance(n)) return false;
+  tim_clock_on(n);
+  t.h.Instance = tim_instance(n);
+  t.h.Init.Prescaler = 0;
+  t.h.Init.CounterMode = TIM_COUNTERMODE_UP;
+  t.h.Init.Period = tim_32bit(n) ? 0xFFFFFFFFu : 0xFFFFu;
+  t.h.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  t.h.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  t.counting = 1;
+  return true;
+}
+
+// The 32-bit running value of a timer counter. A 16-bit timer is widened from the change since the
+// last read: a Counter (up only) must be read within 65 535 counts, an Encoder within 32 767 either way.
+uint32_t tim_count(uint8_t n, uint32_t& last, uint32_t& total, bool up_only) {
+  uint32_t raw = g_tim[n].h.Instance->CNT;
+  if (tim_32bit(n)) return raw - last;   // last = value at begin() or reset()
+  uint16_t step = uint16_t(raw - last);
+  total += up_only ? uint32_t(step) : uint32_t(int32_t(int16_t(step)));
+  last = raw;
+  return total;
+}
+
+constexpr uint32_t kInputFilter = 10;   // f_DTS / 16, N = 8: about 1.3 us at 100 MHz
+}  // namespace
+
+// External clock mode 1 from TI1/TI2 (RM0383, "External clock source mode 1"); Edge::Both uses the
+// TI1 edge detector (TI1F_ED), which only channel 1 has.
+Err Counter::begin() {
+  static const uint8_t kOrder[] = {2, 5, 3, 4, 1, 9};
+  for (uint8_t n : kOrder) {
+    const stm32::Af* a = tim_channel(n, pin_, 0);
+    if (!a || a->slot > 2 || (edge_ == Edge::Both && a->slot != 1) || !tim_take(n)) continue;
+    TimState& t = g_tim[n];
+    if (HAL_TIM_Base_Init(&t.h) != HAL_OK) return Err::Invalid;
+    TIM_SlaveConfigTypeDef sc{};
+    sc.SlaveMode = TIM_SLAVEMODE_EXTERNAL1;
+    sc.InputTrigger = a->slot == 2 ? TIM_TS_TI2FP2 : edge_ == Edge::Both ? TIM_TS_TI1F_ED : TIM_TS_TI1FP1;
+    sc.TriggerPolarity = edge_ == Edge::Falling ? TIM_TRIGGERPOLARITY_FALLING : TIM_TRIGGERPOLARITY_RISING;
+    sc.TriggerFilter = kInputFilter;
+    if (HAL_TIM_SlaveConfigSynchro(&t.h, &sc) != HAL_OK) return Err::Invalid;
+    tim_input_pin(*a);
+    if (HAL_TIM_Base_Start(&t.h) != HAL_OK) return Err::Invalid;
+    unit_ = n;
+    last_ = t.h.Instance->CNT;
+    total_ = 0;
+    return Err::Ok;
+  }
+  log::error("P%c%u: no free timer counts this pin (channel 1 or 2 of TIM1..5, TIM9%s)", char('A' + (pin_ >> 4)),
+             pin_ & 15u, edge_ == Edge::Both ? "; both edges: channel 1 only" : "");
+  return Err::Busy;
+}
+
+uint32_t Counter::count() { return unit_ == 0xFF ? 0 : tim_count(unit_, last_, total_, true); }
+
+void Counter::reset() {
+  if (unit_ == 0xFF) return;
+  last_ = g_tim[unit_].h.Instance->CNT;
+  total_ = 0;
+}
+
+// Encoder mode TI12 (both edges of both inputs, x4): TI1 ahead of TI2 counts up.
+Err Encoder::begin() {
+  static const uint8_t kOrder[] = {2, 5, 3, 4, 1};
+  for (uint8_t n : kOrder) {
+    const stm32::Af* a = tim_channel(n, a_, 1);
+    const stm32::Af* b = tim_channel(n, b_, 2);
+    if (!a || !b || !tim_take(n)) continue;
+    TimState& t = g_tim[n];
+    TIM_Encoder_InitTypeDef e{};
+    e.EncoderMode = TIM_ENCODERMODE_TI12;
+    e.IC1Polarity = TIM_ICPOLARITY_RISING;
+    e.IC1Selection = TIM_ICSELECTION_DIRECTTI;
+    e.IC1Prescaler = TIM_ICPSC_DIV1;
+    e.IC1Filter = kInputFilter;
+    e.IC2Polarity = TIM_ICPOLARITY_RISING;
+    e.IC2Selection = TIM_ICSELECTION_DIRECTTI;
+    e.IC2Prescaler = TIM_ICPSC_DIV1;
+    e.IC2Filter = kInputFilter;
+    if (HAL_TIM_Encoder_Init(&t.h, &e) != HAL_OK) return Err::Invalid;
+    tim_input_pin(*a);
+    tim_input_pin(*b);
+    if (HAL_TIM_Encoder_Start(&t.h, TIM_CHANNEL_ALL) != HAL_OK) return Err::Invalid;
+    unit_ = n;
+    last_ = t.h.Instance->CNT;
+    total_ = 0;
+    return Err::Ok;
+  }
+  log::error("P%c%u/P%c%u: A and B must be channel 1 and 2 of one free timer (TIM1..5)", char('A' + (a_ >> 4)),
+             a_ & 15u, char('A' + (b_ >> 4)), b_ & 15u);
+  return Err::Busy;
+}
+
+int32_t Encoder::position() {
+  if (unit_ == 0xFF) return 0;
+  uint32_t total = uint32_t(total_);
+  uint32_t v = tim_count(unit_, last_, total, false);
+  total_ = int32_t(total);
+  return int32_t(v);
+}
+
+void Encoder::reset() {
+  if (unit_ == 0xFF) return;
+  last_ = g_tim[unit_].h.Instance->CNT;
+  total_ = 0;
 }
 
 Err Spi::begin() {

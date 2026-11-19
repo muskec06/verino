@@ -26,6 +26,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `tools/harvest.py`: driver candidates from the Arduino index and the PlatformIO registry, licence read from each archive, one source per chip, port plan. `drivers.py`: drivers can require others (`verino.requires`), support libraries (`kind: support`).
 - `vr::AnalogIn`: 12-bit `read_raw()` and calibrated `read_mv()` on ESP32 (esp_adc, eFuse) and STM32 stand-alone (ADC1, VREFINT); native `analog_set_mv`; `examples/analog`.
 - `vr::Pwm`: duty in per mille; STM32 stand-alone on TIM channels generated from stm32-data (timers shared by frequency), ESP32 on LEDC; native `pwm_duty_permille` / `pwm_hz`.
+- `vr::Counter` (rising, falling or both edges) and `vr::Encoder` (x4 quadrature), 32-bit values: STM32 stand-alone on timers (external clock mode, encoder mode), ESP32 on PCNT; native `pulses` / `quadrature`; `examples/knob`.
 - CubeMX mode: `vr::AnalogIn` on the CubeMX ADC handles; `tools/ioc.py` exports ADC inputs and reports ADCs that user code runs (continuous, scan, DMA).
 - `VR_I2C_TRACE`: I2C transactions in the log as replay-script lines; `tools/hwcheck.py` (upload, check the serial log, `TEST_REPORT.md`, promote drivers to `hardware`); `docs/hw-check.md`.
 - ESP32: espressif32 8.0.0 (ESP-IDF 6.1) everywhere (change note 0007); builds are 16-18 KB smaller. The pin checker file is now `.pio/verino/<env>/pins.check.yaml`. The size scripts delete generated `sdkconfig.<env>` files first.

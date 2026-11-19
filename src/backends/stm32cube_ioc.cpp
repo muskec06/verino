@@ -264,6 +264,14 @@ Err Pwm::begin() {
 }
 bool Pwm::set_duty_permille(uint16_t) { return false; }
 
+// Counter / Encoder in CubeMX mode need the timer handles from tools/ioc.py (task B-10).
+Err Counter::begin() { log::error("vr::Counter is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
+uint32_t Counter::count() { return 0; }
+void Counter::reset() {}
+Err Encoder::begin() { log::error("vr::Encoder is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
+int32_t Encoder::position() { return 0; }
+void Encoder::reset() {}
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
