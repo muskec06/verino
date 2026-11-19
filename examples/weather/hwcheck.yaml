@@ -1,7 +1,6 @@
 # What tools/hwcheck.py checks when examples/weather runs on a board.
-# Wiring: BME280 at 0x76 and SSD1306 at 0x3C on the I2C pins of pins.h, a push button from BTN to GND,
-# the board LED. STM32: the log is USART1 TX = PA9 (BlackPill, through a USB-serial adapter) or
-# USART2 through the ST-LINK (Nucleo); ESP32: the USB port.
+# Wiring per board: docs/hw-check.md (BME280 at 0x76 and SSD1306 at 0x3C on I2C_MAIN, the board's
+# button and LED; the log on the USB port, the ST-LINK or a USB-serial adapter on PA9).
 name: weather
 seconds: 25
 drivers: [bme280, ssd1306]

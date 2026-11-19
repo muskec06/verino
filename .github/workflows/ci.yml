@@ -87,6 +87,7 @@ jobs:
       matrix:
         include:
           - {project: examples/weather, env: blackpill_f411ce}
+          - {project: examples/weather, env: nucleo_f411re}
           - {project: examples/weather, env: esp32dev}
           - {project: examples/buses, env: blackpill_f411ce}
           - {project: examples/buses, env: esp32dev}

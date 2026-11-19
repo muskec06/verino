@@ -4,14 +4,17 @@ What the maintainer does with a board on the desk; the rest is automatic. One ru
 
 ## Wiring (examples/weather)
 
-| Part | ESP32-DevKitC | BlackPill F411CE | Nucleo-F411RE |
+| Part | ESP32-DevKitC (`esp32dev`) | BlackPill F411CE (`blackpill_f411ce`) | Nucleo-F411RE (`nucleo_f411re`) |
 | --- | --- | --- | --- |
-| BME280 (0x76) and SSD1306 (0x3C) SDA / SCL | see `examples/weather/boards/esp32dev/pins.h` | PB7 / PB6 | PB9 / PB8 (check `pins.h`) |
-| Button to GND | BTN in `pins.h` | PA0 (KEY) | PC13 (B1) |
-| LED | on board | PC13 | PA5 (LD2) |
-| Log (115200) | the USB port | USART1 TX = PA9 through a USB-serial adapter (its RX to PA9, GND to GND) | USART2 through the ST-LINK USB |
+| BME280 (0x76) and SSD1306 (0x3C), SDA / SCL | GPIO21 / GPIO22 | PB7 / PB6 | PB9 (D14) / PB8 (D15) |
+| Button | GPIO0: the BOOT button on the board | PA0: the KEY button on the board | PC13: the blue B1 button |
+| LED | GPIO2: on board on DOIT-style clones; the original DevKitC has no user LED, so add an LED + 330 Ω to GND | PC13 (on board) | PA5, LD2 (on board) |
+| Log, 115200 baud | the USB port | USART1 TX = PA9 through a USB-serial adapter (adapter RX to PA9, GND to GND) | USART2 through the ST-LINK USB |
 
-Power the sensors from 3.3 V. Read the `pins.h` of your board first: it is the source of truth.
+Most BME280 and SSD1306 breakout boards already have I2C pull-ups. The BME280 must answer at 0x76
+(SDO to GND); boards set to 0x77 need the solder jumper changed. The files `examples/weather/boards/<env>/pins.h` are the source of truth.
+
+Power the sensors from 3.3 V.
 
 ## Run
 
@@ -19,6 +22,7 @@ Power the sensors from 3.3 V. Read the `pins.h` of your board first: it is the s
 # PlatformIO's Python has pyserial and PyYAML
 ~/.platformio/penv/bin/python tools/hwcheck.py run examples/weather -e esp32dev --trace
 ~/.platformio/penv/bin/python tools/hwcheck.py run examples/weather -e blackpill_f411ce --port /dev/ttyUSB0 --trace
+~/.platformio/penv/bin/python tools/hwcheck.py run examples/weather -e nucleo_f411re --trace
 ```
 
 The tool uploads, reads the log for 25 s, asks you to press the button when the first reading is in,
