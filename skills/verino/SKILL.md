@@ -16,7 +16,7 @@ Write `verino.yaml` (project, board, wifi, devices, pins). Copy `template/` from
 ## 2. Pins
 
 - **ESP32:** `python tools/pins.py solve verino.yaml --out include/pins.h --check-yaml build/pins.check.yaml`, then `espins-cli check build/pins.check.yaml`. On an error change the roles or lock a pin and solve again; write warnings (strapping, shared pins) to `DECISIONS.md`.
-- **STM32:** the user's `.ioc` (CubeMX) is the pin tool. Set `custom_verino_pins = ioc`; `tools/ioc.py` writes `include/pins.h`, `src/verino_ioc.c` and two lines in `main.c`. No `.ioc`: use the board's stand-alone defaults and say so in `DECISIONS.md`.
+- **STM32:** the user's `.ioc` (CubeMX) is the pin tool. For an existing CubeMX / STM32CubeIDE project run `python tools/ioc.py init PROJECT.ioc --board <pio board with the same product line> [--log-uart N]` once (writes `platformio.ini`, copies `tools/verino_pre.py`), then `python tools/ioc.py gen PROJECT.ioc` after every CubeMX change. It writes `pins.h` (GPIO labels, `I2C1_BUS`, `USART2_BUS`, `I2C_MAIN` when there is one I2C), `verino_ioc.[ch]` and two lines inside `main.c` USER CODE blocks. Read its report: a USART with DMA RX or without its NVIC interrupt cannot receive through `vr::Uart`; an EXTI pin needs its NVIC vector; PA13/PA14 as GPIO kills SWD. If the project has its own `HAL_UART_RxCpltCallback` / `HAL_GPIO_EXTI_Callback`, add `-DVR_IOC_NO_UART_CALLBACK` / `-DVR_IOC_NO_EXTI_CALLBACK` and call `vr_ioc_uart_rx_complete(huart)` / `vr_ioc_exti(pin)` from it. Without a `.ioc` and outside STM32F411, stand-alone mode stops with an `#error`: ask for the `.ioc` (ask case: missing input).
 
 ## 3. Drivers
 

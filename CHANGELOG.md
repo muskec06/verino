@@ -15,3 +15,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `chipdata/families.json` drives the pre-script: HAL header per series, stand-alone support per product line, board clock source and console. Generated `vr_hal.h`.
 - Stand-alone mode on unsupported STM32 lines stops with an `#error` pointing to CubeMX mode; a missing pre-script is a clear build error.
 - Fix: Nucleo-F411RE clock (no 25 MHz crystal; HSI with HSE→HSI fallback). Fix: CubeMX-mode SPI clock and EXTI edges on G0/L4.
+- `tools/ioc.py` (gen/init/show): `.ioc` → `pins.h` (GPIO labels, bus descriptors), `verino_ioc.[ch]`, `main.c` USER CODE lines; `init` builds a CubeMX/CubeIDE project with PlatformIO using the project's own HAL config, startup and system file.
+- CubeMX mode: RX/EXTI masks from the `.ioc`, HAL callbacks only when needed (`VR_IOC_NO_*_CALLBACK` opt-out), `micros()` from DWT when the HAL tick runs on a timer, L1 bus clocks.
+- Pre-script finds `families.json` in libraries linked with `symlink://`.

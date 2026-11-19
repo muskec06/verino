@@ -18,8 +18,11 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - [x] **A-04 STM32 families.** `chipdata/families.json` drives `tools/verino_pre.py`; generated `vr_hal.h` selects the HAL header; stand-alone backend supports only the phase A boards (F411) and says so at compile time for others.
   - Accept: a G0 or L4 board fails with a clear `#error` pointing to CubeMX mode.
   - Done 2026-11-19: `tests/families` (G0/L4/F446 stand-alone stop with the hint; F411RE builds; G0/L4 CubeMX mode builds); board table gives clock source and console; change note 0004.
-- [ ] **A-05 CubeMX mode with a real .ioc.** `tools/ioc.py`: read `.ioc`, write `include/pins.h` from GPIO labels and `src/verino_ioc.c` handle table, insert the two `USER CODE` lines in `main.c`; run CubeMX `-q` locally when available. Resolve the `system_stm32f4xx.c` / startup duplication with PlatformIO.
+- [x] **A-05 CubeMX mode with a real .ioc.** `tools/ioc.py`: read `.ioc`, write `include/pins.h` from GPIO labels and `src/verino_ioc.c` handle table, insert the two `USER CODE` lines in `main.c`; run CubeMX `-q` locally when available. Resolve the `system_stm32f4xx.c` / startup duplication with PlatformIO.
   - Accept: a CubeMX-generated Nucleo-F411RE project (I2C1, USART2, EXTI button) builds with `custom_verino_pins = ioc` and the unchanged `examples/weather/src/app.cpp`.
+  - Done 2026-11-19: `tools/ioc.py` (gen/init/show) checked against a real CubeMX 6.3 project (muskec06/traffic_card,
+    STM32L152, GPL-2.0, used locally, not copied): builds with PlatformIO using the project's own HAL config, clock,
+    startup and system file (19 444 B). Fixture regenerated from a hand-written `.ioc`; 10 pytest cases; change note 0005.
 - [ ] **A-06 ESP32 pin solver.** `tools/pins.py` tests for every rule (module flash pins, input-only, ADC2 with Wi-Fi, strapping notes, locked pins, board defaults); CI runs `espins-cli check` on the generated check files; template `.mcp.json` adds the esp-gpio-tool MCP server.
   - Accept: tests green; `espins-cli check` reports no error for both example briefs.
 - [ ] **A-07 RTOS.** STM32 backend guards I2C with a mutex when FreeRTOS is present; ESP32 example with a task and an ISR-to-queue event builds.
@@ -39,4 +42,6 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - SSD1306 native test with a recorded init sequence (A-09, together with the verino-drivers port).
 - `tools/pins.py`: SPI and UART roles and `vr::SpiBus`/`vr::UartBus` output (A-06).
 - `-nostartfiles` + empty `_init` drops newlib `crt0` and the "_write is not implemented" link warnings; measured only 84 B, not taken.
+- CubeMX-mode `vr::Uart` RX on a USART that user code drives with DMA (ReceiveToIdle): share the HAL event callback (Phase B).
+- `tools/ioc.py init`: pick the PlatformIO board from the .ioc MCU name instead of `--board` (needs a product-line map).
 - STM32 stand-alone: I2C/SPI/UART handles for all ports are static (I2C 3 × 84 B RAM); per-object storage if RAM matters.
