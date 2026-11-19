@@ -20,3 +20,4 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Pre-script finds `families.json` in libraries linked with `symlink://`.
 - `vr::NoIrq` (interrupt-safe sections on ESP32, STM32 and native). STM32: one pin per EXTI line is enforced with a log line; a pin can use both edges.
 - Pin solver: SPI and UART buses (`bus:` groups, `vr::SpiBus`/`vr::UartBus` in `pins.h`), Espressif checker signal names in the check file, IO_MUX pins preferred, required-signal checks. CI runs `espins-cli` (fails on errors only).
+- FreeRTOS: per-bus mutexes with bounded waits (ESP32 SPI; STM32 CubeMX I2C/SPI/log), `delay_ms` yields in tasks; `tools/ioc.py` puts the app call into the default task when the `.ioc` has FreeRTOS; `examples/rtos`.

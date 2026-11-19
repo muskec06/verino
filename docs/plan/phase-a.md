@@ -29,7 +29,13 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
     descriptors; IO_MUX pins preferred; required-signal rules checked before the file is written; example ESP32
     `pins.h` generated from `examples/briefs/*-esp32.yaml`. CI runs `espins-cli` from the chipdata commit and fails
     on `Error:` lines. Not yet seen: a real `espins-cli` run (installing it is refused in this environment; first CI run).
-- [ ] **A-07 RTOS.** STM32 backend guards I2C with a mutex when FreeRTOS is present; ESP32 example with a task and an ISR-to-queue event builds.
+- [x] **A-07 RTOS.** STM32 backend guards I2C with a mutex when FreeRTOS is present; ESP32 example with a task and an ISR-to-queue event builds.
+  - Done 2026-11-19: `rtos_lock.h` (FreeRTOS mutex per bus, bounded wait -> `Err::Busy`, no-op before the scheduler
+    and in interrupts): ESP32 SPI; STM32 CubeMX mode I2C, SPI and log; `delay_ms` -> `vTaskDelay` in tasks.
+    `ioc.py` detects FreeRTOS: `VR_IOC_FREERTOS`, the call goes into the default task (USER CODE 2 runs before
+    `osKernelStart`), small default-task stack warned. `tests/families` f411_ioc_rtos builds the FreeRTOS kernel
+    from the PlatformIO package (mutex symbols linked); `examples/rtos` (ESP32, ISR -> queue, two tasks on one SPI bus).
+    Stand-alone STM32 mode has no RTOS support (phase A boards run without one).
 - [ ] **A-08 Template and verino skill end to end.** `skills/verino/SKILL.md` drives brief → pins → drivers → code → build → test → upload on ESP32-S3; `DECISIONS.md` filled by Claude; only the four ask cases stop the flow.
   - Accept: a fresh project from one sentence reaches `pio run` success without questions (dry run without hardware).
 - [ ] **A-09 verino-drivers.** Repository with `index.json`; BME280 (Adafruit via compat), SSD1306 (native port), LIS3DH (ST C driver + wrapper); `tools/drivers.py fetch <name>` copies into the project's `lib/`.
