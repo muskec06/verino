@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** B-07 — capability table (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Current task:** B-08 — DMA in Core (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -74,6 +74,8 @@
   (weather 14 444 B, was 14 820 B before the fix); `examples/analog` 10 956 B, `examples/knob` 11 084 B.
 - B-06: `vr::AnalogOut` (ESP32/S2 DAC; compile-time error on chips without one, checked on F411 and S3).
   `examples/dac` on ESP32 and ESP32-S2. Weather unchanged: 14 444 B BlackPill, 157 555 B ESP32.
+- B-07: `chipdata/caps/` from ESP-IDF 6.1.0 and stm32-data (`tools/update_caps.py`); the ESP32 pin solver
+  checks pwm / dac / counter / encoder roles against it; `tests/test_caps.py` holds the backends to it. pytest 112.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

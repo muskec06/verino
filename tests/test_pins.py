@@ -185,7 +185,7 @@ def test_input_only_pins_are_used_for_inputs():
 
 def test_unknown_role_and_board_fail_clearly():
     with pytest.raises(SystemExit, match="unknown role"):
-        solve("esp32dev", [{"name": "x", "role": "pwm"}])
+        solve("esp32dev", [{"name": "x", "role": "laser"}])
     with pytest.raises(SystemExit, match="unknown board"):
         pins.load_board("no-such-board")
 
@@ -212,3 +212,59 @@ def test_incomplete_buses_fail_before_the_checker_sees_them():
     with pytest.raises(SystemExit, match="SPI bus 'MAIN' needs"):
         pins.solve(b, [{"name": "sck", "role": "spi_clk"}], True)
     pins.solve(b, [{"name": "sck", "role": "spi_clk"}, {"name": "mosi", "role": "spi_mosi"}], True)  # write-only SPI is fine
+
+
+# --- Capability table (B-07): counts come from chipdata/caps/<chip>.json.
+
+def test_pwm_pins_with_one_frequency_share_an_ledc_timer(tmp_path):
+    devs = [{"name": "led", "role": "pwm"}, {"name": "fan", "role": "pwm", "hz": 25000},
+            {"name": "dim", "role": "pwm", "hz": 1000}, {"name": "servo", "role": "pwm", "hz": 50}]
+    r = solve("esp32dev", devs)
+    assert [r[n].detail for n in ("led", "fan", "dim", "servo")] == [
+        "1000 Hz, LEDC timer 0", "25000 Hz, LEDC timer 1", "1000 Hz, LEDC timer 0", "50 Hz, LEDC timer 2"]
+    assert all(r[n].function == "OUTPUT" for n in r)
+    h = pins.render_pins_h(pins.load_board("esp32dev"), list(r.values()))
+    assert re.search(r"constexpr vr::PinId SERVO = \d+;\s+// pwm \(50 Hz, LEDC timer 2\)", h)
+
+
+def test_too_many_pwm_frequencies_or_channels_fail_with_the_chip_limit():
+    five = [{"name": f"p{i}", "role": "pwm", "hz": 100 * (i + 1)} for i in range(5)]
+    with pytest.raises(SystemExit, match="5 frequencies .* esp32 has 4 LEDC timers"):
+        solve("esp32dev", five)
+    nine = [{"name": f"p{i}", "role": "pwm"} for i in range(9)]
+    with pytest.raises(SystemExit, match="9 pwm pins, but esp32 has 8 LEDC channels"):
+        solve("esp32dev", nine)
+
+
+def test_dac_takes_a_dac_pin_and_fails_on_a_chip_without_one():
+    r = solve("esp32dev", [{"name": "wave", "role": "dac"}, {"name": "led", "role": "output"}])
+    assert r["wave"].gpio in (25, 26) and r["wave"].function.startswith("DAC_")
+    assert r["led"].gpio not in (25, 26)   # DAC pins are kept for analog output
+    with pytest.raises(SystemExit, match="esp32s3 has no DAC.*pwm pin with an RC"):
+        solve("esp32-s3-devkitc-1", [{"name": "wave", "role": "dac"}])
+
+
+def test_counters_and_encoders_use_pcnt_units():
+    devs = [{"name": "flow", "role": "counter"},
+            {"name": "knob_a", "role": "encoder_a", "bus": "knob"}, {"name": "knob_b", "role": "encoder_b", "bus": "knob"}]
+    r = solve("esp32-s3-devkitc-1", devs)
+    assert {r[n].function for n in r} == {"INPUT"}
+    five = [{"name": f"c{i}", "role": "counter"} for i in range(5)]
+    with pytest.raises(SystemExit, match="5 counters/encoders, but esp32s3 has 4 PCNT units"):
+        solve("esp32-s3-devkitc-1", five)
+    assert len(solve("esp32dev", five + [{"name": "c5", "role": "counter"}])) == 6   # ESP32: 8 units
+
+
+def test_encoder_needs_both_pins():
+    with pytest.raises(SystemExit, match="encoder 'MAIN' needs one encoder_a and one encoder_b"):
+        solve("esp32dev", [{"name": "a", "role": "encoder_a"}])
+
+
+def test_adc_wifi_rule_comes_from_the_capability_table():
+    b = pins.load_board("esp32dev")
+    assert b.caps["adc"]["wifi_conflict_units"] == [2]
+    many = [{"name": f"a{i}", "role": "adc"} for i in range(9)]   # ADC1 has 8 channels on ESP32 (6 usable here)
+    with pytest.raises(SystemExit, match="no free pin"):
+        solve("esp32dev", many, wifi=True)
+    r = solve("esp32dev", many, wifi=False)
+    assert any(a.function.startswith("ADC2") and "Wi-Fi" in a.notes[-1] for a in r.values())

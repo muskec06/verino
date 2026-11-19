@@ -1,0 +1,88 @@
+{
+  "adc": {
+    "bits": 12,
+    "channels": [
+      10
+    ],
+    "units": 1,
+    "wifi_conflict_units": []
+  },
+  "chip": "STM32F411CE",
+  "counter": {
+    "units": 6
+  },
+  "dac": {
+    "channels": 0
+  },
+  "family": "stm32",
+  "i2c": {
+    "count": 3
+  },
+  "pwm": {
+    "any_pin": false,
+    "channels": 24,
+    "max_bits": 16,
+    "timers": 8
+  },
+  "schema": 1,
+  "spi": {
+    "count": 5
+  },
+  "timer": {
+    "units": 8
+  },
+  "timers": [
+    {
+      "bits": 16,
+      "block": "TIM_ADV",
+      "channels": 4,
+      "num": 1
+    },
+    {
+      "bits": 32,
+      "block": "TIM_GP32",
+      "channels": 4,
+      "num": 2
+    },
+    {
+      "bits": 16,
+      "block": "TIM_GP16",
+      "channels": 4,
+      "num": 3
+    },
+    {
+      "bits": 16,
+      "block": "TIM_GP16",
+      "channels": 4,
+      "num": 4
+    },
+    {
+      "bits": 32,
+      "block": "TIM_GP32",
+      "channels": 4,
+      "num": 5
+    },
+    {
+      "bits": 16,
+      "block": "TIM_2CH",
+      "channels": 2,
+      "num": 9
+    },
+    {
+      "bits": 16,
+      "block": "TIM_1CH",
+      "channels": 1,
+      "num": 10
+    },
+    {
+      "bits": 16,
+      "block": "TIM_1CH",
+      "channels": 1,
+      "num": 11
+    }
+  ],
+  "uart": {
+    "count": 3
+  },
+  "wifi": false
+}

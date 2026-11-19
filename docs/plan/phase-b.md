@@ -58,8 +58,17 @@
     is used (with B-10). Native: two channels on pins 25/26, `dac_raw` / `dac_mv`; 3 host tests.
     `examples/dac`: 1 Hz sine from a 64 Hz Timer + 0..3.3 V ramp; 141 611 B (ESP32), 140 572 B (ESP32-S2).
     ESP32 weather unchanged at 157 555 B.
-- [ ] **B-07 Capability table.** `chipdata/` per chip from ESP-IDF `soc_caps.h` and stm32-data; the pin solver uses it
+- [x] **B-07 Capability table.** `chipdata/` per chip from ESP-IDF `soc_caps.h` and stm32-data; the pin solver uses it
   (ADC2 + Wi-Fi warning, shared timers).
+  - Done 2026-11-20: `tools/update_caps.py` writes `chipdata/caps/<chip>.json` (8 ESP32 chips from ESP-IDF 6.1.0
+    `soc_caps.h` + the PCNT / gptimer counts from the HAL headers, which left `soc_caps.h` in IDF 6; STM32F411CE/RE
+    from stm32-data timer blocks), one schema, `--check` mode. ESP32 solver: roles `pwm` (`hz:`), `dac`, `counter`,
+    `encoder_a` / `encoder_b`; limits from the table (LEDC channels, one LEDC timer per distinct frequency, PCNT
+    units, DAC pins, no Wi-Fi on H2/P4); `pins.h` notes each pwm pin's LEDC timer; the ADC / Wi-Fi rule reads the
+    table. `tests/test_caps.py`: the backends' chip facts (32-bit TIM2/5, the four STM32 timer orders, interrupt
+    handlers, ESP32 PCNT / gptimer slot arrays, the DAC message) must match the tables; caught on purpose-made
+    mistakes. STM32 has no pin solver yet (pins come from `.ioc` or hand-written `pins.h`): its shared-timer
+    choice stays in the backend at run time until the pinpicker task.
 - [ ] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +
   idle detection.
 - [ ] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only

@@ -369,3 +369,13 @@ decisions:
       - grep: {paths: [src/backends/espidf.cpp], pattern: "dac_oneshot_new_channel"}
       - grep: {paths: [tests/families/expect_fail.sh], pattern: "f411_no_dac"}
       - file: {path: tests/native/test/test_analog_out/test_main.cpp}
+  - id: D-040
+    title: "Chip capabilities live in generated chipdata/caps/<chip>.json (ESP-IDF soc_caps.h + HAL counts, stm32-data), one schema for both families; the pin solver takes its limits from there, and tests hold the backends' hard-coded chip facts to the same tables"
+    since: "0.4"
+    phase: B
+    checks:
+      - file: {path: tools/update_caps.py}
+      - file: {path: chipdata/caps/esp32.json}
+      - file: {path: chipdata/caps/stm32f411re.json}
+      - grep: {paths: [tools/pins.py], pattern: "def check_resources"}
+      - file: {path: tests/test_caps.py}
