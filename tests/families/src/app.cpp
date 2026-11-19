@@ -13,6 +13,8 @@ vr::AnalogIn pot{pins::POT};
 vr::Pwm dim{pins::DIM, 1000};
 vr::Counter pulses{pins::COUNT, vr::Counter::Edge::Falling};
 vr::Encoder knob{pins::ENC_A, pins::ENC_B};
+volatile uint32_t ticks = 0;
+vr::Timer tick{vr::hz(100), [](void*) { ++ticks; }};
 volatile bool pressed = false;
 volatile uint32_t presses = 0;   // changed in the interrupt, read in several steps below
 
@@ -30,8 +32,9 @@ VR_APP() {
     if (uart.read_line(line, sizeof line)) {
       uint32_t n;
       { vr::NoIrq lock; n = presses; presses = 0; }   // read and clear without losing a press
-      vr::log::info("%s (%u presses, pot %u mV, %u pulses, knob %d)", line, unsigned(n),
-                    unsigned(pot.read_mv().value_or(0)), unsigned(pulses.count()), int(knob.position()));
+      vr::log::info("%s (%u presses, pot %u mV, %u pulses, knob %d, %u ticks)", line, unsigned(n),
+                    unsigned(pot.read_mv().value_or(0)), unsigned(pulses.count()), int(knob.position()),
+                    unsigned(ticks));
     }
   }
 }

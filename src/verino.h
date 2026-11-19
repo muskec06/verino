@@ -93,7 +93,7 @@ class Pwm {
 
 // Hardware pulse counter on one pin: counts without interrupts or CPU time. 32 bit; the backend
 // collects the overflows of the 16-bit hardware (ESP32 PCNT, STM32 16-bit timers: read count() at
-// least once per 32 768 pulses there; TIM2/TIM5 are 32 bit and taken first). STM32: the pin must be
+// least once per 65 535 pulses there; TIM2/TIM5 are 32 bit and taken first). STM32: the pin must be
 // channel 1 or 2 of a timer; Edge::Both only on channel 1.
 class Counter {
  public:
@@ -114,8 +114,8 @@ class Counter {
 };
 
 // Quadrature encoder (A/B), every edge of both signals counted (4 counts per cycle), signed 32 bit.
-// Turning the other way counts down; swap A and B to change the direction. Same hardware and the same
-// 16-bit rule as Counter; STM32: A and B are channel 1 and 2 of one timer.
+// Turning the other way counts down; swap A and B to change the direction. Same hardware as Counter (16-bit
+// timers: read at least once per 32 767 counts); STM32: A and B are channel 1 and 2 of one timer.
 class Encoder {
  public:
   Encoder(PinId a, PinId b) : a_(a), b_(b), reg_(&thunk, this) {}
@@ -133,6 +133,31 @@ class Encoder {
   detail::AutoBegin reg_;
 };
 
+// Periodic callback in interrupt context. Keep it short: set a flag, toggle a pin, read a Counter;
+// no logging, bus transfers or delays there. 1 Hz .. 100 kHz. ESP32: gptimer at 1 MHz (the period is
+// rounded to whole microseconds); STM32 stand-alone: a free timer, TIM9..11 first and TIM5..2 last (Pwm
+// takes them the other way round), the period in timer clocks. Runs from begin(); stop() and start()
+// pause and resume it (start() begins a full period). Periods missed while interrupts are off are not
+// made up: the callback runs once when they are on again.
+class Timer {
+ public:
+  using Callback = void (*)(void*);
+  Timer(uint32_t hz, Callback cb, void* ctx = nullptr) : hz_(hz), cb_(cb), ctx_(ctx), reg_(&thunk, this) {}
+  Timer(const Timer&) = delete;
+  Timer& operator=(const Timer&) = delete;
+  Err begin();
+  void stop();
+  void start();
+  uint32_t hz() const { return hz_; }
+ private:
+  static bool thunk(void* p) { return static_cast<Timer*>(p)->begin() == Err::Ok; }
+  uint32_t hz_;
+  Callback cb_;
+  void* ctx_;
+  uint8_t unit_ = 0xFF;   // backend's timer after begin()
+  detail::AutoBegin reg_;
+};
+
 // Bus descriptors come from the generated pins.h: the peripheral number plus its pins.
 // ESP32 routes any pin through the GPIO matrix; STM32 checks the pins against its AF table
 // (stand-alone mode) or uses the CubeMX handle for the peripheral number (CubeMX mode).
@@ -141,6 +166,7 @@ struct I2cBus { uint8_t port; PinId sda, scl; };
 struct SpiBus { uint8_t port; PinId sck, mosi, miso; };
 struct UartBus { uint8_t port; PinId tx, rx; };
 
+constexpr uint32_t hz(uint32_t n) { return n; }
 constexpr uint32_t khz(uint32_t n) { return n * 1000u; }
 constexpr uint32_t mhz(uint32_t n) { return n * 1000000u; }
 

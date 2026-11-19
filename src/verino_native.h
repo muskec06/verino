@@ -13,6 +13,7 @@ void reset();
 // Simulated clock. delay_ms/delay_us (and waiting Uart reads) advance it; nothing else does.
 void set_micros(uint32_t us);
 void advance_ms(uint32_t ms);
+void advance_us(uint32_t us);   // vr::Timer callbacks run at their own times while the clock moves
 
 // Simulated pins.
 bool pin_configured(PinId id);

@@ -5,6 +5,8 @@
 namespace verino::stm32 {
 // kind: 1 I2C, 2 SPI, 3 USART, 4 ADC, 5 TIM; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX,
 // ADC: the input channel (INn; af unused: the pin is set to analog mode); TIM: the channel 1..4
+// Three tables, so a program links only the ones it uses (buses: every program with a bus;
+// ADC inputs: AnalogIn; timer channels: Pwm, Counter, Encoder).
 struct Af { uint8_t kind, num, slot, pin, af; };
 constexpr Af kAf[] = {
     {1, 1, 0, 23, 4},     // I2C1 PB7 AF4
@@ -57,6 +59,8 @@ constexpr Af kAf[] = {
     {3, 6, 0, 38, 8},     // USART6 PC6 AF8
     {3, 6, 1, 12, 8},     // USART6 PA12 AF8
     {3, 6, 1, 39, 8},     // USART6 PC7 AF8
+};
+constexpr Af kAdcIn[] = {
     {4, 1, 0, 0, 0},      // ADC1 PA0 IN0
     {4, 1, 1, 1, 0},      // ADC1 PA1 IN1
     {4, 1, 2, 2, 0},      // ADC1 PA2 IN2
@@ -73,6 +77,8 @@ constexpr Af kAf[] = {
     {4, 1, 13, 35, 0},    // ADC1 PC3 IN13
     {4, 1, 14, 36, 0},    // ADC1 PC4 IN14
     {4, 1, 15, 37, 0},    // ADC1 PC5 IN15
+};
+constexpr Af kTimCh[] = {
     {5, 1, 1, 8, 1},      // TIM1 PA8 CH1 AF1
     {5, 1, 2, 9, 1},      // TIM1 PA9 CH2 AF1
     {5, 1, 3, 10, 1},     // TIM1 PA10 CH3 AF1

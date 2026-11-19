@@ -271,6 +271,9 @@ void Counter::reset() {}
 Err Encoder::begin() { log::error("vr::Encoder is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
 int32_t Encoder::position() { return 0; }
 void Encoder::reset() {}
+Err Timer::begin() { log::error("vr::Timer is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
+void Timer::stop() {}
+void Timer::start() {}
 
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);

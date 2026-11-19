@@ -90,13 +90,17 @@ def main() -> None:
         "namespace verino::stm32 {",
         "// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC, 5 TIM; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX,",
         "// ADC: the input channel (INn; af unused: the pin is set to analog mode); TIM: the channel 1..4",
+        "// Three tables, so a program links only the ones it uses (buses: every program with a bus;",
+        "// ADC inputs: AnalogIn; timer channels: Pwm, Counter, Encoder).",
         "struct Af { uint8_t kind, num, slot, pin, af; };",
-        "constexpr Af kAf[] = {",
     ]
-    for k, n, slot, pin, af, pname in sorted(table):
-        note = f"IN{slot}" if kind_name[k] == "ADC" else f"CH{slot} AF{af}" if kind_name[k] == "TIM" else f"AF{af}"
-        lines.append(f"    {{{k}, {n}, {slot}, {pin}, {af}}},".ljust(26) + f"// {kind_name[k]}{n} {pname} {note}")
-    lines += ["};", "// Timer -> APB bus of its clock (1 or 2); the timer clock is twice PCLK when that APB is divided.",
+    for name, kinds in (("kAf", (1, 2, 3)), ("kAdcIn", (4,)), ("kTimCh", (5,))):
+        lines.append(f"constexpr Af {name}[] = {{")
+        for k, n, slot, pin, af, pname in sorted(t for t in table if t[0] in kinds):
+            note = f"IN{slot}" if kind_name[k] == "ADC" else f"CH{slot} AF{af}" if kind_name[k] == "TIM" else f"AF{af}"
+            lines.append(f"    {{{k}, {n}, {slot}, {pin}, {af}}},".ljust(26) + f"// {kind_name[k]}{n} {pname} {note}")
+        lines.append("};")
+    lines += ["// Timer -> APB bus of its clock (1 or 2); the timer clock is twice PCLK when that APB is divided.",
               "struct TimBus { uint8_t num, apb; };", "constexpr TimBus kTimBus[] = {"]
     lines += [f"    {{{n}, {b}}}," for n, b in sorted(buses.items())]
     lines += ["};", "}  // namespace verino::stm32", ""]

@@ -350,3 +350,13 @@ decisions:
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "TIM_ENCODERMODE_TI12"}
       - grep: {paths: [src/backends/espidf.cpp], pattern: "accum_count"}
       - file: {path: tests/native/test/test_counter/test_main.cpp}
+  - id: D-038
+    title: "vr::Timer: periodic callback in interrupt context, 1 Hz .. 100 kHz, missed periods not made up; ESP32 gptimer at 1 MHz, STM32 stand-alone the update interrupt of a free timer (TIM9..11 first, TIM5..2 last) handled in registers, the vector-table handlers call through a pointer Timer::begin() sets; the STM32 pin table is three tables (buses, ADC inputs, timer channels) so unused peripherals cost no flash"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "class Timer"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "g_tim_irq = tim_update"}
+      - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "kTimCh"}
+      - grep: {paths: [src/backends/espidf.cpp], pattern: "gptimer_new_timer"}
+      - file: {path: tests/native/test/test_timer/test_main.cpp}

@@ -58,7 +58,11 @@ struct State {
   uint8_t timer_used[8] = {};
   struct Count { bool encoder = false; PinId a = 0, b = 0; int64_t value = 0; };
   std::vector<Count> counts;     // Counter / Encoder hardware
-  struct Pending { Pin::Callback cb; void* ctx; };
+  uint64_t clock = 0;            // 64-bit time behind us, so timers survive the 32-bit wrap
+  struct Tim { uint32_t hz; Timer::Callback cb; void* ctx; uint64_t t0, k; bool running, pending; };
+  std::vector<Tim> timers;       // vr::Timer: tick k fires at t0 + k * 1e6 / hz (rounded)
+  bool in_isr = false;
+  struct Pending { Pin::Callback cb; void* ctx; int timer = -1; };
   std::vector<Pending> pending;  // edges that arrived while a NoIrq was held
 };
 
@@ -144,10 +148,42 @@ bool parse_byte(const char* tok, uint8_t& out) {
 
 }  // namespace
 
+namespace {
+uint64_t tick_at(const State::Tim& t) { return t.t0 + (t.k * 1000000u + t.hz / 2) / t.hz; }
+
+// Moves the clock forward and runs the timers that are due, in time order, each at its own time.
+// Inside a timer callback (interrupt context) time only moves on.
+void run_clock(uint64_t us) {
+  State& s = st();
+  uint64_t end = s.clock + us;
+  while (!s.in_isr) {
+    State::Tim* due = nullptr;
+    for (State::Tim& t : s.timers)
+      if (t.running && tick_at(t) <= end && (!due || tick_at(t) < tick_at(*due))) due = &t;
+    if (!due) break;
+    s.clock = tick_at(*due);
+    s.us = uint32_t(s.clock);
+    ++due->k;
+    if (s.irq_depth > 0) {   // masked: pending once, like an interrupt flag
+      if (!due->pending) {
+        due->pending = true;
+        s.pending.push_back({due->cb, due->ctx, int(due - s.timers.data())});
+      }
+      continue;
+    }
+    s.in_isr = true;
+    due->cb(due->ctx);
+    s.in_isr = false;
+  }
+  s.clock = end;
+  s.us = uint32_t(end);
+}
+}  // namespace
+
 uint32_t millis() { return st().us / 1000; }
 uint32_t micros() { return st().us; }
-void delay_ms(uint32_t ms) { st().us += ms * 1000; }
-void delay_us(uint32_t us) { st().us += us; }
+void delay_ms(uint32_t ms) { run_clock(uint64_t(ms) * 1000); }
+void delay_us(uint32_t us) { run_clock(us); }
 
 NoIrq::NoIrq() : state_(0) { ++st().irq_depth; }
 NoIrq::~NoIrq() {
@@ -156,7 +192,14 @@ NoIrq::~NoIrq() {
   // Like the NVIC: interrupts that became pending while masked run when the mask is lifted.
   std::vector<State::Pending> run;
   run.swap(s.pending);
-  for (const State::Pending& p : run) p.cb(p.ctx);
+  for (const State::Pending& p : run) {
+    if (p.timer >= 0) {
+      State::Tim& t = s.timers[size_t(p.timer)];
+      t.pending = false;
+      if (!t.running) continue;   // stopped while masked: its flag is cleared
+    }
+    p.cb(p.ctx);
+  }
 }
 
 bool Pin::begin() {
@@ -251,6 +294,25 @@ Err Encoder::begin() {
 int32_t Encoder::position() { return unit_ == 0xFF ? 0 : int32_t(uint32_t(st().counts[unit_].value)); }
 void Encoder::reset() { if (unit_ != 0xFF) st().counts[unit_].value = 0; }
 
+Err Timer::begin() {
+  State& s = st();
+  if (unit_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 100000 || !cb_) return Err::Invalid;
+  if (s.timers.size() >= 8) return Err::Busy;   // like a chip with a few free timers
+  s.timers.push_back({hz_, cb_, ctx_, s.clock, 1, true, false});
+  unit_ = uint8_t(s.timers.size() - 1);
+  return Err::Ok;
+}
+void Timer::stop() { if (unit_ != 0xFF) st().timers[unit_].running = false; }
+void Timer::start() {
+  if (unit_ == 0xFF) return;
+  State::Tim& t = st().timers[unit_];
+  if (t.running) return;
+  t.t0 = st().clock;
+  t.k = 1;
+  t.running = true;
+}
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   return transfer(I2cWrite, addr, d, n, nullptr, 0);
 }
@@ -318,8 +380,14 @@ void reset() {
   s.fatal = h;
   s.quiet = quiet;
 }
-void set_micros(uint32_t us) { st().us = us; }
-void advance_ms(uint32_t ms) { st().us += ms * 1000; }
+void set_micros(uint32_t us) {   // a jump: no timer runs for the skipped time
+  State& s = st();
+  s.us = us;
+  s.clock = us;
+  for (State::Tim& t : s.timers) { t.t0 = s.clock; t.k = 1; }
+}
+void advance_ms(uint32_t ms) { run_clock(uint64_t(ms) * 1000); }
+void advance_us(uint32_t us) { run_clock(us); }
 
 bool pin_configured(PinId id) { return st().pins[id].configured; }
 PinMode pin_mode(PinId id) { return st().pins[id].mode; }

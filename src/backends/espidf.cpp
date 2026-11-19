@@ -11,6 +11,7 @@
 #include "driver/uart.h"
 #include "esp_timer.h"
 #include "driver/ledc.h"
+#include "driver/gptimer.h"
 #if SOC_PCNT_SUPPORTED
 #include "driver/pulse_cnt.h"
 #endif
@@ -373,6 +374,51 @@ Err Encoder::begin() { log::error("this chip has no PCNT: decode the encoder wit
 int32_t Encoder::position() { return 0; }
 void Encoder::reset() {}
 #endif
+
+// Timer on gptimer: 1 MHz count, auto-reload alarm. The callback runs in the gptimer interrupt (not
+// IRAM-safe: it waits while flash is written, which is fine for 1 Hz .. 100 kHz work).
+namespace {
+struct TimerSlot { gptimer_handle_t h; Timer::Callback cb; void* ctx; };
+TimerSlot g_timers[4];   // ESP32 has 4 gptimers, the others 2; gptimer_new_timer says when none is left
+uint8_t g_timers_used = 0;
+
+bool on_alarm(gptimer_handle_t, const gptimer_alarm_event_data_t*, void* arg) {
+  const TimerSlot& s = *static_cast<const TimerSlot*>(arg);
+  s.cb(s.ctx);
+  return false;   // no task woken
+}
+}  // namespace
+
+Err Timer::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 100000 || !cb_) return Err::Invalid;
+  if (g_timers_used >= sizeof g_timers / sizeof g_timers[0]) { log::error("no gptimer left"); return Err::Busy; }
+  TimerSlot& s = g_timers[g_timers_used];
+  gptimer_config_t c{};
+  c.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+  c.direction = GPTIMER_COUNT_UP;
+  c.resolution_hz = 1000000;
+  if (gptimer_new_timer(&c, &s.h) != ESP_OK) { log::error("no gptimer left"); return Err::Busy; }
+  s.cb = cb_;
+  s.ctx = ctx_;
+  gptimer_alarm_config_t a{};
+  a.alarm_count = (1000000u + hz_ / 2) / hz_;
+  a.reload_count = 0;
+  a.flags.auto_reload_on_alarm = 1;
+  gptimer_event_callbacks_t cbs{};
+  cbs.on_alarm = on_alarm;
+  if (gptimer_set_alarm_action(s.h, &a) != ESP_OK || gptimer_register_event_callbacks(s.h, &cbs, &s) != ESP_OK ||
+      gptimer_enable(s.h) != ESP_OK || gptimer_start(s.h) != ESP_OK)
+    return Err::Invalid;
+  unit_ = g_timers_used++;
+  return Err::Ok;
+}
+void Timer::stop() { if (unit_ != 0xFF) gptimer_stop(g_timers[unit_].h); }
+void Timer::start() {
+  if (unit_ == 0xFF) return;
+  gptimer_set_raw_count(g_timers[unit_].h, 0);
+  gptimer_start(g_timers[unit_].h);   // ESP_ERR_INVALID_STATE when it runs already: nothing to do
+}
 
 // SpiBus.port: 2 = SPI2_HOST, 3 = SPI3_HOST (SPI1 is the flash).
 Err Spi::begin() {

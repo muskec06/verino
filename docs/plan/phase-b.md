@@ -37,7 +37,17 @@
     `pulses()` / `quadrature()`, edges counted with interrupts off; 6 host tests. `examples/knob`: encoder ->
     LED brightness, pulse count per second; 11 052 B (BlackPill), 11 016 B (Nucleo), 147 571 B (ESP32).
     CubeMX mode refuses until B-10.
-- [ ] **B-05 `vr::Timer`.** Periodic callback in interrupt context; ESP32 gptimer, STM32 basic timers.
+- [x] **B-05 `vr::Timer`.** Periodic callback in interrupt context; ESP32 gptimer, STM32 basic timers.
+  - Done 2026-11-20: `vr::Timer{vr::hz(n), cb, ctx}`, 1 Hz .. 100 kHz, `stop()` / `start()`. ESP32 gptimer at
+    1 MHz with auto-reload alarm. STM32 F411 has no basic timers (TIM6/7): the update interrupt of a free
+    general timer, TIM9..11 first, TIM5..2 last, handled in registers (HAL_TIM_PeriodElapsedCallback stays free).
+    Native: timers run at their own times while the clock moves (64-bit time base, no drift at odd
+    frequencies), periods missed under `NoIrq` run once afterwards; `native::advance_us`; 7 host tests.
+    `examples/timer`: 2 Hz blink + 1 kHz tick count against `millis()`; 8 392 B (BlackPill), 143 131 B (ESP32).
+  - Size check of B-01..B-05 on a program that uses none of them (weather, BlackPill): +464 B over
+    pre-phase-B, fixed to +88 B. The pin table is split into bus, ADC and timer tables (+250 B before); timer
+    interrupt handlers only call through a pointer set by `Timer::begin()` (timer state, 1 KB RAM, is no longer
+    linked); a shared `""` literal kept the Counter messages linked. The 88 B left are the seven handler stubs.
 - [ ] **B-06 `vr::AnalogOut`.** ESP32/S2 DAC, compile-time error elsewhere (F411, S3, C3, C6).
 - [ ] **B-07 Capability table.** `chipdata/` per chip from ESP-IDF `soc_caps.h` and stm32-data; the pin solver uses it
   (ADC2 + Wi-Fi warning, shared timers).

@@ -291,8 +291,8 @@ std::optional<uint16_t> adc_convert(uint32_t channel) {
 }  // namespace
 
 Err AnalogIn::begin() {
-  for (const stm32::Af& a : stm32::kAf) {
-    if (a.kind == 4 && a.num == 1 && a.pin == pin_) {
+  for (const stm32::Af& a : stm32::kAdcIn) {
+    if (a.num == 1 && a.pin == pin_) {
       clock_on(pin_);
       GPIO_InitTypeDef g{};
       g.Pin = mask(pin_);
@@ -327,7 +327,7 @@ std::optional<uint16_t> AnalogIn::read_mv() {
 // --- PWM on TIM channels (kind 5 of the generated table). PWM mode 1, up-counting; prescaler and
 // period from the timer clock: twice PCLK when that APB is divided (RM0383 6.2), APB from kTimBus.
 namespace {
-struct TimState { TIM_HandleTypeDef h; uint32_t hz; uint8_t counting; };   // counting: Counter or Encoder owns it
+struct TimState { TIM_HandleTypeDef h; uint32_t hz; uint8_t counting; };   // counting: a Counter, Encoder or Timer owns it
 TimState g_tim[12];   // index: timer number
 
 TIM_TypeDef* tim_instance(uint8_t n) {
@@ -428,8 +428,8 @@ Err Pwm::begin() {
   if (hz_ == 0) return Err::Invalid;
   static const uint8_t kOrder[] = {2, 3, 4, 5, 9, 10, 11, 1};   // TIM1 last: it is the motor-control timer
   for (uint8_t n : kOrder) {
-    for (const stm32::Af& a : stm32::kAf) {
-      if (a.kind != 5 || a.num != n || a.pin != pin_) continue;
+    for (const stm32::Af& a : stm32::kTimCh) {
+      if (a.num != n || a.pin != pin_) continue;
       if (!tim_start(n, hz_)) break;   // runs at another frequency: try the next timer
       TIM_OC_InitTypeDef oc{};
       oc.OCMode = TIM_OCMODE_PWM1;
@@ -465,14 +465,14 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   return true;
 }
 
-// --- Counter / Encoder on timers. 32-bit TIM2/TIM5 first; on 16-bit timers the signed difference of
-// two reads is added, so the 32-bit total stays right while reads are less than 32 768 counts apart.
+// --- Counter / Encoder on timers. 32-bit TIM2/TIM5 first; on 16-bit timers the difference of two
+// reads is added (tim_count), so the 32-bit total stays right while reads are close enough.
 namespace {
 bool tim_32bit(uint8_t n) { return n == 2 || n == 5; }
 
 const stm32::Af* tim_channel(uint8_t n, PinId pin, uint8_t slot) {
-  for (const stm32::Af& a : stm32::kAf)
-    if (a.kind == 5 && a.num == n && a.pin == pin && (slot == 0 || a.slot == slot)) return &a;
+  for (const stm32::Af& a : stm32::kTimCh)
+    if (a.num == n && a.pin == pin && (slot == 0 || a.slot == slot)) return &a;
   return nullptr;
 }
 
@@ -537,8 +537,13 @@ Err Counter::begin() {
     total_ = 0;
     return Err::Ok;
   }
-  log::error("P%c%u: no free timer counts this pin (channel 1 or 2 of TIM1..5, TIM9%s)", char('A' + (pin_ >> 4)),
-             pin_ & 15u, edge_ == Edge::Both ? "; both edges: channel 1 only" : "");
+  // Two messages, no "" literal: GCC shares one "" per file, and the section holding it would keep
+  // these strings in programs without a Counter.
+  if (edge_ == Edge::Both)
+    log::error("P%c%u: both edges need channel 1 of a free timer (TIM1..5, TIM9)", char('A' + (pin_ >> 4)), pin_ & 15u);
+  else
+    log::error("P%c%u: no free timer counts this pin (channel 1 or 2 of TIM1..5, TIM9)", char('A' + (pin_ >> 4)),
+               pin_ & 15u);
   return Err::Busy;
 }
 
@@ -594,6 +599,83 @@ void Encoder::reset() {
   if (unit_ == 0xFF) return;
   last_ = g_tim[unit_].h.Instance->CNT;
   total_ = 0;
+}
+
+namespace detail_irq { extern void (*g_tim_irq)(uint8_t); }
+
+// --- Timer: the update interrupt of a free timer, handled here without HAL callbacks so
+// HAL_TIM_PeriodElapsedCallback stays free for user code. TIM9..11 first, TIM5..2 last. The vector
+// table always links the handlers, so they only call through g_tim_irq, which Timer::begin() sets:
+// a program without a Timer keeps neither the timer state nor this code.
+namespace {
+struct TimerSlot { Timer::Callback cb; void* ctx; };
+TimerSlot g_timer_cb[12];
+
+void tim_update(uint8_t n) {
+  TIM_TypeDef* t = g_tim[n].h.Instance;
+  if (!t || g_timer_cb[n].cb == nullptr || !(t->SR & TIM_SR_UIF) || !(t->DIER & TIM_DIER_UIE)) return;
+  t->SR = ~TIM_SR_UIF;
+  g_timer_cb[n].cb(g_timer_cb[n].ctx);
+}
+
+IRQn_Type tim_irq(uint8_t n) {
+  switch (n) {
+    case 2: return TIM2_IRQn;
+    case 3: return TIM3_IRQn;
+#if defined(TIM4)
+    case 4: return TIM4_IRQn;
+#endif
+#if defined(TIM5)
+    case 5: return TIM5_IRQn;
+#endif
+#if defined(TIM9)
+    case 9: return TIM1_BRK_TIM9_IRQn;
+#endif
+#if defined(TIM10)
+    case 10: return TIM1_UP_TIM10_IRQn;
+#endif
+#if defined(TIM11)
+    case 11: return TIM1_TRG_COM_TIM11_IRQn;
+#endif
+    default: return NonMaskableInt_IRQn;
+  }
+}
+}  // namespace
+
+Err Timer::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 100000 || !cb_) return Err::Invalid;
+  static const uint8_t kOrder[] = {9, 10, 11, 5, 4, 3, 2};
+  for (uint8_t n : kOrder) {
+    if (tim_irq(n) == NonMaskableInt_IRQn || !tim_take(n)) continue;
+    TimState& t = g_tim[n];
+    uint32_t ticks = tim_clock_hz(n) / hz_;
+    uint32_t psc = (ticks - 1) / 65536u;
+    t.h.Init.Prescaler = psc;
+    t.h.Init.Period = ticks / (psc + 1) - 1;
+    if (HAL_TIM_Base_Init(&t.h) != HAL_OK) return Err::Invalid;
+    g_timer_cb[n] = {cb_, ctx_};
+    detail_irq::g_tim_irq = tim_update;
+    __HAL_TIM_CLEAR_FLAG(&t.h, TIM_FLAG_UPDATE);   // Base_Init set it with the update event
+    __HAL_TIM_ENABLE_IT(&t.h, TIM_IT_UPDATE);
+    HAL_NVIC_SetPriority(tim_irq(n), 5, 0);
+    HAL_NVIC_EnableIRQ(tim_irq(n));
+    __HAL_TIM_ENABLE(&t.h);
+    unit_ = n;
+    return Err::Ok;
+  }
+  log::error("no free timer for vr::Timer (%u Hz)", unsigned(hz_));
+  return Err::Busy;
+}
+void Timer::stop() {
+  if (unit_ != 0xFF) g_tim[unit_].h.Instance->CR1 &= ~TIM_CR1_CEN;
+}
+void Timer::start() {
+  if (unit_ == 0xFF) return;
+  TIM_TypeDef* t = g_tim[unit_].h.Instance;
+  if (t->CR1 & TIM_CR1_CEN) return;
+  t->CNT = 0;
+  t->CR1 |= TIM_CR1_CEN;
 }
 
 Err Spi::begin() {
@@ -723,6 +805,10 @@ void exti(uint8_t n) {
   }
 }
 void uart(int slot) { uart_irq(slot); }
+void (*g_tim_irq)(uint8_t) = nullptr;
+inline void tim(uint8_t n) {
+  if (g_tim_irq) g_tim_irq(n);
+}
 }  // namespace detail_irq
 }  // namespace verino
 
@@ -738,5 +824,23 @@ void EXTI15_10_IRQHandler(void) { for (uint8_t n = 10; n <= 15; ++n) exti(n); }
 void USART1_IRQHandler(void) { verino::detail_irq::uart(0); }
 void USART2_IRQHandler(void) { verino::detail_irq::uart(1); }
 void USART6_IRQHandler(void) { verino::detail_irq::uart(2); }
+// Timer update interrupts (vr::Timer). TIM1 shares the TIM9..11 vectors but never uses interrupts here.
+void TIM2_IRQHandler(void) { verino::detail_irq::tim(2); }
+void TIM3_IRQHandler(void) { verino::detail_irq::tim(3); }
+#if defined(TIM4)
+void TIM4_IRQHandler(void) { verino::detail_irq::tim(4); }
+#endif
+#if defined(TIM5)
+void TIM5_IRQHandler(void) { verino::detail_irq::tim(5); }
+#endif
+#if defined(TIM9)
+void TIM1_BRK_TIM9_IRQHandler(void) { verino::detail_irq::tim(9); }
+#endif
+#if defined(TIM10)
+void TIM1_UP_TIM10_IRQHandler(void) { verino::detail_irq::tim(10); }
+#endif
+#if defined(TIM11)
+void TIM1_TRG_COM_TIM11_IRQHandler(void) { verino::detail_irq::tim(11); }
+#endif
 }
 #endif

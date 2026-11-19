@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** B-05 — `vr::Timer` (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Current task:** B-06 — `vr::AnalogOut` (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -69,6 +69,9 @@
 - B-04: `vr::Counter` / `vr::Encoder` (STM32 timers in external clock and encoder mode, ESP32 PCNT, native
   `pulses` / `quadrature`). `examples/knob`: 11 052 B BlackPill, 147 571 B ESP32. Timer sharing costs
   `examples/analog` 128 B (10 972 B).
+- B-05: `vr::Timer` (ESP32 gptimer, STM32 timer update interrupt, native timers on the simulated clock).
+  `examples/timer`: 8 392 B BlackPill, 143 131 B ESP32. Phase B costs a program that uses none of it 88 B
+  (weather 14 444 B, was 14 820 B before the fix); `examples/analog` 10 956 B, `examples/knob` 11 084 B.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
