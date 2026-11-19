@@ -36,8 +36,14 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
     `osKernelStart`), small default-task stack warned. `tests/families` f411_ioc_rtos builds the FreeRTOS kernel
     from the PlatformIO package (mutex symbols linked); `examples/rtos` (ESP32, ISR -> queue, two tasks on one SPI bus).
     Stand-alone STM32 mode has no RTOS support (phase A boards run without one).
-- [ ] **A-08 Template and verino skill end to end.** `skills/verino/SKILL.md` drives brief → pins → drivers → code → build → test → upload on ESP32-S3; `DECISIONS.md` filled by Claude; only the four ask cases stop the flow.
+- [x] **A-08 Template and verino skill end to end.** `skills/verino/SKILL.md` drives brief → pins → drivers → code → build → test → upload on ESP32-S3; `DECISIONS.md` filled by Claude; only the four ask cases stop the flow.
   - Accept: a fresh project from one sentence reaches `pio run` success without questions (dry run without hardware).
+  - Done 2026-11-19 (dry run by following the skill literally, ESP32-S3 greenhouse): gaps fixed: the project had no
+    way to run `pins.py` (now the pre-script solves `verino.yaml` into `include/pins.h` before the build and adds
+    `pio run -t pins`; installs pyyaml, which PlatformIO lacks); ESP-IDF failed in a new git repository (template
+    `CMakeLists.txt` pins `PROJECT_VER`); no native test env (template `[env:native]` + `test/test_app`); no
+    `VR_SELFTEST` output (now one line per driver from `vr::begin`, 76 B); `pio check` warnings in the drivers fixed.
+    `tests/e2e/run.sh` repeats the flow in CI (197 683 B). Upload and the `espins-cli` run need a board / CI.
 - [ ] **A-09 verino-drivers.** Repository with `index.json`; BME280 (Adafruit via compat), SSD1306 (native port), LIS3DH (ST C driver + wrapper); `tools/drivers.py fetch <name>` copies into the project's `lib/`.
 - [ ] **A-10 Driver harvest v1.** `tools/harvest.py`: Arduino library index + PlatformIO registry → licence filter → one source per chip → port plan; first 20–30 chips at `build` level.
 - [ ] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.

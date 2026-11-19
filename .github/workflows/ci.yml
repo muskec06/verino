@@ -62,6 +62,22 @@ jobs:
       - name: stand-alone builds outside the supported lines stop with the CubeMX hint
         run: tests/families/expect_fail.sh
 
+  e2e:
+    # The verino skill flow from scratch: template -> verino.yaml -> pio pkg install -> build
+    # (pins solved by the pre-script) -> host tests, in a new git repository without commits.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-e2e-${{ hashFiles('template/platformio.esp32.ini') }}
+      - run: pip install platformio
+      - run: git config --global user.email ci@example.invalid && git config --global user.name ci
+      - run: tests/e2e/run.sh "$RUNNER_TEMP"
+
   build:
     runs-on: ubuntu-latest
     strategy:

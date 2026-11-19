@@ -269,3 +269,14 @@ decisions:
       - grep: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "BusGuard guard\\(g_i2c_lock"}
       - grep: {paths: [tools/ioc.py], pattern: "USER CODE 2 runs before osKernelStart"}
       - file: {path: examples/rtos/src/app.cpp}
+
+  - id: D-032
+    title: "ESP32 projects: the pre-script solves verino.yaml into include/pins.h before the build (pio run -t pins); vr::begin prints VR_SELFTEST lines; the template carries CMakeLists.txt with PROJECT_VER and a native test env"
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [tools/verino_pre.py], pattern: "def solve_pins"}
+      - grep: {paths: [src/verino.h], pattern: "VR_SELFTEST %s %s"}
+      - grep: {paths: [template/CMakeLists.txt], pattern: "PROJECT_VER"}
+      - grep: {paths: [template/platformio.esp32.ini], pattern: "\\[env:native\\]"}
+      - file: {path: tests/e2e/run.sh}
