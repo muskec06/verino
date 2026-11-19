@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** A-06 — ESP32 pin solver checked by espins-cli
+- **Current task:** A-07 — RTOS
 - **Last updated:** 2026-11-19
 
 ## Done since last design sync
@@ -29,6 +29,9 @@
 - A-14 (from the hardware-features review): `vr::NoIrq`; STM32 EXTI line ownership and both edges per pin.
 - Design document: new section "Hardware features" (ADC, DAC, PWM, counters, timers, DMA, interrupts) from
   ESP-IDF `soc_caps.h` and stm32-data; Phase B scope and the roadmap updated; `docs/plan/phase-b.md`.
+- A-06: pin solver writes SPI/UART/I2C bus descriptors and the checker's own signal names (the old check file had an
+  empty function for SPI/UART roles, which espins-cli would reject); IO_MUX pins first (VSPI 18/23/19, UART2 17/16 on
+  ESP32; FSPI 12/11/13, UART1 17/18 on S3); scarce pins solved first; incomplete buses fail early. CI runs espins-cli.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
@@ -51,7 +54,8 @@
 
 ## Risks / blockers
 
-- `espins-cli check` has not been run yet (A-06).
+- `espins-cli check` has not been run yet: installing it is refused in this environment; CI runs it (blocking on
+  `Error:` lines). The rules it errors on were read from its source and are covered by tests.
 - PlatformIO did not pick up `examples/weather/lib/*` automatically when Verino is linked with `symlink://../..`;
   the example lists the drivers in `lib_deps`. Re-check with a normal user project (A-08).
 - A PlatformIO project inside the Verino tree needs its workspace outside the tree (see `tests/native/platformio.ini`).

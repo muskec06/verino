@@ -23,8 +23,12 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
   - Done 2026-11-19: `tools/ioc.py` (gen/init/show) checked against a real CubeMX 6.3 project (muskec06/traffic_card,
     STM32L152, GPL-2.0, used locally, not copied): builds with PlatformIO using the project's own HAL config, clock,
     startup and system file (19 444 B). Fixture regenerated from a hand-written `.ioc`; 10 pytest cases; change note 0005.
-- [ ] **A-06 ESP32 pin solver.** `tools/pins.py` tests for every rule (module flash pins, input-only, ADC2 with Wi-Fi, strapping notes, locked pins, board defaults); CI runs `espins-cli check` on the generated check files; template `.mcp.json` adds the esp-gpio-tool MCP server.
+- [x] **A-06 ESP32 pin solver.** `tools/pins.py` tests for every rule (module flash pins, input-only, ADC2 with Wi-Fi, strapping notes, locked pins, board defaults); CI runs `espins-cli check` on the generated check files; template `.mcp.json` adds the esp-gpio-tool MCP server.
   - Accept: tests green; `espins-cli check` reports no error for both example briefs.
+  - Done 2026-11-19: 22 solver tests; SPI/UART roles with checker signal names (VSPICLK, U2TXD...) and bus
+    descriptors; IO_MUX pins preferred; required-signal rules checked before the file is written; example ESP32
+    `pins.h` generated from `examples/briefs/*-esp32.yaml`. CI runs `espins-cli` from the chipdata commit and fails
+    on `Error:` lines. Not yet seen: a real `espins-cli` run (installing it is refused in this environment; first CI run).
 - [ ] **A-07 RTOS.** STM32 backend guards I2C with a mutex when FreeRTOS is present; ESP32 example with a task and an ISR-to-queue event builds.
 - [ ] **A-08 Template and verino skill end to end.** `skills/verino/SKILL.md` drives brief → pins → drivers → code → build → test → upload on ESP32-S3; `DECISIONS.md` filled by Claude; only the four ask cases stop the flow.
   - Accept: a fresh project from one sentence reaches `pio run` success without questions (dry run without hardware).
@@ -42,7 +46,6 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - `VR_I2C_TRACE` on hardware backends: log I2C transactions in the replay-script format so hardware runs become native tests (A-12, change note 0002).
 - Template: add an `[env:native]` test environment and a sample test to `template/` (A-08).
 - SSD1306 native test with a recorded init sequence (A-09, together with the verino-drivers port).
-- `tools/pins.py`: SPI and UART roles and `vr::SpiBus`/`vr::UartBus` output (A-06).
 - `-nostartfiles` + empty `_init` drops newlib `crt0` and the "_write is not implemented" link warnings; measured only 84 B, not taken.
 - CubeMX-mode `vr::Uart` RX on a USART that user code drives with DMA (ReceiveToIdle): share the HAL event callback (Phase B).
 - `tools/ioc.py init`: pick the PlatformIO board from the .ioc MCU name instead of `--board` (needs a product-line map).

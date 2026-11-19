@@ -250,3 +250,12 @@ decisions:
       - grep: {paths: [src/verino.h], pattern: "class Pwm"}
       - grep: {paths: [src/verino.h], pattern: "class Counter"}
       - file: {path: docs/plan/phase-b.md}
+
+  - id: D-030
+    title: "Pin check files use the Espressif checker's signal names; the solver applies its required-signal rules first; CI runs espins-cli from the chipdata commit and fails only on Error lines"
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [tools/pins.py], pattern: "def check_buses"}
+      - grep: {paths: [.github/workflows/ci.yml], pattern: "esp-gpio-tool@\\$\\(cat chipdata/espressif/UPSTREAM_COMMIT\\)"}
+      - grep: {paths: [tests/test_pins.py], pattern: "test_check_file_uses_only_signal_names_the_checker_knows"}
