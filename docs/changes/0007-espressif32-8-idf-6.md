@@ -1,6 +1,6 @@
 # 0007: ESP32 on espressif32 8.0.0 (ESP-IDF 6.1)
 
-- **Status:** applied-pending-review
+- **Status:** incorporated (design document v0.4 updated 2026-11-19: SDK, project template, decisions table, A-11 paragraph; D-005)
 - **Date:** 2026-11-19
 - **Design version:** 0.4
 - **Phase / task:** Phase A / A-13

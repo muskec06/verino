@@ -73,7 +73,7 @@
 
 ## Change notes awaiting review
 
-- 0007 espressif32 8.0.0 / ESP-IDF 6.1 (A-13): applied, waiting for the design-document update.
+- None (0001–0007 incorporated into the design document).
 
 ## Open questions for the design session
 
