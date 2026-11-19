@@ -16,7 +16,10 @@ Order of work:
 3. **DMA inside Core.** STM32 DMA stream table generated from stm32-data; DMA for large SPI transfers;
    `vr::AnalogStream` (ESP32 `adc_continuous`, STM32 timer-triggered circular DMA); UART DMA + idle detection
    for high baud rates.
-4. **Reach.** pinpicker web tool, full Arduino compatibility layer, harvest grows (10+ drivers at `hardware` level).
+4. **Reach.** pinpicker web tool, full Arduino compatibility layer (`verino/arduino_compat.h`: `TwoWire`,
+   `SPIClass`, `Serial`, `millis`/`delay`; first proof: Adafruit BME280 unchanged, compared with the native driver
+   on flash and against the same model, moved here from A-09 by change note 0006), harvest grows (10+ drivers at
+   `hardware` level).
 
 Stays in the SDK (examples in the skill, not Core): MCPWM, I2S, TWAI/CAN, touch, ULP, ETM, LCD_CAM, USB.
 WS2812-type LED strips are a platform-specific driver (RMT / timer + DMA).

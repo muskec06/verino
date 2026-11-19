@@ -87,7 +87,12 @@ decisions:
     title: Driver repository verino-drivers; projects get vendored copies in lib/
     since: "0.3"
     phase: A
-    manual: verino-drivers repository exists and tools/drivers.py fetch copies into lib/
+    checks:
+      - file: {path: tools/drivers.py}
+      - grep: {paths: [tools/drivers.py], pattern: "def fetch"}
+      - grep: {paths: [tools/verino_pre.py], pattern: "\"drivers\", None"}
+      - file: {path: tests/test_drivers.py}
+    manual: verino-drivers is published (github.com/muskec06/verino-drivers) and its CI is green
 
   - id: D-010
     title: Everything that needs hardware runs once, at the end
@@ -280,3 +285,14 @@ decisions:
       - grep: {paths: [template/CMakeLists.txt], pattern: "PROJECT_VER"}
       - grep: {paths: [template/platformio.esp32.ini], pattern: "\\[env:native\\]"}
       - file: {path: tests/e2e/run.sh}
+
+  - id: D-033
+    title: "Drivers: verino.yaml lists them, pio run -t drivers vendors them into lib/ with a hash stamp (never during a build); drivers.py check enforces the mandatory rules; driver host tests use independent models in verino-drivers; BME280 via Arduino compat moves to phase B"
+    since: "0.4"
+    phase: A
+    checks:
+      - grep: {paths: [tools/drivers.py], pattern: "verino-driver.json"}
+      - grep: {paths: [tools/drivers.py], pattern: "def check_driver"}
+      - grep: {paths: [skills/verino/SKILL.md], pattern: "pio run -t drivers"}
+      - grep: {paths: [.claude/skills/port-driver/SKILL.md], pattern: "vendored"}
+      - grep: {paths: [examples/briefs/greenhouse-s3.yaml], pattern: "^drivers:"}

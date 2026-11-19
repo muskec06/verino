@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** A-09 — verino-drivers repo
+- **Current task:** A-10 — driver harvest v1
 - **Last updated:** 2026-11-19
 
 ## Done since last design sync
@@ -37,6 +37,11 @@
   kernel would never start); `examples/rtos`; FreeRTOS CubeMX build check.
 - A-08: the verino skill run end to end from the template on ESP32-S3 (dry run, then `tests/e2e/run.sh` in CI):
   pins solved by the pre-script, template CMakeLists.txt (PROJECT_VER), native test env, `VR_SELFTEST` lines.
+- A-09: verino-drivers repository (local, not published): bme280, ssd1306, lis3dh (ST C driver + 60-line
+  wrapper), `index.json`, independent chip models + 14 host tests, `tests/hw/run.sh` builds every example for
+  ESP32-DevKitC and BlackPill and writes sizes into `library.json`. `tools/drivers.py` (list, search, info, fetch,
+  sync, index, check); `drivers:` in verino.yaml, `pio run -t drivers`, stamped vendored copies that are not
+  overwritten after local changes. BME280 via Arduino compat moved to phase B (change note 0006).
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
@@ -50,17 +55,21 @@
 | BlackPill CubeMX + FreeRTOS (A-07) / ESP32 examples/rtos | — | — | 13 548 B / 177 535 B | kernel included / ESP-IDF |
 | weather on BlackPill after A-14 / A-08 | — | — | 14 220 / 14 324 B | EXTI ownership + message ~550 B; VR_SELFTEST 76 B |
 | e2e greenhouse, ESP32-S3 (A-08) | — | — | 197 683 B | template flow, no Wi-Fi code yet |
+| Driver examples (A-09), BlackPill / ESP32: bme280, lis3dh, ssd1306 | — | — | 12 440 / 168 775, 12 344 / 168 695, 9 656 / 168 215 B | whole `examples/basic` |
 | ESP32 (esp32dev) | 172 855 B | 173 179 B | 173 339 B | |
 
 ## Change notes awaiting review
 
-- None (0001–0005 incorporated into the design document).
+- 0006 driver repository and fetch tool (A-09): applied, waiting for the design-document update.
 
 ## Open questions for the design session
 
 - None.
 
 ## Risks / blockers
+
+- verino-drivers exists only locally. Verino CI (e2e job) and verino-drivers CI each check out the other
+  repository, so both have to be published together; publishing needs the user's yes.
 
 - `espins-cli check` has not been run yet: installing it is refused in this environment; CI runs it (blocking on
   `Error:` lines). The rules it errors on were read from its source and are covered by tests.

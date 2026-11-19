@@ -44,7 +44,8 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
     `CMakeLists.txt` pins `PROJECT_VER`); no native test env (template `[env:native]` + `test/test_app`); no
     `VR_SELFTEST` output (now one line per driver from `vr::begin`, 76 B); `pio check` warnings in the drivers fixed.
     `tests/e2e/run.sh` repeats the flow in CI (197 683 B). Upload and the `espins-cli` run need a board / CI.
-- [ ] **A-09 verino-drivers.** Repository with `index.json`; BME280 (Adafruit via compat), SSD1306 (native port), LIS3DH (ST C driver + wrapper); `tools/drivers.py fetch <name>` copies into the project's `lib/`.
+- [x] **A-09 verino-drivers.** Repository with `index.json`; BME280 (Adafruit via compat), SSD1306 (native port), LIS3DH (ST C driver + wrapper); `tools/drivers.py fetch <name>` copies into the project's `lib/`.
+  - Done 2026-11-19 (change note 0006): verino-drivers with bme280 (native; compat moved to phase B), ssd1306, lis3dh (ST C driver + wrapper); independent models + 14 host tests; examples build for ESP32-DevKitC and BlackPill. `tools/drivers.py` list/search/info/fetch/sync/index/check; `drivers:` in verino.yaml + `pio run -t drivers`; stamped copies. Not published yet (needs the user's yes).
 - [ ] **A-10 Driver harvest v1.** `tools/harvest.py`: Arduino library index + PlatformIO registry → licence filter → one source per chip → port plan; first 20–30 chips at `build` level.
 - [ ] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
 - [ ] **A-12 Hardware check (maintainer).** Run `examples/weather` on ESP32-DevKitC and BlackPill/Nucleo; record results in the driver manifests (`hardware` level).
@@ -55,9 +56,8 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 ## Parked
 
 - (add out-of-scope findings here, one line each)
+- verino-drivers CI: run cppcheck on `drivers/*/src` (vendored paths excluded); `pio check` in an ESP-IDF project only analyses `src/` and the headers it includes.
 - `VR_I2C_TRACE` on hardware backends: log I2C transactions in the replay-script format so hardware runs become native tests (A-12, change note 0002).
-- Template: add an `[env:native]` test environment and a sample test to `template/` (A-08).
-- SSD1306 native test with a recorded init sequence (A-09, together with the verino-drivers port).
 - `-nostartfiles` + empty `_init` drops newlib `crt0` and the "_write is not implemented" link warnings; measured only 84 B, not taken.
 - CubeMX-mode `vr::Uart` RX on a USART that user code drives with DMA (ReceiveToIdle): share the HAL event callback (Phase B).
 - `tools/ioc.py init`: pick the PlatformIO board from the .ioc MCU name instead of `--board` (needs a product-line map).
