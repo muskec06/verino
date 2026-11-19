@@ -19,8 +19,14 @@
     family macros for rank, longest sampling time, L4/G4 single-ended, one calibration per ADC (L4, G0, F1),
     G0 channel removed after the read; `read_mv()` from the factory VREFINT of the family's LL header (F1:
     typical 1.21 V). Builds on F4 (also FreeRTOS), G0, L4, L1.
-- [ ] **B-03 `vr::Pwm`.** `set_duty_permille`, frequency per timer; STM32 timer channels generated from stm32-data;
+- [x] **B-03 `vr::Pwm`.** `set_duty_permille`, frequency per timer; STM32 timer channels generated from stm32-data;
   ESP32 LEDC; the pin solver groups channels that share a timer.
+  - Done 2026-11-19: timer channels (CH1..4) and each timer's APB bus generated from stm32-data; STM32 picks
+    TIM2..5, then TIM9..11, TIM1 last, and moves to another timer the pin connects to when the first runs at
+    another frequency; prescaler/period from the measured timer clock. ESP32 LEDC low-speed, timers shared by
+    frequency, resolution up to 14 bit. Native: 8 timers x 4 channels, `pwm_duty_permille` / `pwm_hz`;
+    4 host tests. `examples/analog`: pot -> LED (1 kHz) + servo (50 Hz). The pin-solver grouping moves to
+    B-07 with the capability table; CubeMX mode refuses until B-10.
 - [ ] **B-04 `vr::Counter` / `vr::Encoder`.** 32-bit with overflow handled inside; ESP32 PCNT (not on C3), STM32
   timer encoder mode.
 - [ ] **B-05 `vr::Timer`.** Periodic callback in interrupt context; ESP32 gptimer, STM32 basic timers.
@@ -29,6 +35,8 @@
   (ADC2 + Wi-Fi warning, shared timers).
 - [ ] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +
   idle detection.
+- [ ] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only
+  changes the duty of a channel CubeMX configured.
 - [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
 
 ## Order of work (from the design document)

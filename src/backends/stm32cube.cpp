@@ -324,6 +324,146 @@ std::optional<uint16_t> AnalogIn::read_mv() {
   return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * *raw) / (uint64_t(*ref) * 4095u));
 }
 
+// --- PWM on TIM channels (kind 5 of the generated table). PWM mode 1, up-counting; prescaler and
+// period from the timer clock: twice PCLK when that APB is divided (RM0383 6.2), APB from kTimBus.
+namespace {
+struct TimState { TIM_HandleTypeDef h; uint32_t hz; };
+TimState g_tim[12];   // index: timer number
+
+TIM_TypeDef* tim_instance(uint8_t n) {
+  switch (n) {
+#define VR_TIM(x) case x: return TIM##x;
+#if defined(TIM1)
+    VR_TIM(1)
+#endif
+#if defined(TIM2)
+    VR_TIM(2)
+#endif
+#if defined(TIM3)
+    VR_TIM(3)
+#endif
+#if defined(TIM4)
+    VR_TIM(4)
+#endif
+#if defined(TIM5)
+    VR_TIM(5)
+#endif
+#if defined(TIM9)
+    VR_TIM(9)
+#endif
+#if defined(TIM10)
+    VR_TIM(10)
+#endif
+#if defined(TIM11)
+    VR_TIM(11)
+#endif
+#undef VR_TIM
+    default: return nullptr;
+  }
+}
+
+void tim_clock_on(uint8_t n) {
+  switch (n) {
+#if defined(TIM1)
+    case 1: __HAL_RCC_TIM1_CLK_ENABLE(); break;
+#endif
+#if defined(TIM2)
+    case 2: __HAL_RCC_TIM2_CLK_ENABLE(); break;
+#endif
+#if defined(TIM3)
+    case 3: __HAL_RCC_TIM3_CLK_ENABLE(); break;
+#endif
+#if defined(TIM4)
+    case 4: __HAL_RCC_TIM4_CLK_ENABLE(); break;
+#endif
+#if defined(TIM5)
+    case 5: __HAL_RCC_TIM5_CLK_ENABLE(); break;
+#endif
+#if defined(TIM9)
+    case 9: __HAL_RCC_TIM9_CLK_ENABLE(); break;
+#endif
+#if defined(TIM10)
+    case 10: __HAL_RCC_TIM10_CLK_ENABLE(); break;
+#endif
+#if defined(TIM11)
+    case 11: __HAL_RCC_TIM11_CLK_ENABLE(); break;
+#endif
+    default: break;
+  }
+}
+
+uint32_t tim_clock_hz(uint8_t n) {
+  uint8_t apb = 1;
+  for (const stm32::TimBus& b : stm32::kTimBus)
+    if (b.num == n) apb = b.apb;
+  uint32_t pclk = apb == 1 ? HAL_RCC_GetPCLK1Freq() : HAL_RCC_GetPCLK2Freq();
+  uint32_t ppre = apb == 1 ? (RCC->CFGR & RCC_CFGR_PPRE1) : (RCC->CFGR & RCC_CFGR_PPRE2);
+  bool divided = apb == 1 ? ppre != RCC_CFGR_PPRE1_DIV1 : ppre != RCC_CFGR_PPRE2_DIV1;
+  return divided ? pclk * 2 : pclk;
+}
+
+bool tim_start(uint8_t n, uint32_t hz) {
+  TimState& t = g_tim[n];
+  if (t.hz) return t.hz == hz;
+  TIM_TypeDef* inst = tim_instance(n);
+  if (!inst) return false;
+  uint32_t ticks = tim_clock_hz(n) / hz;   // timer clock counts per period
+  if (ticks < 2) return false;
+  uint32_t psc = (ticks - 1) / 65536u;
+  tim_clock_on(n);
+  t.h.Instance = inst;
+  t.h.Init.Prescaler = psc;
+  t.h.Init.CounterMode = TIM_COUNTERMODE_UP;
+  t.h.Init.Period = ticks / (psc + 1) - 1;
+  t.h.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  t.h.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+  if (HAL_TIM_PWM_Init(&t.h) != HAL_OK) return false;
+  t.hz = hz;
+  return true;
+}
+}  // namespace
+
+Err Pwm::begin() {
+  if (hz_ == 0) return Err::Invalid;
+  static const uint8_t kOrder[] = {2, 3, 4, 5, 9, 10, 11, 1};   // TIM1 last: it is the motor-control timer
+  for (uint8_t n : kOrder) {
+    for (const stm32::Af& a : stm32::kAf) {
+      if (a.kind != 5 || a.num != n || a.pin != pin_) continue;
+      if (!tim_start(n, hz_)) break;   // runs at another frequency: try the next timer
+      TIM_OC_InitTypeDef oc{};
+      oc.OCMode = TIM_OCMODE_PWM1;
+      oc.Pulse = 0;
+      oc.OCPolarity = TIM_OCPOLARITY_HIGH;
+      oc.OCFastMode = TIM_OCFAST_DISABLE;
+      uint32_t ch = uint32_t(a.slot - 1) * 4u;   // TIM_CHANNEL_1..4
+      if (HAL_TIM_PWM_ConfigChannel(&g_tim[n].h, &oc, ch) != HAL_OK) return Err::Invalid;
+      clock_on(pin_);
+      GPIO_InitTypeDef g{};
+      g.Pin = mask(pin_);
+      g.Mode = GPIO_MODE_AF_PP;
+      g.Pull = GPIO_NOPULL;
+      g.Speed = GPIO_SPEED_FREQ_LOW;
+      g.Alternate = a.af;
+      HAL_GPIO_Init(port(pin_), &g);
+      if (HAL_TIM_PWM_Start(&g_tim[n].h, ch) != HAL_OK) return Err::Invalid;   // sets MOE on TIM1
+      timer_ = n;
+      channel_ = a.slot;
+      top_ = g_tim[n].h.Init.Period + 1;
+      return Err::Ok;
+    }
+  }
+  log::error("P%c%u: no timer channel free for %u Hz", char('A' + (pin_ >> 4)), pin_ & 15u, unsigned(hz_));
+  return Err::Busy;
+}
+
+bool Pwm::set_duty_permille(uint16_t permille) {
+  if (timer_ == 0xFF) return false;
+  if (permille > 1000) permille = 1000;
+  uint32_t ccr = uint32_t((uint64_t(top_) * permille + 500) / 1000);   // top_ = always high (CCR > ARR)
+  __HAL_TIM_SET_COMPARE(&g_tim[timer_].h, uint32_t(channel_ - 1) * 4u, ccr);
+  return true;
+}
+
 Err Spi::begin() {
   uint8_t n = bus_.port;
   if (!spi_instance(n)) return Err::Invalid;

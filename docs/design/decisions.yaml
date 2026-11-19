@@ -331,3 +331,13 @@ decisions:
       - file: {path: examples/analog/platformio.ini}
       - grep: {paths: [tools/ioc.py], pattern: "VR_IOC_ADC_FREE_MASK"}
       - grep: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "ADC_RANK_NONE"}
+
+  - id: D-036
+    title: "vr::Pwm: duty in per mille, frequency per Pwm; channels on one timer share its frequency, a Pwm with another frequency takes another timer of its pin or fails at begin(); STM32 timer channels and their APB buses come from stm32-data (TIM2..5 first, TIM1 last); ESP32 LEDC low-speed, at most 14 bit"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "class Pwm"}
+      - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "kTimBus"}
+      - grep: {paths: [src/backends/espidf.cpp], pattern: "ledc_find_suitable_duty_resolution"}
+      - file: {path: tests/native/test/test_pwm/test_main.cpp}

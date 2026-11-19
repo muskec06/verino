@@ -10,6 +10,7 @@ vr::Spi spi{pins::SPI_MAIN};
 vr::SpiDevice flash{spi, pins::CS, vr::mhz(8)};
 vr::Uart uart{pins::UART_MAIN, 115200};
 vr::AnalogIn pot{pins::POT};
+vr::Pwm dim{pins::DIM, 1000};
 volatile bool pressed = false;
 volatile uint32_t presses = 0;   // changed in the interrupt, read in several steps below
 
@@ -23,7 +24,7 @@ VR_APP() {
   char line[32];
   vr::Every blink{500};
   for (;;) {
-    if (blink || pressed) { pressed = false; led.toggle(); }
+    if (blink || pressed) { pressed = false; led.toggle(); dim.set_duty_permille(uint16_t(presses % 1001)); }
     if (uart.read_line(line, sizeof line)) {
       uint32_t n;
       { vr::NoIrq lock; n = presses; presses = 0; }   // read and clear without losing a press

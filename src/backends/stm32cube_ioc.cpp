@@ -257,6 +257,13 @@ std::optional<uint16_t> AnalogIn::read_raw() { return std::nullopt; }
 std::optional<uint16_t> AnalogIn::read_mv() { return std::nullopt; }
 #endif
 
+// Pwm in CubeMX mode needs the timer handles from tools/ioc.py (task B-10). Until then it refuses.
+Err Pwm::begin() {
+  log::error("vr::Pwm is not available in CubeMX mode yet; use the HAL timer handle");
+  return Err::Invalid;
+}
+bool Pwm::set_duty_permille(uint16_t) { return false; }
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;

@@ -26,6 +26,10 @@ void drive(PinId id, bool level);      // set an input level; fires on_falling/o
 void analog_set_mv(PinId id, uint16_t mv);
 void analog_unavailable(PinId id, bool busy);   // reads fail, like ESP32 ADC2 while Wi-Fi uses it
 
+// Simulated PWM: 8 timers with 4 channels each; channels on one timer share the frequency.
+uint16_t pwm_duty_permille(PinId id);   // last duty set on the pin (0 before begin())
+uint32_t pwm_hz(PinId id);              // 0 when no Pwm runs on the pin
+
 // Bus replay script. One transaction per line, hex bytes, '#' starts a comment.
 //   I2C, address first:
 //     W 76 F4 27            write F4 27 to 0x76

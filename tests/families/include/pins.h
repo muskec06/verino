@@ -9,4 +9,5 @@ constexpr vr::SpiBus SPI_MAIN{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};  // SPI1: 
 constexpr vr::PinId CS = 1 * 16 + 6;                                   // PB6
 constexpr vr::UartBus UART_MAIN{2, 0 * 16 + 2, 0 * 16 + 3};            // USART2: TX=PA2, RX=PA3
 constexpr vr::PinId POT = 0 * 16 + 0;                                  // PA0 (Arduino A0), an ADC input
+constexpr vr::PinId DIM = 1 * 16 + 10;                                 // PB10 = TIM2_CH3 on F411
 }  // namespace pins

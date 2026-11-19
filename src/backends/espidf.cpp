@@ -10,6 +10,7 @@
 #include "driver/spi_master.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
+#include "driver/ledc.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
@@ -223,6 +224,66 @@ std::optional<uint16_t> AnalogIn::read_mv() {
   int mv = 0;
   if (g_adc[unit_].cali && adc_cali_raw_to_voltage(g_adc[unit_].cali, raw, &mv) == ESP_OK) return uint16_t(mv);
   return uint16_t(((raw >> kShift) * 3100 + 2047) / 4095);   // nominal 12 dB range, uncalibrated
+}
+
+// PWM on LEDC, low-speed mode (on every ESP32 type). Timers are shared by Pwm objects with the same
+// frequency; the duty resolution is the largest that the 80 MHz APB clock allows, at most 14 bit.
+namespace {
+struct LedcTimer { uint32_t hz = 0; uint8_t bits = 0; };
+LedcTimer g_ledc[LEDC_TIMER_MAX];
+uint8_t g_ledc_channels = 0;
+}  // namespace
+
+Err Pwm::begin() {
+  if (hz_ == 0) return Err::Invalid;
+  if (g_ledc_channels >= LEDC_CHANNEL_MAX) {
+    log::error("all %u LEDC channels are in use", unsigned(LEDC_CHANNEL_MAX));
+    return Err::Busy;
+  }
+  int t = -1;
+  for (int i = 0; i < LEDC_TIMER_MAX && t < 0; ++i)
+    if (g_ledc[i].hz == hz_) t = i;
+  for (int i = 0; i < LEDC_TIMER_MAX && t < 0; ++i)
+    if (g_ledc[i].hz == 0) t = i;
+  if (t < 0) {
+    log::error("GPIO%u: all %u LEDC timers run at other frequencies", unsigned(pin_), unsigned(LEDC_TIMER_MAX));
+    return Err::Busy;
+  }
+  if (g_ledc[t].hz == 0) {
+    uint32_t bits = ledc_find_suitable_duty_resolution(80000000u, hz_);
+    if (bits > 14) bits = 14;
+    if (bits == 0) {
+      log::error("GPIO%u: %u Hz is too fast for LEDC", unsigned(pin_), unsigned(hz_));
+      return Err::Invalid;
+    }
+    ledc_timer_config_t tc{};
+    tc.speed_mode = LEDC_LOW_SPEED_MODE;
+    tc.duty_resolution = ledc_timer_bit_t(bits);
+    tc.timer_num = ledc_timer_t(t);
+    tc.freq_hz = hz_;
+    tc.clk_cfg = LEDC_AUTO_CLK;
+    if (ledc_timer_config(&tc) != ESP_OK) return Err::Invalid;
+    g_ledc[t] = {hz_, uint8_t(bits)};
+  }
+  ledc_channel_config_t cc{};
+  cc.gpio_num = pin_;
+  cc.speed_mode = LEDC_LOW_SPEED_MODE;
+  cc.channel = ledc_channel_t(g_ledc_channels);
+  cc.timer_sel = ledc_timer_t(t);
+  cc.duty = 0;
+  if (ledc_channel_config(&cc) != ESP_OK) return Err::Invalid;
+  timer_ = uint8_t(t);
+  channel_ = g_ledc_channels++;
+  top_ = 1u << g_ledc[t].bits;
+  return Err::Ok;
+}
+
+bool Pwm::set_duty_permille(uint16_t permille) {
+  if (channel_ == 0xFF) return false;
+  if (permille > 1000) permille = 1000;
+  uint32_t duty = uint32_t((uint64_t(top_) * permille + 500) / 1000);   // top_ = 100 %: LEDC allows it
+  return ledc_set_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(channel_), duty) == ESP_OK &&
+         ledc_update_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(channel_)) == ESP_OK;
 }
 
 // SpiBus.port: 2 = SPI2_HOST, 3 = SPI3_HOST (SPI1 is the flash).

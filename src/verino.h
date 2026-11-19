@@ -70,6 +70,27 @@ class AnalogIn {
   detail::AutoBegin reg_;
 };
 
+// PWM output. Channels on one timer share its frequency: a second Pwm with another frequency takes
+// another timer the pin connects to, or fails at begin() with a log line. Duty in per mille (0 = always
+// low, 1000 = always high); resolution: STM32 up to 16 bit, ESP32 LEDC up to 14 bit (fewer at high
+// frequencies). STM32 stand-alone: TIM2..5 first, then TIM9..11, TIM1 last.
+class Pwm {
+ public:
+  explicit Pwm(PinId pin, uint32_t hz = 1000) : pin_(pin), hz_(hz), reg_(&thunk, this) {}
+  Pwm(const Pwm&) = delete;
+  Pwm& operator=(const Pwm&) = delete;
+  Err begin();                                   // starts at duty 0
+  bool set_duty_permille(uint16_t permille);     // values above 1000 count as 1000
+  uint32_t hz() const { return hz_; }
+ private:
+  static bool thunk(void* p) { return static_cast<Pwm*>(p)->begin() == Err::Ok; }
+  PinId pin_;
+  uint32_t hz_;
+  uint8_t timer_ = 0xFF, channel_ = 0xFF;   // backend's timer and channel after begin()
+  uint32_t top_ = 0;                        // counts per period
+  detail::AutoBegin reg_;
+};
+
 // Bus descriptors come from the generated pins.h: the peripheral number plus its pins.
 // ESP32 routes any pin through the GPIO matrix; STM32 checks the pins against its AF table
 // (stand-alone mode) or uses the CubeMX handle for the peripheral number (CubeMX mode).

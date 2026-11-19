@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** B-03 — `vr::Pwm` (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Current task:** B-04 — `vr::Counter` / `vr::Encoder` (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
 - **Last updated:** 2026-11-19
 
 ## Done since last design sync
@@ -64,6 +64,8 @@
   simulation), ADC inputs generated from stm32-data, `examples/analog` on three boards.
 - B-02: `vr::AnalogIn` in CubeMX mode on the generated ADC handles; `tools/ioc.py` exports ADC pins and keeps
   ADCs in continuous/scan/DMA mode for user code. Factory VREFINT calibration confirmed on F4, G0, L4, L1.
+- B-03: `vr::Pwm` (STM32 TIM channels from stm32-data with per-frequency timer choice, ESP32 LEDC, native
+  timers). `examples/analog` drives an LED and a servo from a pot: 10 844 B BlackPill, 148 951 B ESP32.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

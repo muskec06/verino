@@ -20,6 +20,8 @@ struct PinState {
   PinMode mode = Input;
   bool level = false;
   bool analog = false, analog_busy = false;   // AnalogIn::begin() ran; reads fail
+  uint32_t pwm_hz = 0;
+  uint16_t pwm_permille = 0;
   uint16_t mv = 0;
   Pin::Callback fall = nullptr, rise = nullptr;
   void* fall_ctx = nullptr;
@@ -50,6 +52,8 @@ struct State {
   bool quiet = false;
   native::FatalHandler fatal = nullptr;
   int irq_depth = 0;
+  uint32_t timer_hz[8] = {};   // simulated PWM timers
+  uint8_t timer_used[8] = {};
   struct Pending { Pin::Callback cb; void* ctx; };
   std::vector<Pending> pending;  // edges that arrived while a NoIrq was held
 };
@@ -189,6 +193,31 @@ std::optional<uint16_t> AnalogIn::read_raw() {
   return uint16_t((uint32_t(*mv) * 4095u + 1650u) / 3300u);
 }
 
+// PWM: the first timer that runs at hz_ and has a free channel, else an unused timer. top_ = 1000 counts.
+Err Pwm::begin() {
+  State& s = st();
+  if (hz_ == 0) return Err::Invalid;
+  for (uint8_t t = 0; t < 8; ++t) {
+    if ((s.timer_hz[t] == hz_ || s.timer_hz[t] == 0) && s.timer_used[t] < 4) {
+      s.timer_hz[t] = hz_;
+      timer_ = t;
+      channel_ = s.timer_used[t]++;
+      top_ = 1000;
+      s.pins[pin_].pwm_hz = hz_;
+      s.pins[pin_].pwm_permille = 0;
+      return Err::Ok;
+    }
+  }
+  log::error("no PWM timer left for %u Hz", unsigned(hz_));
+  return Err::Busy;
+}
+
+bool Pwm::set_duty_permille(uint16_t permille) {
+  if (timer_ == 0xFF) return false;
+  st().pins[pin_].pwm_permille = permille > 1000 ? 1000 : permille;
+  return true;
+}
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   return transfer(I2cWrite, addr, d, n, nullptr, 0);
 }
@@ -264,6 +293,8 @@ PinMode pin_mode(PinId id) { return st().pins[id].mode; }
 bool pin_level(PinId id) { return st().pins[id].level; }
 void analog_set_mv(PinId id, uint16_t mv) { st().pins[id].mv = mv; }
 void analog_unavailable(PinId id, bool busy) { st().pins[id].analog_busy = busy; }
+uint16_t pwm_duty_permille(PinId id) { return st().pins[id].pwm_permille; }
+uint32_t pwm_hz(PinId id) { return st().pins[id].pwm_hz; }
 void drive(PinId id, bool level) {
   PinState& p = st().pins[id];
   bool old = p.level;
