@@ -1,5 +1,5 @@
 {
- "verino": "d524ea1",
+ "verino": "86c00e6-dirty",
  "date": "2026-11-19",
  "entries": [
   {
@@ -35,8 +35,8 @@
    "board": "esp32dev",
    "project": "examples/weather",
    "env": "esp32dev",
-   "ram": 14084,
-   "flash": 173679
+   "ram": 15076,
+   "flash": 178763
   },
   {
    "program": "weather",
@@ -44,8 +44,8 @@
    "board": "esp32dev",
    "project": "bench/size/arduino",
    "env": "esp32dev_app",
-   "ram": 22536,
-   "flash": 309117
+   "ram": 24252,
+   "flash": 308572
   },
   {
    "program": "blink",
@@ -80,8 +80,8 @@
    "board": "esp32dev",
    "project": "bench/size/verino_blink",
    "env": "esp32dev_blink",
-   "ram": 12940,
-   "flash": 153383
+   "ram": 13792,
+   "flash": 157903
   },
   {
    "program": "blink",
@@ -89,8 +89,8 @@
    "board": "esp32dev",
    "project": "bench/size/arduino",
    "env": "esp32dev_blink",
-   "ram": 21112,
-   "flash": 239837
+   "ram": 22100,
+   "flash": 254172
   },
   {
    "program": "blink",
@@ -98,8 +98,8 @@
    "board": "esp32dev",
    "project": "bench/size/espidf_blink",
    "env": "esp32dev_blink",
-   "ram": 12148,
-   "flash": 150311
+   "ram": 13016,
+   "flash": 154831
   }
  ]
 }

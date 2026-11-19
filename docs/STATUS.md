@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** A-12 — hardware check (needs the maintainer and the boards); A-13 can run before it
+- **Current task:** A-12 — hardware check (needs the maintainer and the boards); the rest of phase A is done
 - **Last updated:** 2026-11-19
 
 ## Done since last design sync
@@ -52,6 +52,9 @@
   14 332 B / Arduino 39 376 B / CubeMX + HAL 31 628 B; ESP32 Verino 173 679 B / Arduino 309 117 B. Blink
   (fixed cost): Verino 7 004 B vs bare HAL 3 364 B on STM32 (log UART + formatter ~2.3 KB), 153 383 B vs plain
   ESP-IDF 150 311 B on ESP32. The old README numbers (Verino 11 968 B) were from before A-03..A-14.
+- A-13: ESP32 on espressif32 8.0.0 (ESP-IDF 6.1), change note 0007. Everything builds; the pin checker file
+  moved to `.pio/verino/<env>/` because the new platform recreates the build folder. IDF 6.1 adds ~4.5 KB
+  (plain ESP-IDF blink and Verino blink both +4 520 B).
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
@@ -70,7 +73,7 @@
 
 ## Change notes awaiting review
 
-- None (0001–0006 incorporated into the design document).
+- 0007 espressif32 8.0.0 / ESP-IDF 6.1 (A-13): applied, waiting for the design-document update.
 
 ## Open questions for the design session
 

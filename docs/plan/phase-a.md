@@ -51,7 +51,8 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - [x] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
   - Done 2026-11-19: `bench/size/` (Arduino, CubeMX + HAL, ESP-IDF and Verino blink projects; the Verino app is `examples/weather`), `bench/size/run.py` (table, JSON, comparison with `results.json`, `--max-growth`), `.github/workflows/size.yml` (tags and on demand, job summary, fails when Verino grows > 5 %). Weather on BlackPill: Verino 14 332 B, Arduino 39 376 B, CubeMX + HAL 31 628 B; ESP32: 173 679 B vs 309 117 B.
 - [ ] **A-12 Hardware check (maintainer).** Run `examples/weather` on ESP32-DevKitC and BlackPill/Nucleo; record results in the driver manifests (`hardware` level).
-- [ ] **A-13 espressif32 7.x.** Build everything with espressif32 7.x (ESP-IDF 6); decide on the switch with a change note if anything breaks.
+- [x] **A-13 espressif32 7.x.** Build everything with espressif32 7.x (ESP-IDF 6); decide on the switch with a change note if anything breaks.
+  - Done 2026-11-19 (change note 0007): switched to espressif32 8.0.0 (ESP-IDF 6.1, same IDF as 7.1.3 with newer toolchains). Examples, template flow on ESP32-S3 and all driver examples build; one pre-script fix (pin checker file moved out of the build folder). ESP-IDF 6.1 adds ~4.5 KB to every ESP32 build.
 - [x] **A-14 Interrupt safety (from the hardware-features review).** `vr::NoIrq` lock (ESP32 spinlock critical section, STM32 PRIMASK, native defers edges like a masked IRQ); STM32 EXTI line ownership: a second pin on the same line is refused with a log line, one pin may use both edges.
   - Done 2026-11-19: native tests 40; `tests/families` app uses both edges and `NoIrq` on F411, G0, L4, L1.
 

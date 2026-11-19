@@ -51,11 +51,12 @@ decisions:
       - grep: {paths: [library.json], pattern: '"extraScript"'}
 
   - id: D-005
-    title: ESP32 SDK is ESP-IDF through espressif32@6.13.0 (IDF 5.5); 7.x (IDF 6) at the end of phase A
+    title: ESP32 SDK is ESP-IDF through espressif32@8.0.0 (IDF 6.1); moved from 6.13.0 (IDF 5.5) in A-13, change note 0007
     since: "0.3"
     phase: A
     checks:
-      - grep: {paths: [template/platformio.esp32.ini], pattern: "espressif32@6\\.13\\.0"}
+      - grep: {paths: [template/platformio.esp32.ini], pattern: "espressif32@8\\.0\\.0"}
+      - grep: {paths: [examples/weather/platformio.ini], pattern: "espressif32@8\\.0\\.0"}
 
   - id: D-006
     title: STM32 SDK is STM32Cube HAL; pins and init from .ioc + CubeMX (CubeMX mode is a second backend)
