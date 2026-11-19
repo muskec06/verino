@@ -12,3 +12,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `pins.h` bus constants are descriptors with pins (`vr::I2cBus{0, 21, 22}`); the backends no longer hard-code bus pins.
 - STM32 stand-alone backend checks pins against an alternate-function table generated from stm32-data (`tools/update_stm32_af.py`).
 - `examples/buses` (SPI flash ID, GPS lines) and `tests/cubemx_f411` (CubeMX-mode build check) built in CI.
+- `chipdata/families.json` drives the pre-script: HAL header per series, stand-alone support per product line, board clock source and console. Generated `vr_hal.h`.
+- Stand-alone mode on unsupported STM32 lines stops with an `#error` pointing to CubeMX mode; a missing pre-script is a clear build error.
+- Fix: Nucleo-F411RE clock (no 25 MHz crystal; HSI with HSE→HSI fallback). Fix: CubeMX-mode SPI clock and EXTI edges on G0/L4.

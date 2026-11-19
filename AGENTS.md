@@ -64,6 +64,7 @@ python tools/design_check.py                  # design conformance
 python tools/pins.py solve examples/briefs/greenhouse-s3.yaml
 cd examples/weather && pio run                # both boards (also examples/buses)
 cd tests/cubemx_f411 && pio run               # CubeMX-mode backend build check
+tests/families/expect_fail.sh                 # unsupported stand-alone chips stop with the CubeMX hint
 python tools/update_stm32_af.py --help        # regenerate the STM32 pin AF table
 pio run -e blackpill_f411ce -t size
 pio run -e blackpill_f411ce -v | grep app.o   # verify flags on project sources
