@@ -7,6 +7,7 @@
 #define VR_IOC_UART_RX_MASK 0x2u   // UARTs whose RX vr::Uart may use: USART interrupt on, no DMA RX
 #define VR_IOC_EXTI_MASK 0x1u     // EXTI lines with a labelled pin and the NVIC vector on
 #define VR_IOC_TIMEBASE_SYSTICK 1      // HAL tick source: SysTick_IRQn
+#define VR_IOC_FREERTOS 0              // bus and log mutexes, delay_ms -> vTaskDelay
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -1,0 +1,11 @@
+# examples/rtos on ESP32-DevKitC: BOOT button interrupt to a queue, two tasks sharing the SPI bus.
+project: rtos
+board: esp32dev
+wifi: false
+pins:
+  - {name: sck, role: spi_clk}
+  - {name: mosi, role: spi_mosi}
+  - {name: miso, role: spi_miso}
+  - {name: flash_cs, role: spi_cs}
+  - {name: led, role: output}
+  - {name: btn, role: input_irq, gpio: 0}   # BOOT button

@@ -62,7 +62,7 @@ cd tests/native && pio test -e native         # Core + driver tests on the host
 python tests/native/bme280_reference.py       # regenerate the BME280 replay data
 python tools/design_check.py                  # design conformance
 python tools/pins.py solve examples/briefs/greenhouse-s3.yaml
-cd examples/weather && pio run                # both boards (also examples/buses)
+cd examples/weather && pio run                # both boards (also examples/buses, examples/rtos)
 cd tests/cubemx_f411 && pio run               # CubeMX-mode backend build check
 python tools/ioc.py gen tests/cubemx_f411/blackpill.ioc --log-uart 1   # regenerate the fixture (pytest checks it is current)
 tests/families/expect_fail.sh                 # unsupported stand-alone chips stop with the CubeMX hint

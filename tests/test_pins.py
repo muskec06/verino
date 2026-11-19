@@ -196,7 +196,7 @@ def test_no_free_pin_fails_clearly():
         pins.solve(b, [{"name": f"o{i}", "role": "output"} for i in range(60)], True)
 
 
-@pytest.mark.parametrize("example", ["weather", "buses"])
+@pytest.mark.parametrize("example", ["weather", "buses", "rtos"])
 def test_example_pins_h_is_the_solver_output(example):
     # The ESP32 pins.h of the examples are generated from examples/briefs/<example>-esp32.yaml.
     brief = pins.yaml.safe_load((ROOT / "examples" / "briefs" / f"{example}-esp32.yaml").read_text())

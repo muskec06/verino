@@ -61,6 +61,8 @@ class Ioc:
     buses: dict      # (kind, num) -> Bus
     exti_irq: set    # EXTI lines whose NVIC vector is enabled
     warnings: list
+    freertos: bool = False
+    default_task: tuple = ("StartDefaultTask", 0)   # (entry function, stack in words; 0 = unknown)
 
     def get(self, key, default=""):
         return self.props.get(key, default)
@@ -136,7 +138,18 @@ def parse(path: Path) -> Ioc:
         if m:
             warnings.append(f"{m.group(1)} is not supported by Verino (only USART/UART); left out")
             break
-    return Ioc(path, props, pins, buses, exti_irq, warnings)
+    freertos = any(re.fullmatch(r"Mcu\.IP\d+", k) and v == "FREERTOS" for k, v in props.items())
+    task = ("StartDefaultTask", 0)
+    if freertos:
+        # FREERTOS.Tasks01=defaultTask,24,128,StartDefaultTask,Default,NULL,Dynamic,NULL,NULL
+        # (name, priority, stack size in words, entry function, ...). The first task is the default one.
+        fields = props.get("FREERTOS.Tasks01", "").split(",")
+        if len(fields) >= 4 and fields[2].strip().isdigit():
+            task = (fields[3].strip(), int(fields[2]))
+        if task[1] and task[1] < 512:
+            warnings.append(f"FreeRTOS: the Verino app runs in {task[0]} with a {task[1]}-word stack; vr::log and "
+                            "drivers need more, set at least 512 words (CubeMX: FREERTOS > Tasks and Queues)")
+    return Ioc(path, props, pins, buses, exti_irq, warnings, freertos, task)
 
 
 def uart_irq_ports(irq_name: str) -> list[int]:
@@ -234,6 +247,7 @@ def render_ioc_h(ioc: Ioc) -> str:
         f"#define VR_IOC_UART_RX_MASK 0x{rx_mask:X}u   // UARTs whose RX vr::Uart may use: USART interrupt on, no DMA RX",
         f"#define VR_IOC_EXTI_MASK 0x{exti_mask:X}u     // EXTI lines with a labelled pin and the NVIC vector on",
         f"#define VR_IOC_TIMEBASE_SYSTICK {1 if ioc.timebase_systick else 0}      // HAL tick source: {tb}",
+        f"#define VR_IOC_FREERTOS {1 if ioc.freertos else 0}              // bus and log mutexes, delay_ms -> vTaskDelay",
         "#ifdef __cplusplus",
         'extern "C" {',
         "#endif",
@@ -274,15 +288,26 @@ def render_ioc_c(ioc: Ioc, log_uart: int | None) -> str:
     return "\n".join(out) + "\n"
 
 
-def patch_main(text: str) -> tuple[str, list[str]]:
-    """Insert the prototype and the call into USER CODE blocks; idempotent."""
+def patch_main(text: str, task_entry: str | None = None, fname: str = "main.c") -> tuple[str, list[str]]:
+    """Insert the prototype and the call into USER CODE blocks; idempotent.
+    Without an RTOS the call goes at the end of USER CODE 2. With FreeRTOS it goes at the start of
+    the default task body (USER CODE 5 in main.c, USER CODE <entry> in freertos.c), because
+    USER CODE 2 runs before osKernelStart() and the app never returns."""
     notes = []
     if PROTO not in text:
-        m = re.search(r"/\*\s*USER CODE BEGIN PFP\s*\*/\n", text)
+        m = re.search(r"/\*\s*USER CODE BEGIN (PFP|FunctionPrototypes)\s*\*/\n", text)
         if not m:
-            raise SystemExit("main.c has no '/* USER CODE BEGIN PFP */' block")
+            raise SystemExit(f"{fname} has no '/* USER CODE BEGIN PFP */' block")
         text = text[: m.end()] + PROTO + "\n" + text[m.end():]
-        notes.append("main.c: prototype added in USER CODE PFP")
+        notes.append(f"{fname}: prototype added in USER CODE {m.group(1)}")
+    if task_entry and CALL not in text:
+        m = re.search(rf"/\*\s*USER CODE BEGIN (5|{re.escape(task_entry)})\s*\*/\n", text)
+        if not m:
+            raise SystemExit(f"{fname} has no USER CODE block in {task_entry}")
+        indent = re.match(r"[ \t]*", text[m.end():]).group(0) or "  "
+        text = text[: m.end()] + indent + CALL + "\n" + text[m.end():]
+        notes.append(f"{fname}: vr_app_main() call added at the start of {task_entry} (FreeRTOS)")
+        return text, notes
     if CALL not in text:
         m = re.search(r"\n([ \t]*)/\*\s*USER CODE END 2\s*\*/", text)
         if not m:
@@ -325,14 +350,19 @@ def gen(ioc: Ioc, log_uart: int | None, patch: bool) -> list[str]:
     if not ioc.timebase_systick:
         report.append(f"HAL tick from {ioc.get('NVIC.TimeBase')}: vr::micros uses the DWT cycle counter (Cortex-M3/M4/M7) instead of SysTick")
     if patch:
-        main_c = src / "main.c"
-        if main_c.is_file():
-            text, notes = patch_main(main_c.read_text())
+        target = src / "main.c"
+        entry = ioc.default_task[0] if ioc.freertos else None
+        if ioc.freertos and target.is_file() and not re.search(
+                rf"void\s+{re.escape(entry)}\s*\(", target.read_text()):
+            target = src / "freertos.c"   # CubeMX option: tasks in a separate file
+        if target.is_file():
+            text, notes = patch_main(target.read_text(), entry, target.name)
             if notes:
-                main_c.write_text(text)
-            report += notes or ["main.c: already patched"]
+                target.write_text(text)
+            report += notes or [f"{target.name}: already patched"]
         else:
-            report.append(f"{main_c} not found: call vr_app_main() from your main() after MX_*_Init()")
+            report.append(f"{target} not found: call vr_app_main() from your main() after MX_*_Init()"
+                          + (" -- with FreeRTOS, from the default task" if ioc.freertos else ""))
     return report
 
 

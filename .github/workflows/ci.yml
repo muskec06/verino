@@ -77,6 +77,8 @@ jobs:
           - {project: tests/families, env: g0_ioc}                    # CubeMX mode on G0
           - {project: tests/families, env: l4_ioc}                    # CubeMX mode on L4
           - {project: tests/families, env: l1_ioc}                    # CubeMX mode on L1, TIM time base
+          - {project: tests/families, env: f411_ioc_rtos}             # CubeMX mode with FreeRTOS
+          - {project: examples/rtos, env: esp32dev}                   # FreeRTOS task + ISR -> queue
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -11,6 +11,7 @@
 #include "driver/uart.h"
 #include "esp_timer.h"
 #include "rom/ets_sys.h"
+#include "rtos_lock.h"
 
 namespace verino {
 namespace {
@@ -50,6 +51,7 @@ i2c_master_dev_handle_t i2c_dev(uint8_t port, uint8_t addr) {
 // SPI: CS is a plain GPIO, so one device handle per (clock, mode) is enough.
 struct SpiPort {
   bool ready = false;
+  detail::BusLock lock;  // CS is a GPIO and a cycle is up to two transactions: tasks take turns
   struct Dev { uint32_t hz; uint8_t mode; spi_device_handle_t h; } dev[4];
   uint8_t ndev = 0;
   uint64_t cs_ready = 0;
@@ -151,6 +153,7 @@ Err Spi::begin() {
   c.max_transfer_sz = 4096;
   Err e = map(spi_bus_initialize(spi_host_device_t(bus_.port - 1), &c, SPI_DMA_CH_AUTO));
   p.ready = e == Err::Ok;
+  if (p.ready) p.lock.create();
   return e;
 }
 Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r,
@@ -165,8 +168,10 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
     gpio_set_direction(gpio_num_t(cs), GPIO_MODE_OUTPUT);
     p.cs_ready |= 1ull << cs;
   }
-  // No spi_device_acquire_bus: it only accepts an unbounded wait (D-016). Sharing one SPI bus
-  // between tasks gets a mutex with a timeout in task A-07.
+  // Not spi_device_acquire_bus: it only accepts an unbounded wait (D-016). A mutex with a
+  // timeout keeps the CS cycle of one task whole.
+  detail::BusGuard guard(p.lock, kBusTimeoutMs);
+  if (!guard.ok()) return Err::Busy;
   Err e = Err::Ok;
   gpio_set_level(gpio_num_t(cs), 0);
   spi_transaction_t t{};

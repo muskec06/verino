@@ -203,14 +203,14 @@ namespace vr = verino;
 
 #if defined(VR_MODE_IOC)
 // CubeMX mode: main.c (generated) has already run HAL_Init, SystemClock_Config and MX_*_Init,
-// then calls vr_app_main() from USER CODE BEGIN 2.
+// then calls vr_app_main() from USER CODE 2, or with FreeRTOS from the default task (USER CODE 5).
 #define VR_APP()                                    \
   static void vr_user_main();                       \
   extern "C" void vr_app_main() {                   \
     if (!::verino::detail::AutoBegin::begin_all())  \
       ::verino::log::fatal("Core start failed");   \
     vr_user_main();                                 \
-    for (;;) {}                                     \
+    for (;;) ::verino::delay_ms(1000);              \
   }                                                 \
   static void vr_user_main()
 #elif defined(ESP_PLATFORM)

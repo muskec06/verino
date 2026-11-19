@@ -166,3 +166,62 @@ def test_init_writes_a_platformio_project(tmp_path):
     assert (tmp_path / "tools" / "verino_pre.py").is_file()
     assert (tmp_path / "Core" / "Inc" / "pins.h").is_file()
     assert any("wrote platformio.ini" in r for r in report)
+
+
+RTOS_MAIN_C = """#include "main.h"
+/* USER CODE BEGIN PFP */
+/* USER CODE END PFP */
+int main(void)
+{
+  HAL_Init();
+  MX_GPIO_Init();
+  /* USER CODE BEGIN 2 */
+  /* USER CODE END 2 */
+  osKernelInitialize();
+  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  osKernelStart();
+  while (1) {}
+}
+void StartDefaultTask(void *argument)
+{
+  /* USER CODE BEGIN 5 */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END 5 */
+}
+"""
+
+
+def rtos_ioc(tmp_path, stack=128):
+    text = TRICKY + f"Mcu.IP9=FREERTOS\nFREERTOS.Tasks01=defaultTask,24,{stack},StartDefaultTask,Default,NULL,Dynamic,NULL,NULL\n"
+    p = tmp_path / "rtos.ioc"
+    p.write_text(text)
+    return ioc.parse(p)
+
+
+def test_freertos_is_detected_and_small_default_stack_warned(tmp_path):
+    i = rtos_ioc(tmp_path, 128)
+    assert i.freertos and i.default_task == ("StartDefaultTask", 128)
+    assert "#define VR_IOC_FREERTOS 1" in ioc.render_ioc_h(i)
+    assert any("128-word stack" in w for w in i.warnings)
+    assert not any("stack" in w for w in rtos_ioc(tmp_path, 1024).warnings)
+    assert "#define VR_IOC_FREERTOS 0" in ioc.render_ioc_h(ioc.parse(FIXTURE))
+
+
+def test_freertos_call_goes_into_the_default_task_not_before_the_kernel():
+    once, notes = ioc.patch_main(RTOS_MAIN_C, "StartDefaultTask")
+    assert once.index(ioc.CALL) > once.index("USER CODE BEGIN 5")      # inside the task
+    assert once.index(ioc.CALL) < once.index("for(;;)")                # before CubeMX's idle loop
+    assert ioc.CALL not in once[: once.index("osKernelStart")]         # not before the kernel starts
+    assert ioc.patch_main(once, "StartDefaultTask") == (once, [])      # idempotent
+
+
+def test_freertos_tasks_in_freertos_c(tmp_path):
+    src = "/* USER CODE BEGIN FunctionPrototypes */\n/* USER CODE END FunctionPrototypes */\n" \
+          "void StartDefaultTask(void *argument)\n{\n  /* USER CODE BEGIN StartDefaultTask */\n" \
+          "  for(;;) { osDelay(1); }\n  /* USER CODE END StartDefaultTask */\n}\n"
+    out, notes = ioc.patch_main(src, "StartDefaultTask", "freertos.c")
+    assert ioc.PROTO in out and ioc.CALL in out and len(notes) == 2
