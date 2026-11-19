@@ -24,4 +24,5 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - ESP32 projects: pins are solved from `verino.yaml` before each build (`pio run -t pins` forces it). `vr::begin()` prints `VR_SELFTEST <driver> PASS|FAIL`. Template: `CMakeLists.txt` with `PROJECT_VER`, `[env:native]` and an example host test. `tests/e2e/run.sh` runs the skill flow in CI.
 - Drivers: `tools/drivers.py` (search, fetch, sync, index, check) for the new verino-drivers repository; `drivers:` in `verino.yaml` and `pio run -t drivers`; vendored copies carry a `.verino-driver.json` stamp. Driver host tests moved to verino-drivers.
 - `tools/harvest.py`: driver candidates from the Arduino index and the PlatformIO registry, licence read from each archive, one source per chip, port plan. `drivers.py`: drivers can require others (`verino.requires`), support libraries (`kind: support`).
+- Size benchmark: `bench/size/` (Verino, Arduino, CubeMX + HAL, ESP-IDF; weather app and blink), `bench/size/run.py`, CI workflow `size.yml` for every release.
 - `vr::I2c::read` and `vr::I2cDevice::read`: a read without a register address first (Sensirion, BH1750, AHT20).

@@ -188,7 +188,10 @@ decisions:
     since: "0.4"
     phase: A
     checks:
-      - grep: {paths: [.github/workflows/ci.yml], pattern: "size"}
+      - file: {path: bench/size/run.py}
+      - file: {path: bench/size/results.json}
+      - grep: {paths: [.github/workflows/size.yml], pattern: "run.py --compare"}
+      - file: {path: tests/test_size_bench.py}
 
   - id: D-022
     title: Emulators - Wokwi for ESP32, Renode for STM32F4; differential tests against independent models; sim never counts as hardware

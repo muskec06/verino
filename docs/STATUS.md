@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** A-11 — size benchmark in CI
+- **Current task:** A-12 — hardware check (needs the maintainer and the boards); A-13 can run before it
 - **Last updated:** 2026-11-19
 
 ## Done since last design sync
@@ -48,6 +48,10 @@
   converters, ADC/DAC/PWM/IO expanders, RTC), 93 host tests against independent models, every driver
   mutation-checked; Sensirion drivers share a `sensirion-i2c` support library (`drivers.py` resolves `requires`).
   Core: `vr::I2c::read` / `I2cDevice::read`.
+- A-11: `bench/size/` + `run.py` + `size.yml` (every tag, on demand). Same weather app: BlackPill Verino
+  14 332 B / Arduino 39 376 B / CubeMX + HAL 31 628 B; ESP32 Verino 173 679 B / Arduino 309 117 B. Blink
+  (fixed cost): Verino 7 004 B vs bare HAL 3 364 B on STM32 (log UART + formatter ~2.3 KB), 153 383 B vs plain
+  ESP-IDF 150 311 B on ESP32. The old README numbers (Verino 11 968 B) were from before A-03..A-14.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

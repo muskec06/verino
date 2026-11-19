@@ -28,7 +28,7 @@ The same file builds for ESP32 and STM32, with or without CubeMX.
 
 ## Why
 
-- **Small.** Same weather-station app (BME280, SSD1306, button, LED, log) on STM32F411: Arduino 39 428 B, CubeMX + HAL 31 628 B, Verino 11 968 B flash. ESP32: Arduino 309 293 B, Verino 191 781 B (140 251 B with size settings). Measured with PlatformIO; CI repeats it.
+- **Small.** Same weather-station app (BME280, SSD1306, button, LED, log) on STM32F411: Arduino 39 376 B, CubeMX + HAL 31 628 B, Verino 14 332 B flash. ESP32: Arduino 309 117 B, Verino 173 679 B. Measured with PlatformIO in [`bench/size`](bench/size/README.md); CI repeats it for every release.
 - **Agent-first.** Units in names (`temperature_c`), one verb list, `std::optional` reads, no hidden heap, deterministic tools for pins and flags. Claude asks only for the brief, irreversible steps, safety and licences.
 - **On the vendor SDK.** ESP-IDF and STM32Cube stay underneath; Wi-Fi, BLE and FreeRTOS are used directly.
 

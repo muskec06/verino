@@ -48,7 +48,8 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
   - Done 2026-11-19 (change note 0006): verino-drivers with bme280 (native; compat moved to phase B), ssd1306, lis3dh (ST C driver + wrapper); independent models + 14 host tests; examples build for ESP32-DevKitC and BlackPill. `tools/drivers.py` list/search/info/fetch/sync/index/check; `drivers:` in verino.yaml + `pio run -t drivers`; stamped copies. Not published yet (needs the user's yes).
 - [x] **A-10 Driver harvest v1.** `tools/harvest.py`: Arduino library index + PlatformIO registry → licence filter → one source per chip → port plan; first 20–30 chips at `build` level.
   - Done 2026-11-19: `tools/harvest.py` (licence read from the archives; copyleft in bundled sources wins over the top-level LICENSE); plan for 41 chips in verino-drivers `harvest/PLAN.md`. 21 chips at `build` with independent models and 93 host tests, each mutation-checked: bme280, ssd1306, lis3dh, lis2dw12, lsm6dso (ST C), sht4x, scd4x (Sensirion C, shared `sensirion-i2c`), bh1750, ina219, ina226, ads1115, aht20, sht3x, ds3231, pcf8574, mcp23017, mcp4725, pca9685, max31855, max6675, mcp3008 (datasheet). Core gained `vr::I2c::read`. Left in the plan: BMP280/BMP390/BME680 (Bosch C), CCS811, VEML7700, TSL2591, TCS34725, VL53L0X/L1X, MPU6050, ADXL345, QMC5883L, AS5600, PMS5003, MH-Z19, SH1106, W25Q; DS18B20 waits for 1-Wire (phase B).
-- [ ] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
+- [x] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
+  - Done 2026-11-19: `bench/size/` (Arduino, CubeMX + HAL, ESP-IDF and Verino blink projects; the Verino app is `examples/weather`), `bench/size/run.py` (table, JSON, comparison with `results.json`, `--max-growth`), `.github/workflows/size.yml` (tags and on demand, job summary, fails when Verino grows > 5 %). Weather on BlackPill: Verino 14 332 B, Arduino 39 376 B, CubeMX + HAL 31 628 B; ESP32: 173 679 B vs 309 117 B.
 - [ ] **A-12 Hardware check (maintainer).** Run `examples/weather` on ESP32-DevKitC and BlackPill/Nucleo; record results in the driver manifests (`hardware` level).
 - [ ] **A-13 espressif32 7.x.** Build everything with espressif32 7.x (ESP-IDF 6); decide on the switch with a change note if anything breaks.
 - [x] **A-14 Interrupt safety (from the hardware-features review).** `vr::NoIrq` lock (ESP32 spinlock critical section, STM32 PRIMASK, native defers edges like a masked IRQ); STM32 EXTI line ownership: a second pin on the same line is refused with a log line, one pin may use both edges.
@@ -57,6 +58,7 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 ## Parked
 
 - (add out-of-scope findings here, one line each)
+- Size: a "no log" build option (log UART off) would drop ~2.3 KB of Verino's fixed STM32 cost (blink 7 004 B vs bare HAL 3 364 B; A-11).
 - verino-drivers CI: run cppcheck on `drivers/*/src` (vendored paths excluded); `pio check` in an ESP-IDF project only analyses `src/` and the headers it includes.
 - `VR_I2C_TRACE` on hardware backends: log I2C transactions in the replay-script format so hardware runs become native tests (A-12, change note 0002).
 - `-nostartfiles` + empty `_init` drops newlib `crt0` and the "_write is not implemented" link warnings; measured only 84 B, not taken.

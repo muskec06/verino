@@ -1,0 +1,105 @@
+{
+ "verino": "d524ea1",
+ "date": "2026-11-19",
+ "entries": [
+  {
+   "program": "weather",
+   "flavour": "Verino",
+   "board": "blackpill_f411ce",
+   "project": "examples/weather",
+   "env": "blackpill_f411ce",
+   "ram": 1988,
+   "flash": 14332
+  },
+  {
+   "program": "weather",
+   "flavour": "Arduino",
+   "board": "blackpill_f411ce",
+   "project": "bench/size/arduino",
+   "env": "blackpill_app",
+   "ram": 1848,
+   "flash": 39376
+  },
+  {
+   "program": "weather",
+   "flavour": "CubeMX + HAL",
+   "board": "blackpill_f411ce",
+   "project": "bench/size/cube",
+   "env": "blackpill_app",
+   "ram": 2100,
+   "flash": 31628
+  },
+  {
+   "program": "weather",
+   "flavour": "Verino",
+   "board": "esp32dev",
+   "project": "examples/weather",
+   "env": "esp32dev",
+   "ram": 14084,
+   "flash": 173679
+  },
+  {
+   "program": "weather",
+   "flavour": "Arduino",
+   "board": "esp32dev",
+   "project": "bench/size/arduino",
+   "env": "esp32dev_app",
+   "ram": 22536,
+   "flash": 309117
+  },
+  {
+   "program": "blink",
+   "flavour": "Verino",
+   "board": "blackpill_f411ce",
+   "project": "bench/size/verino_blink",
+   "env": "blackpill_blink",
+   "ram": 616,
+   "flash": 7004
+  },
+  {
+   "program": "blink",
+   "flavour": "Arduino",
+   "board": "blackpill_f411ce",
+   "project": "bench/size/arduino",
+   "env": "blackpill_blink",
+   "ram": 876,
+   "flash": 9936
+  },
+  {
+   "program": "blink",
+   "flavour": "CubeMX + HAL",
+   "board": "blackpill_f411ce",
+   "project": "bench/size/cube",
+   "env": "blackpill_blink",
+   "ram": 44,
+   "flash": 3364
+  },
+  {
+   "program": "blink",
+   "flavour": "Verino",
+   "board": "esp32dev",
+   "project": "bench/size/verino_blink",
+   "env": "esp32dev_blink",
+   "ram": 12940,
+   "flash": 153383
+  },
+  {
+   "program": "blink",
+   "flavour": "Arduino",
+   "board": "esp32dev",
+   "project": "bench/size/arduino",
+   "env": "esp32dev_blink",
+   "ram": 21112,
+   "flash": 239837
+  },
+  {
+   "program": "blink",
+   "flavour": "ESP-IDF",
+   "board": "esp32dev",
+   "project": "bench/size/espidf_blink",
+   "env": "esp32dev_blink",
+   "ram": 12148,
+   "flash": 150311
+  }
+ ]
+}

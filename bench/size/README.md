@@ -1,0 +1,40 @@
+# Size benchmark
+
+The same program written three ways, built with PlatformIO, flash and RAM side by side.
+
+| Program | Verino | Arduino | CubeMX + HAL / ESP-IDF |
+| --- | --- | --- | --- |
+| weather station: BME280, SSD1306, button interrupt, LED, serial log | `examples/weather` (the example itself) | `arduino/src/app` with the Adafruit BME280, SSD1306 and GFX libraries | `cube/src/app` with Bosch's BME280 C API and afiskon's stm32-ssd1306 (STM32 only) |
+| LED blink (the fixed cost of each stack) | `verino_blink` | `arduino/src/blink` | `cube/src/blink`, `espidf_blink` |
+
+Boards: BlackPill F411CE (STM32F411, Cortex-M4F) and ESP32-DevKitC. Library versions are pinned in
+each `platformio.ini`. ESP32 projects use the same `CONFIG_COMPILER_OPTIMIZATION_SIZE=y` except
+Arduino, which links the precompiled Arduino-ESP32 core.
+
+```bash
+python bench/size/run.py                                  # build all, print the table
+python bench/size/run.py --compare bench/size/results.json --max-growth 5
+python bench/size/run.py --write-baseline                 # store a release's numbers
+```
+
+`results.json` holds the numbers of the last release; CI (`.github/workflows/size.yml`) runs the
+benchmark for every tag and on demand, prints the table in the job summary with the change against
+`results.json`, and fails when a Verino entry grew by more than 5 %.
+
+## Latest result
+
+Flash / RAM in bytes, 2026-11-19 (before v0.1.0):
+
+| Program | Board | Verino | Arduino | CubeMX + HAL | ESP-IDF | Verino vs Arduino (flash) |
+| --- | --- | --- | --- | --- | --- | --- |
+| weather | blackpill_f411ce | 14 332 / 1 988 | 39 376 / 1 848 | 31 628 / 2 100 | — | 36 % |
+| weather | esp32dev | 173 679 / 14 084 | 309 117 / 22 536 | — | — | 56 % |
+| blink | blackpill_f411ce | 7 004 / 616 | 9 936 / 876 | 3 364 / 44 | — | 70 % |
+| blink | esp32dev | 153 383 / 12 940 | 239 837 / 21 112 | — | 150 311 / 12 148 | 64 % |
+
+Reading it: on the STM32 the full app is about a third of the Arduino build and under half of the
+CubeMX + HAL one, but Verino's fixed cost (blink) is about 3.6 KB above a bare HAL blink. The
+symbol sizes (`arm-none-eabi-nm --size-sort`) show where it goes: the log UART (HAL UART driver and
+Verino's UART setup, ~1.3 KB), the formatter (`vr::vformat` and float conversion, ~1 KB), pin
+routing and the EXTI dispatcher; the clock setup is in both. On the ESP32 Verino adds about 3 KB to
+plain ESP-IDF.

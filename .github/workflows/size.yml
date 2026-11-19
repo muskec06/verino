@@ -1,0 +1,29 @@
+name: size
+
+# Flash/RAM of the same program as Verino, Arduino and CubeMX + HAL / ESP-IDF (bench/size).
+# Runs for every release tag and on demand; fails when a Verino entry grew by more than 5 %
+# against bench/size/results.json (the last release's numbers).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-size-${{ runner.os }}-${{ hashFiles('bench/size/**/platformio.ini', 'examples/weather/platformio.ini') }}
+      - run: pip install platformio pyyaml
+      - run: python bench/size/run.py --compare bench/size/results.json --max-growth 5 --json size.json --markdown size.md
+      - if: always()
+        run: cat size.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: size, path: "size.json\nsize.md"}
