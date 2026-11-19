@@ -46,7 +46,7 @@ jobs:
       - run: pip install platformio
       - name: Core and driver tests on the host (ASan + UBSan)
         working-directory: tests/native
-        run: pio test -e native
+        run: pio test -e native && pio test -e native_trace
 
   families:
     runs-on: ubuntu-latest

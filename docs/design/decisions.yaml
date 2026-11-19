@@ -304,3 +304,15 @@ decisions:
       - grep: {paths: [skills/verino/SKILL.md], pattern: "pio run -t drivers"}
       - grep: {paths: [.claude/skills/port-driver/SKILL.md], pattern: "vendored"}
       - grep: {paths: [examples/briefs/greenhouse-s3.yaml], pattern: "^drivers:"}
+
+  - id: D-034
+    title: "Hardware runs are checked by tools/hwcheck.py against a per-example hwcheck.yaml; drivers reach the hardware level only through promote --confirm (the maintainer watched the run); VR_I2C_TRACE turns a board run into a replay script for native tests"
+    since: "0.4"
+    phase: A
+    checks:
+      - file: {path: tools/hwcheck.py}
+      - file: {path: examples/weather/hwcheck.yaml}
+      - file: {path: src/i2c_trace.cpp}
+      - grep: {paths: [src/verino.h], pattern: "VR_I2C_TRACE"}
+      - grep: {paths: [tools/hwcheck.py], pattern: "--confirm"}
+      - file: {path: tests/test_hwcheck.py}

@@ -169,10 +169,10 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
 }
 
 Err I2c::begin() { return Err::Ok; }
-Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
+Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   return transfer(I2cWrite, addr, d, n, nullptr, 0);
 }
-Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   return transfer(I2cRead, addr, w, wn, r, rn);
 }
 

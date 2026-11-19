@@ -128,12 +128,12 @@ Err I2c::begin() {
   c.flags.enable_internal_pullup = true;
   return map(i2c_new_master_bus(&c, &p.bus));
 }
-Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
+Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   auto h = i2c_dev(bus_.port, addr);
   if (!h) return Err::Invalid;
   return map(i2c_master_transmit(h, d, n, kBusTimeoutMs));
 }
-Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   auto h = i2c_dev(bus_.port, addr);
   if (!h) return Err::Invalid;
   if (wn == 0) return map(i2c_master_receive(h, r, rn, kBusTimeoutMs));

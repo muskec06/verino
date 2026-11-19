@@ -130,14 +130,14 @@ Err I2c::begin() {                       // MX_I2Cx_Init() did the work
   g_i2c_lock[bus_.port].create();
   return Err::Ok;
 }
-Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
+Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
   detail::BusGuard guard(g_i2c_lock[bus_.port], kBusTimeoutMs);
   if (!guard.ok()) return Err::Busy;
   return map(HAL_I2C_Master_Transmit(h, uint16_t(addr << 1), const_cast<uint8_t*>(d), uint16_t(n), kBusTimeoutMs));
 }
-Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
   detail::BusGuard guard(g_i2c_lock[bus_.port], kBusTimeoutMs);   // write and read stay together

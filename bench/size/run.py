@@ -104,7 +104,8 @@ def main(argv=None) -> int:
     ap.add_argument("--only", help="comma-separated boards, programs or flavours")
     ap.add_argument("--json"); ap.add_argument("--markdown")
     ap.add_argument("--compare"); ap.add_argument("--max-growth", type=float)
-    ap.add_argument("--write-baseline", action="store_true")
+    ap.add_argument("--write-baseline", action="store_true",
+                    help="store the result in results.json (with --only: replace only the entries measured)")
     ap.add_argument("--logs", default=str(ROOT / ".pio" / "size-bench"))
     a = ap.parse_args(argv)
     only = set(a.only.split(",")) if a.only else None
@@ -131,7 +132,13 @@ def main(argv=None) -> int:
     if a.markdown:
         Path(a.markdown).write_text(md)
     if a.write_baseline:
-        BASELINE.write_text(json.dumps(result, indent=1) + "\n")
+        stored = result
+        if only and BASELINE.is_file():
+            key = lambda e: (e["program"], e["flavour"], e["board"])  # noqa: E731
+            new = {key(e): e for e in entries}
+            old = json.loads(BASELINE.read_text())["entries"]
+            stored = dict(result, entries=[new.pop(key(e), e) for e in old] + list(new.values()))
+        BASELINE.write_text(json.dumps(stored, indent=1) + "\n")
     return 0 if ok else 1
 
 

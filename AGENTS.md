@@ -61,6 +61,9 @@ pytest -q                                     # tools tests
 cd tests/native && pio test -e native         # Core tests on the host (driver tests live in verino-drivers)
 python tools/drivers.py --repo ../verino-drivers check ../verino-drivers   # driver rules + index
 VERINO_DRIVERS=../verino-drivers tests/e2e/run.sh   # with a local drivers clone
+cd tests/native && pio test -e native_trace     # VR_I2C_TRACE round trip
+python tools/hwcheck.py check examples/weather <saved.log> -e esp32dev   # a board log without the board (docs/hw-check.md)
+python bench/size/run.py --compare bench/size/results.json   # sizes against the last release
 python tools/design_check.py                  # design conformance
 python tools/pins.py solve examples/briefs/greenhouse-s3.yaml
 cd examples/weather && pio run                # both boards (also examples/buses, examples/rtos)

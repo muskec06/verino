@@ -68,10 +68,21 @@ class I2c {
   I2c(const I2c&) = delete;
   I2c& operator=(const I2c&) = delete;
   Err begin();
-  Err write(uint8_t addr, const uint8_t* data, size_t n);
-  Err write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);  // wn 0: read only
+  Err write(uint8_t addr, const uint8_t* data, size_t n) { return traced(addr, data, n, nullptr, 0, do_write(addr, data, n)); }
+  Err write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {   // wn 0: read only
+    return traced(addr, w, wn, r, rn, do_write_read(addr, w, wn, r, rn));
+  }
   Err read(uint8_t addr, uint8_t* r, size_t rn) { return write_read(addr, nullptr, 0, r, rn); }
  private:
+  Err do_write(uint8_t addr, const uint8_t* data, size_t n);                              // per backend
+  Err do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);   // per backend
+#ifdef VR_I2C_TRACE
+  // Logs every transaction as "VR_I2C <replay-script line>" (src/i2c_trace.cpp), so a run on the
+  // board can be replayed by the native backend. Long transactions continue on "VR_I2C+" lines.
+  static Err traced(uint8_t addr, const uint8_t* w, size_t wn, const uint8_t* r, size_t rn, Err e);
+#else
+  static Err traced(uint8_t, const uint8_t*, size_t, const uint8_t*, size_t, Err e) { return e; }
+#endif
   static bool thunk(void* p) { return static_cast<I2c*>(p)->begin() == Err::Ok; }
   I2cBus bus_;
   uint32_t hz_;

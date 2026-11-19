@@ -1,5 +1,5 @@
 {
- "verino": "aea46ca",
+ "verino": "d2500e3-dirty",
  "date": "2026-11-19",
  "entries": [
   {
@@ -9,7 +9,7 @@
    "project": "examples/weather",
    "env": "blackpill_f411ce",
    "ram": 1988,
-   "flash": 14332
+   "flash": 14356
   },
   {
    "program": "weather",
@@ -18,7 +18,7 @@
    "project": "bench/size/arduino",
    "env": "blackpill_app",
    "ram": 1848,
-   "flash": 39376
+   "flash": 39500
   },
   {
    "program": "weather",
@@ -27,7 +27,7 @@
    "project": "bench/size/cube",
    "env": "blackpill_app",
    "ram": 2100,
-   "flash": 31628
+   "flash": 31660
   },
   {
    "program": "weather",
@@ -36,7 +36,7 @@
    "project": "examples/weather",
    "env": "esp32dev",
    "ram": 15076,
-   "flash": 178763
+   "flash": 178791
   },
   {
    "program": "weather",
@@ -45,7 +45,7 @@
    "project": "bench/size/arduino",
    "env": "esp32dev_app",
    "ram": 24252,
-   "flash": 308572
+   "flash": 308640
   },
   {
    "program": "blink",

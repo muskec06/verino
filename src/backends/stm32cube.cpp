@@ -235,18 +235,18 @@ Err I2c::begin() {
   if (e != Err::Ok) h.Instance = nullptr;
   return e;
 }
-Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
+Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
   return map(HAL_I2C_Master_Transmit(h, uint16_t(addr << 1), const_cast<uint8_t*>(d), uint16_t(n), kBusTimeoutMs));
 }
-Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
   if (wn == 1)
     return map(HAL_I2C_Mem_Read(h, uint16_t(addr << 1), w[0], I2C_MEMADD_SIZE_8BIT, r, uint16_t(rn), kBusTimeoutMs));
   if (wn > 0) {
-    Err e = write(addr, w, wn);
+    Err e = do_write(addr, w, wn);
     if (e != Err::Ok) return e;
   }
   return map(HAL_I2C_Master_Receive(h, uint16_t(addr << 1), r, uint16_t(rn), kBusTimeoutMs));

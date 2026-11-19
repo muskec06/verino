@@ -125,6 +125,7 @@ int main(void)
     if (btn_pressed) {
       btn_pressed = 0;
       page ^= 1;
+      printf("button: page %u\r\n", page);
     }
     if (now - last_blink >= 500) {
       last_blink = now;
@@ -133,7 +134,7 @@ int main(void)
     if (now - last_read >= 1000) {
       last_read = now;
       if (bme280_get_sensor_data(BME280_ALL, &data, &bme) != BME280_OK) {
-        printf("BME280 okunamadi\r\n");
+        printf("BME280 read failed\r\n");
         continue;
       }
       double hpa = data.pressure / 100.0;

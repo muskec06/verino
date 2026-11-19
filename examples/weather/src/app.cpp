@@ -31,7 +31,11 @@ VR_APP() {
   vr::Every blink{500}, sample{1000};
   bool measuring = false;
   for (;;) {
-    if (pressed) { pressed = false; page ^= 1; }      // interrupt -> loop
+    if (pressed) {                                   // interrupt -> loop
+      pressed = false;
+      page ^= 1;
+      vr::log::info("button: page %u", unsigned(page));
+    }
     if (blink) led.toggle();                         // non-blocking timing
 
     // Non-blocking measurement: trigger, keep looping, read when ready.

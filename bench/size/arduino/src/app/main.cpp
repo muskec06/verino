@@ -53,6 +53,8 @@ void loop() {
   if (btnPressed) {
     btnPressed = false;
     page = (page + 1) % 2;
+    Serial.print("button: page ");
+    Serial.println(page);
   }
 
   if (now - lastBlink >= 500) {

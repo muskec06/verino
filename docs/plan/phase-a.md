@@ -51,6 +51,7 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - [x] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
   - Done 2026-11-19: `bench/size/` (Arduino, CubeMX + HAL, ESP-IDF and Verino blink projects; the Verino app is `examples/weather`), `bench/size/run.py` (table, JSON, comparison with `results.json`, `--max-growth`), `.github/workflows/size.yml` (tags and on demand, job summary, fails when Verino grows > 5 %). Weather on BlackPill: Verino 14 332 B, Arduino 39 376 B, CubeMX + HAL 31 628 B; ESP32: 173 679 B vs 309 117 B.
 - [ ] **A-12 Hardware check (maintainer).** Run `examples/weather` on ESP32-DevKitC and BlackPill/Nucleo; record results in the driver manifests (`hardware` level).
+  - Kit ready 2026-11-19: `docs/hw-check.md` (wiring, two commands), `tools/hwcheck.py` (upload, serial log against `examples/weather/hwcheck.yaml`, prompts, `TEST_REPORT.md`, `promote --confirm` sets the `hardware` level), `VR_I2C_TRACE` (I2C traffic as a replay script; off by default, +560 B when on). Waiting for the boards.
 - [x] **A-13 espressif32 7.x.** Build everything with espressif32 7.x (ESP-IDF 6); decide on the switch with a change note if anything breaks.
   - Done 2026-11-19 (change note 0007): switched to espressif32 8.0.0 (ESP-IDF 6.1, same IDF as 7.1.3 with newer toolchains). Examples, template flow on ESP32-S3 and all driver examples build; one pre-script fix (pin checker file moved out of the build folder). ESP-IDF 6.1 adds ~4.5 KB to every ESP32 build.
 - [x] **A-14 Interrupt safety (from the hardware-features review).** `vr::NoIrq` lock (ESP32 spinlock critical section, STM32 PRIMASK, native defers edges like a masked IRQ); STM32 EXTI line ownership: a second pin on the same line is refused with a log line, one pin may use both edges.
@@ -61,7 +62,6 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - (add out-of-scope findings here, one line each)
 - Size: a "no log" build option (log UART off) would drop ~2.3 KB of Verino's fixed STM32 cost (blink 7 004 B vs bare HAL 3 364 B; A-11).
 - verino-drivers CI: run cppcheck on `drivers/*/src` (vendored paths excluded); `pio check` in an ESP-IDF project only analyses `src/` and the headers it includes.
-- `VR_I2C_TRACE` on hardware backends: log I2C transactions in the replay-script format so hardware runs become native tests (A-12, change note 0002).
 - `-nostartfiles` + empty `_init` drops newlib `crt0` and the "_write is not implemented" link warnings; measured only 84 B, not taken.
 - CubeMX-mode `vr::Uart` RX on a USART that user code drives with DMA (ReceiveToIdle): share the HAL event callback (Phase B).
 - `tools/ioc.py init`: pick the PlatformIO board from the .ioc MCU name instead of `--board` (needs a product-line map).

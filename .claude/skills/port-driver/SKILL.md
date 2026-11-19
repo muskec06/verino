@@ -50,6 +50,8 @@ Run: `cd tests/native && VERINO_DIR=/path/to/verino pio test -e native` (ASan + 
 
 `ported` (copied, builds in one project) → `build` (CI builds both chips) → `sim` (emulator test against an independent model, phase C) → `hardware` (ran on a board, the maintainer confirms) → `rig` (CI test rig). `sim` never counts as `hardware`. In verino-drivers, `tests/hw/run.sh --write <name>` builds `examples/basic` for both boards and writes flash/RAM into `library.json`.
 
+A run on a real board with `-DVR_I2C_TRACE` logs every transaction as a replay-script line; `tools/hwcheck.py` saves them as `i2c-<env>.txt`. Load that file in a native test to repeat the exact session (real calibration data, real timing of errors) next to the model-based tests.
+
 ## Check and publish
 
 `python tools/drivers.py check <verino-drivers>` enforces the four mandatory rules and that `index.json` is current (`tools/drivers.py index <repo>` rewrites it). A new driver made inside a project stays in that project's `lib/`; offering it to verino-drivers is a PR, which needs the user's yes.

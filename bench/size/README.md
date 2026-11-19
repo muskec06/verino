@@ -27,8 +27,8 @@ Flash / RAM in bytes, 2026-11-19 (before v0.1.0; ESP32 on espressif32 8.0.0 / ES
 
 | Program | Board | Verino | Arduino | CubeMX + HAL | ESP-IDF | Verino vs Arduino (flash) |
 | --- | --- | --- | --- | --- | --- | --- |
-| weather | blackpill_f411ce | 14 332 / 1 988 | 39 376 / 1 848 | 31 628 / 2 100 | — | 36 % |
-| weather | esp32dev | 178 763 / 15 076 | 308 572 / 24 252 | — | — | 58 % |
+| weather | blackpill_f411ce | 14 356 / 1 988 | 39 500 / 1 848 | 31 660 / 2 100 | — | 36 % |
+| weather | esp32dev | 178 791 / 15 076 | 308 640 / 24 252 | — | — | 58 % |
 | blink | blackpill_f411ce | 7 004 / 616 | 9 936 / 876 | 3 364 / 44 | — | 70 % |
 | blink | esp32dev | 157 903 / 13 792 | 254 172 / 22 100 | — | 154 831 / 13 016 | 62 % |
 

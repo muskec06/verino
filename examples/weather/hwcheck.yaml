@@ -1,0 +1,28 @@
+# What tools/hwcheck.py checks when examples/weather runs on a board.
+# Wiring: BME280 at 0x76 and SSD1306 at 0x3C on the I2C pins of pins.h, a push button from BTN to GND,
+# the board LED. STM32: the log is USART1 TX = PA9 (BlackPill, through a USB-serial adapter) or
+# USART2 through the ST-LINK (Nucleo); ESP32: the USB port.
+name: weather
+seconds: 25
+drivers: [bme280, ssd1306]
+expect:
+  - name: BME280 starts
+    line: 'VR_SELFTEST BME280 PASS'
+  - name: SSD1306 starts
+    line: 'VR_SELFTEST SSD1306 PASS'
+  - name: plausible readings, once a second
+    line: 'T: (?P<t>-?[0-9.]+) C  H: (?P<h>[0-9.]+) %  P: (?P<p>[0-9.]+) hPa'
+    ranges: {t: [-10, 50], h: [5, 100], p: [850, 1100]}
+    min_count: 5
+  - name: button interrupt reaches the loop
+    line: 'button: page [01]'
+    prompt: Press the button once now.
+forbid:
+  - '\[E\]'
+  - 'Guru Meditation'
+  - 'HardFault'
+  - 'abort\(\) was called'
+  - 'rst:0x.*(WDT|BROWNOUT)'
+manual:
+  - The LED blinks (on and off every 500 ms).
+  - The OLED shows temperature and humidity; after a button press it shows the pressure.

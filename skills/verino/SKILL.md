@@ -35,7 +35,7 @@ pio run -e target -t size   # flash/RAM, write the numbers into DECISIONS.md
 
 ## 5. Test and upload (end of the flow, once)
 
-Ask the user to connect the board, then `pio run -e target -t upload` and `pio device monitor`. `vr::begin()` prints one `VR_SELFTEST <driver> PASS|FAIL` line per driver at start-up; report what passed and what needs a look.
+Ask the user to connect the board, then `pio run -e target -t upload` and `pio device monitor`. `vr::begin()` prints one `VR_SELFTEST <driver> PASS|FAIL` line per driver at start-up; report what passed and what needs a look. With a `hwcheck.yaml` in the project (expected lines, value ranges, prompts, manual checks; model: `examples/weather/hwcheck.yaml` in the Verino repository), `python <verino>/tools/hwcheck.py run . -e target --trace` does the upload, reads the log, prompts the user and writes `hwcheck-out/target/TEST_REPORT.md`; `--trace` (`-DVR_I2C_TRACE`) also saves the I2C traffic as a replay script for a native test of the real session.
 
 ## 6. Publish (ask first)
 

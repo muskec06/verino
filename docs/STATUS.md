@@ -55,6 +55,10 @@
 - A-13: ESP32 on espressif32 8.0.0 (ESP-IDF 6.1), change note 0007. Everything builds; the pin checker file
   moved to `.pio/verino/<env>/` because the new platform recreates the build folder. IDF 6.1 adds ~4.5 KB
   (plain ESP-IDF blink and Verino blink both +4 520 B).
+- A-12 kit: `tools/hwcheck.py` + `examples/weather/hwcheck.yaml` + `docs/hw-check.md`; Core `VR_I2C_TRACE`
+  (every I2C transaction logged as a replay-script line, long ones cut into `VR_I2C+` pieces; the native
+  `native_trace` env checks the round trip). Off by default: weather stays 14 356 B; on: +560 B. The weather
+  app logs `button: page N` (+24 B; the Arduino and CubeMX apps got the same line for a fair benchmark).
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
