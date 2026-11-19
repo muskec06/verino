@@ -19,11 +19,19 @@ jobs:
       - name: pin solver on example briefs
         run: |
           for b in examples/briefs/*.yaml; do python tools/pins.py solve "$b" --check-yaml "build/$(basename "$b")"; done
-      - name: esp-gpio-tool check
-        continue-on-error: true   # becomes blocking in task A-06
+      - name: esp-gpio-tool check (Espressif's checker, same commit as chipdata/espressif)
+        # espins-cli exits 1 on any warning or note too (strapping pins, GPIO-matrix routing), so the
+        # job fails only on "Error:" lines; warnings and notes stay in the log.
         run: |
-          pip install esp-gpio-tool
-          for f in build/*.yaml; do espins-cli check "$f"; done
+          pip install "git+https://github.com/espressif/esp-gpio-tool@$(cat chipdata/espressif/UPSTREAM_COMMIT)"
+          fail=0
+          for f in build/*.yaml; do
+            echo "== $f"
+            out=$(espins-cli check "$f" 2>&1 || true)
+            echo "$out"
+            if echo "$out" | grep -q "Error:"; then fail=1; fi
+          done
+          exit $fail
 
   native:
     runs-on: ubuntu-latest

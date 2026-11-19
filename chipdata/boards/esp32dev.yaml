@@ -11,3 +11,6 @@ prefer:
   i2c_sda: 21
   i2c_scl: 22
   led: 2
+ports:            # bus ports tried in order (ESP-IDF numbering); IO_MUX pins of these are free on the module
+  spi: [3, 2]     # VSPI (SPI3_HOST): CLK 18, D 23, Q 19; HSPI pins 12-15 include strapping/JTAG
+  uart: [2, 1]    # UART2 on 16/17; UART1's IO_MUX pins 9/10 are module flash

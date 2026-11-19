@@ -1,0 +1,9 @@
+# examples/weather on ESP32-DevKitC: BME280 + SSD1306 on I2C, LED, BOOT button.
+project: weather
+board: esp32dev
+wifi: false
+pins:
+  - {name: i2c_sda, role: i2c_sda}
+  - {name: i2c_scl, role: i2c_scl}
+  - {name: led, role: output}
+  - {name: btn, role: input_irq, gpio: 0}   # the board's BOOT button (strapping pin, released at run time)

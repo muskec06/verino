@@ -1,0 +1,11 @@
+# examples/buses on ESP32-DevKitC: SPI flash (JEDEC ID) and a GPS on a UART.
+project: buses
+board: esp32dev
+wifi: false
+pins:
+  - {name: sck, role: spi_clk}
+  - {name: mosi, role: spi_mosi}
+  - {name: miso, role: spi_miso}
+  - {name: flash_cs, role: spi_cs}
+  - {name: gps_tx, role: uart_tx, bus: gps}
+  - {name: gps_rx, role: uart_rx, bus: gps}

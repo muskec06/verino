@@ -13,3 +13,6 @@ taken:
 prefer:
   i2c_sda: 8
   i2c_scl: 9
+ports:            # bus ports tried in order (ESP-IDF numbering)
+  spi: [2, 3]     # FSPI (SPI2_HOST): CLK 12, D 11, Q 13; SPI3 goes through the GPIO matrix
+  uart: [1, 2]    # UART1 on 17/18 (IO_MUX); UART2 through the matrix

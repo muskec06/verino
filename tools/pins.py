@@ -9,12 +9,20 @@ This tool only solves. Validation is done by Espressif's checker:
 
     espins-cli check build/pins.check.yaml
 
+The check file uses the checker's own signal names (I2C0_SDA, VSPICLK / SPI3CLK, U2TXD, ADC1_CH6,
+OUTPUT, INPUT), expanded from the peripheral templates in the chip data.
+
+Brief entries: {name, role, gpio?, bus?}. Bus pins (i2c_*, spi_clk/mosi/miso, uart_tx/rx) are
+grouped by `bus` (default MAIN) into one descriptor each in pins.h: vr::I2cBus I2C_MAIN,
+vr::SpiBus SPI_MAIN, vr::UartBus UART_GPS. spi_cs is a plain output (Verino drives CS as GPIO).
+
 Design: v0.4, "ESP32 pin solver". Output is deterministic: same input, same bytes.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,10 +33,19 @@ ROOT = Path(__file__).resolve().parent.parent
 CHIPDATA = ROOT / "chipdata"
 
 # Roles a device manifest can ask for. Digital roles go through the GPIO matrix.
-OUTPUT_ROLES = {"output", "i2c_sda", "i2c_scl", "spi_clk", "spi_mosi", "spi_cs", "uart_tx"}
+BUS_ROLES = {
+    "i2c_sda": ("I2C", "SDA"), "i2c_scl": ("I2C", "SCL"),
+    "spi_clk": ("SPI", "CLK"), "spi_mosi": ("SPI", "D"), "spi_miso": ("SPI", "Q"),
+    "uart_tx": ("UART", "TXD"), "uart_rx": ("UART", "RXD"),
+}
+OUTPUT_ROLES = {"output", "spi_cs", "i2c_sda", "i2c_scl", "spi_clk", "spi_mosi", "uart_tx"}
 INPUT_ROLES = {"input", "input_irq", "spi_miso", "uart_rx"}
 ROLES = OUTPUT_ROLES | INPUT_ROLES | {"adc"}
 JTAG = {"MTCK", "MTDO", "MTMS", "MTDI"}
+# Bus ports Verino uses when the board table does not say (ESP-IDF numbering: I2C_NUM_n,
+# SPIn_HOST, UART_NUM_n). SPI1 is the flash; UART0 is the console.
+DEFAULT_PORTS = {"I2C": [0, 1], "SPI": [2, 3], "UART": [1, 2]}
+DESCRIPTOR = {"I2C": ("I2cBus", ("SDA", "SCL")), "SPI": ("SpiBus", ("CLK", "D", "Q")), "UART": ("UartBus", ("TXD", "RXD"))}
 
 
 @dataclass
@@ -39,6 +56,8 @@ class Board:
     gpio: dict[int, dict]
     blocked: dict[int, str]
     prefer: dict[str, int] = field(default_factory=dict)
+    ports: dict[str, list[int]] = field(default_factory=dict)
+    spi_names: list[str] = field(default_factory=list)  # SPI instance names: SPI, HSPI, VSPI / SPI, FSPI, SPI3
 
 
 @dataclass
@@ -48,6 +67,8 @@ class Assignment:
     gpio: int
     function: str
     notes: list[str] = field(default_factory=list)
+    bus: str = ""
+    port: int | None = None
 
 
 def load_board(name: str) -> Board:
@@ -66,13 +87,28 @@ def load_board(name: str) -> Board:
         blocked[int(n)] = f"{why} (module)"
     for n, why in (b.get("taken") or {}).items():
         blocked[int(n)] = str(why)
-    return Board(name, b["chip"], b.get("soc"), {int(k): v for k, v in chip["gpio"].items()}, blocked, b.get("prefer") or {})
+    ports = {k: list(b.get("ports", {}).get(k.lower(), v)) for k, v in DEFAULT_PORTS.items()}
+    spi_names = chip.get("peripheral", {}).get("SPI", {}).get("subname", ["SPI", "SPI2", "SPI3"])
+    return Board(name, b["chip"], b.get("soc"), {int(k): v for k, v in chip["gpio"].items()}, blocked,
+                 b.get("prefer") or {}, ports, list(spi_names))
 
 
-def cost(g: dict, role: str) -> float:
-    """Lower is better: free matrix pins first, special-function pins later, strapping last."""
+def signal(board: Board, kind: str, port: int, part: str) -> str:
+    """The checker's name for one bus signal: I2C0_SDA, VSPICLK, FSPID, SPI3Q, U2TXD."""
+    if kind == "I2C":
+        return f"I2C{port}_{part}"
+    if kind == "SPI":
+        return f"{board.spi_names[port - 1]}{part}"
+    return f"U{port}{part}"
+
+
+def cost(g: dict, role: str, want: str = "") -> float:
+    """Lower is better: free matrix pins first, special-function pins later, strapping last.
+    A pin whose IO_MUX function is the wanted bus signal is best (full speed, no matrix)."""
     f = g.get("functions", [])
     c = 0.0
+    if want and want in f:
+        c -= 20
     if g.get("strapping"):
         c += 100
     if JTAG & set(f):
@@ -88,7 +124,7 @@ def cost(g: dict, role: str) -> float:
     return c
 
 
-def candidates(board: Board, role: str, wifi: bool, used: set[int]) -> list[tuple[float, int, str]]:
+def candidates(board: Board, role: str, wifi: bool, used: set[int], want: str = "") -> list[tuple[float, int, str]]:
     out = []
     for n, g in sorted(board.gpio.items()):
         if n in used or n in board.blocked:
@@ -96,57 +132,122 @@ def candidates(board: Board, role: str, wifi: bool, used: set[int]) -> list[tupl
         f = g.get("functions", [])
         if role in OUTPUT_ROLES and g.get("is_output") is False:
             continue  # input-only pin
-        fn = {"output": "OUTPUT", "input": "INPUT", "input_irq": "INPUT"}.get(role, "")
+        fn = {"output": "OUTPUT", "spi_cs": "OUTPUT", "input": "INPUT", "input_irq": "INPUT"}.get(role, want)
         if role == "adc":
             adc = [x for x in f if x.startswith("ADC1")] or ([] if wifi else [x for x in f if x.startswith("ADC2")])
             if not adc:
                 continue  # ADC2 is shared with Wi-Fi
             fn = adc[0]
-        elif role.startswith("i2c_"):
-            fn = "I2C0_" + role[4:].upper()
-        out.append((cost(g, role), n, fn))
+        c = cost(g, role, want)
+        if n in board.prefer.values() and board.prefer.get(role) != n:
+            c += 2  # keep the board's default pins (I2C, LED...) for what they are wired to
+        out.append((c, n, fn))
     return out
+
+
+def priority(board: Board, d: dict) -> int:
+    """Scarce choices first: locked pins, bus pins (IO_MUX), board defaults, ADC, the rest."""
+    if d.get("gpio") is not None:
+        return 0
+    if d["role"] in BUS_ROLES:
+        return 1
+    if d["name"] in board.prefer or d["role"] in board.prefer:
+        return 2
+    return 3 if d["role"] == "adc" else 4
 
 
 def solve(board: Board, devices: list[dict], wifi: bool) -> list[Assignment]:
     used: set[int] = set()
-    result = []
+    ports: dict[tuple[str, str], int] = {}   # (kind, bus) -> port, in order of first appearance
+    free_ports = {k: list(v) for k, v in board.ports.items()}
     for d in devices:
+        if d.get("role") in BUS_ROLES:
+            key = (BUS_ROLES[d["role"]][0], str(d.get("bus", "MAIN")).upper())
+            if key not in ports:
+                if not free_ports[key[0]]:
+                    raise SystemExit(f"pins: no free {key[0]} port for bus '{key[1]}' on {board.name}")
+                ports[key] = free_ports[key[0]].pop(0)
+    done: dict[int, Assignment] = {}
+    order = sorted(range(len(devices)), key=lambda i: (priority(board, devices[i]), i))
+    for i in order:
+        d = devices[i]
         name, role = d["name"], d["role"]
         if role not in ROLES:
             raise SystemExit(f"pins: unknown role '{role}' for '{name}'. Known: {', '.join(sorted(ROLES))}")
+        want, bus, port = "", "", None
+        if role in BUS_ROLES:
+            kind, part = BUS_ROLES[role]
+            bus = str(d.get("bus", "MAIN")).upper()
+            port = ports[(kind, bus)]
+            want = signal(board, kind, port, part)
         fixed = d.get("gpio")
-        cands = candidates(board, role, wifi, used)
+        cands = candidates(board, role, wifi, used, want)
         if not cands:
             raise SystemExit(f"pins: no free pin for '{name}' ({role}) on {board.name}")
         byn = {n: (c, fn) for c, n, fn in cands}
+        pref = board.prefer.get(name, board.prefer.get(role))
         if fixed is not None:  # locked by the user
             if fixed not in byn:
                 why = board.blocked.get(fixed, "used or not capable")
                 raise SystemExit(f"pins: '{name}' is locked to GPIO{fixed}, which is not usable for {role}: {why}")
             n = fixed
-        elif board.prefer.get(name, board.prefer.get(role)) in byn:
-            n = board.prefer.get(name, board.prefer.get(role))
+        elif pref in byn:
+            n = pref
         else:
             n = min(cands)[1]
         used.add(n)
-        a = Assignment(name, role, n, byn[n][1])
-        if board.gpio[n].get("strapping"):
-            a.notes.append(f"GPIO{n} is a strapping pin: {board.gpio[n]['strapping']}")
-        result.append(a)
+        a = Assignment(name, role, n, byn[n][1], bus=bus, port=port)
+        g = board.gpio[n]
+        if g.get("strapping"):
+            a.notes.append(f"GPIO{n} is a strapping pin: {g['strapping']}")
+        if want and want not in g.get("functions", []) and role in BUS_ROLES and BUS_ROLES[role][0] != "I2C":
+            a.notes.append(f"{want} on GPIO{n} goes through the GPIO matrix (lower maximum clock than IO_MUX pins)")
+        if a.function.startswith("ADC2"):
+            a.notes.append("ADC2 cannot be read while Wi-Fi is running")
+        done[i] = a
+    result = [done[i] for i in range(len(devices))]   # brief order, independent of solving order
+    check_buses(result)
     return result
+
+
+def check_buses(res: list[Assignment]) -> None:
+    """The checker's required-signal rules, applied before a check file is written:
+    I2C needs SDA and SCL; single SPI needs CLK and D or Q; a UART needs TX or RX."""
+    for kind, bus, _, parts in buses(res):
+        missing = ""
+        if kind == "I2C" and not {"SDA", "SCL"} <= set(parts):
+            missing = "both i2c_sda and i2c_scl"
+        elif kind == "SPI" and ("CLK" not in parts or not {"D", "Q"} & set(parts)):
+            missing = "spi_clk and at least one of spi_mosi / spi_miso"
+        if missing:
+            raise SystemExit(f"pins: {kind} bus '{bus}' needs {missing}")
+
+
+def buses(res: list[Assignment]) -> list[tuple[str, str, int, dict[str, int]]]:
+    """(kind, bus, port, part -> gpio) in order of first appearance."""
+    out: dict[tuple[str, str], tuple[int, dict[str, int]]] = {}
+    for a in res:
+        if a.role in BUS_ROLES:
+            kind, part = BUS_ROLES[a.role]
+            out.setdefault((kind, a.bus), (a.port, {}))[1][part] = a.gpio
+    return [(k, b, p, parts) for (k, b), (p, parts) in out.items()]
+
+
+def ident(name: str) -> str:
+    return re.sub(r"\W", "_", name).upper()
 
 
 def render_pins_h(board: Board, res: list[Assignment]) -> str:
     lines = [f"// Generated by tools/pins.py for {board.name} -- do not edit", "#pragma once", "#include <verino.h>", "", "namespace pins {"]
-    i2c = {a.role: a.gpio for a in res if a.role.startswith("i2c_")}
     for a in res:
-        if a.role.startswith("i2c_"):
-            continue
-        lines.append(f"constexpr vr::PinId {a.name.upper()} = {a.gpio};".ljust(44) + f"// {a.role}")
-    if i2c:
-        sda, scl = i2c.get("i2c_sda"), i2c.get("i2c_scl")
-        lines.append(f"constexpr vr::I2cBus I2C_MAIN{{0, {sda}, {scl}}};".ljust(44) + f"// I2C0: SDA=GPIO{sda}, SCL=GPIO{scl}")
+        if a.role not in BUS_ROLES:
+            lines.append(f"{f'constexpr vr::PinId {ident(a.name)} = {a.gpio};':<43} // {a.role}")
+    for kind, bus, port, parts in buses(res):
+        typ, order = DESCRIPTOR[kind]
+        args = [str(port)] + [str(parts[p]) if p in parts else "vr::kNoPin" for p in order]
+        desc = ", ".join(f"{signal(board, kind, port, p)}=GPIO{parts[p]}" for p in order if p in parts)
+        code = f"constexpr vr::{typ} {kind}_{bus}{{{', '.join(args)}}};"
+        lines.append(f"{code:<43} // {desc}")
     lines += ["}  // namespace pins", ""]
     return "\n".join(lines)
 

@@ -1,0 +1,15 @@
+# Data logger on ESP32-DevKitC: SPI flash, GPS on a UART, BME280 on I2C, Wi-Fi on.
+project: logger
+board: esp32dev
+wifi: true
+pins:
+  - {name: i2c_sda, role: i2c_sda}
+  - {name: i2c_scl, role: i2c_scl}
+  - {name: sck, role: spi_clk}
+  - {name: mosi, role: spi_mosi}
+  - {name: miso, role: spi_miso}
+  - {name: flash_cs, role: spi_cs}
+  - {name: gps_tx, role: uart_tx, bus: gps}
+  - {name: gps_rx, role: uart_rx, bus: gps}
+  - {name: battery, role: adc}
+  - {name: led, role: output}
