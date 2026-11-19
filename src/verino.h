@@ -150,6 +150,19 @@ class Uart {
 };
 
 // Periodic check without blocking: if (every) { ... }
+// Holds off interrupts while the object lives, so data shared with an interrupt can be read
+// or changed in several steps. ESP32: a spinlock critical section (also excludes the other
+// core); STM32: PRIMASK. Nests. Keep it short: no bus calls, no delays, no logging inside.
+class NoIrq {
+ public:
+  NoIrq();
+  ~NoIrq();
+  NoIrq(const NoIrq&) = delete;
+  NoIrq& operator=(const NoIrq&) = delete;
+ private:
+  uint32_t state_;
+};
+
 class Every {
  public:
   constexpr explicit Every(uint32_t period_ms) : period_(period_ms), last_(0) {}

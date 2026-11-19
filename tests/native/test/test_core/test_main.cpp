@@ -83,6 +83,38 @@ static void test_delay_advances_clock() {
   TEST_ASSERT_EQUAL_UINT32(5250, vr::micros());
 }
 
+static void test_noirq_holds_back_interrupts() {
+  native::reset();
+  btn.begin();
+  falls = 0;
+  btn.on_falling([](void* ctx) { ++*static_cast<int*>(ctx); }, &falls);
+  {
+    vr::NoIrq outer;
+    native::drive(13, false);
+    {
+      vr::NoIrq inner;  // nests
+    }
+    TEST_ASSERT_EQUAL(0, falls);  // still masked after the inner lock ends
+    native::drive(13, true);
+  }
+  TEST_ASSERT_EQUAL(1, falls);    // the pending edge ran when the outer lock ended
+  native::drive(13, false);
+  TEST_ASSERT_EQUAL(2, falls);    // and edges run at once again
+}
+
+static void test_pin_both_edges() {
+  native::reset();
+  btn.begin();
+  falls = rises = 0;
+  btn.on_falling([](void*) { ++falls; });
+  btn.on_rising([](void*) { ++rises; });
+  native::drive(13, false);
+  native::drive(13, true);
+  native::drive(13, false);
+  TEST_ASSERT_EQUAL(2, falls);
+  TEST_ASSERT_EQUAL(1, rises);
+}
+
 struct Good { static constexpr const char* kName = "GOOD"; int calls = 0; bool begin() { return ++calls > 0; } };
 struct Bad { static constexpr const char* kName = "BAD"; int calls = 0; bool begin() { ++calls; return false; } };
 
@@ -126,6 +158,8 @@ int main() {
   RUN_TEST(test_autobegin_starts_core_objects);
   RUN_TEST(test_pin_output);
   RUN_TEST(test_pin_interrupts);
+  RUN_TEST(test_noirq_holds_back_interrupts);
+  RUN_TEST(test_pin_both_edges);
   RUN_TEST(test_every_is_non_blocking);
   RUN_TEST(test_every_survives_millis_wrap);
   RUN_TEST(test_delay_advances_clock);

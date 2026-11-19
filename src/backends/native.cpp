@@ -47,6 +47,9 @@ struct State {
   uint32_t baud[8] = {};
   bool quiet = false;
   native::FatalHandler fatal = nullptr;
+  int irq_depth = 0;
+  struct Pending { Pin::Callback cb; void* ctx; };
+  std::vector<Pending> pending;  // edges that arrived while a NoIrq was held
 };
 
 State& st() {
@@ -135,6 +138,16 @@ uint32_t millis() { return st().us / 1000; }
 uint32_t micros() { return st().us; }
 void delay_ms(uint32_t ms) { st().us += ms * 1000; }
 void delay_us(uint32_t us) { st().us += us; }
+
+NoIrq::NoIrq() : state_(0) { ++st().irq_depth; }
+NoIrq::~NoIrq() {
+  State& s = st();
+  if (--s.irq_depth > 0) return;
+  // Like the NVIC: interrupts that became pending while masked run when the mask is lifted.
+  std::vector<State::Pending> run;
+  run.swap(s.pending);
+  for (const State::Pending& p : run) p.cb(p.ctx);
+}
 
 bool Pin::begin() {
   PinState& p = st().pins[id_];
@@ -233,8 +246,12 @@ void drive(PinId id, bool level) {
   PinState& p = st().pins[id];
   bool old = p.level;
   p.level = level;
-  if (old && !level && p.fall) p.fall(p.fall_ctx);
-  if (!old && level && p.rise) p.rise(p.rise_ctx);
+  auto fire = [](Pin::Callback cb, void* ctx) {
+    if (st().irq_depth > 0) st().pending.push_back({cb, ctx});
+    else cb(ctx);
+  };
+  if (old && !level && p.fall) fire(p.fall, p.fall_ctx);
+  if (!old && level && p.rise) fire(p.rise, p.rise_ctx);
 }
 
 bool script_load(const char* script) {

@@ -19,6 +19,7 @@ bool pin_configured(PinId id);
 PinMode pin_mode(PinId id);
 bool pin_level(PinId id);              // output latch or driven input level
 void drive(PinId id, bool level);      // set an input level; fires on_falling/on_rising
+                                       // (held back while a vr::NoIrq lives, like a masked IRQ)
 
 // Bus replay script. One transaction per line, hex bytes, '#' starts a comment.
 //   I2C, address first:

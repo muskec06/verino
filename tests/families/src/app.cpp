@@ -10,9 +10,11 @@ vr::Spi spi{pins::SPI_MAIN};
 vr::SpiDevice flash{spi, pins::CS, vr::mhz(8)};
 vr::Uart uart{pins::UART_MAIN, 115200};
 volatile bool pressed = false;
+volatile uint32_t presses = 0;   // changed in the interrupt, read in several steps below
 
 VR_APP() {
-  btn.on_falling([](void*) { pressed = true; });
+  btn.on_falling([](void*) { pressed = true; ++presses; });
+  btn.on_rising([](void*) {});    // both edges on one pin
   uint8_t id = 0, cmd = 0x9F, jedec[3];
   sensor.read_reg(0xD0, &id, 1);
   flash.write_read(&cmd, 1, jedec, 3);
@@ -21,6 +23,10 @@ VR_APP() {
   vr::Every blink{500};
   for (;;) {
     if (blink || pressed) { pressed = false; led.toggle(); }
-    if (uart.read_line(line, sizeof line)) vr::log::info("%s", line);
+    if (uart.read_line(line, sizeof line)) {
+      uint32_t n;
+      { vr::NoIrq lock; n = presses; presses = 0; }   // read and clear without losing a press
+      vr::log::info("%s (%u presses)", line, unsigned(n));
+    }
   }
 }

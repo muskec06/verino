@@ -87,6 +87,10 @@ uint32_t micros() { return uint32_t(esp_timer_get_time()); }
 void delay_ms(uint32_t ms) { vTaskDelay(ms >= portTICK_PERIOD_MS ? pdMS_TO_TICKS(ms) : 1); }
 void delay_us(uint32_t us) { ets_delay_us(us); }
 
+namespace { portMUX_TYPE g_irq_mux = portMUX_INITIALIZER_UNLOCKED; }
+NoIrq::NoIrq() : state_(0) { portENTER_CRITICAL_SAFE(&g_irq_mux); }
+NoIrq::~NoIrq() { portEXIT_CRITICAL_SAFE(&g_irq_mux); }
+
 bool Pin::begin() {
   gpio_config_t c{};
   c.pin_bit_mask = 1ull << id_;
