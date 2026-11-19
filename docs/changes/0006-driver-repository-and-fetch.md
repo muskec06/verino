@@ -1,6 +1,6 @@
 # 0006: Driver repository, fetch tool and `drivers:` in verino.yaml
 
-- **Status:** applied-pending-review
+- **Status:** incorporated (design document v0.4 updated 2026-11-19, "Sürücü deposu" section; decision D-033)
 - **Date:** 2026-11-19
 - **Design version:** 0.4
 - **Phase / task:** Phase A / A-09

@@ -60,7 +60,7 @@
 
 ## Change notes awaiting review
 
-- 0006 driver repository and fetch tool (A-09): applied, waiting for the design-document update.
+- None (0001–0006 incorporated into the design document).
 
 ## Open questions for the design session
 
