@@ -75,6 +75,19 @@ static void test_parse_errors() {
   TEST_ASSERT_FALSE(native::script_load("W 76 00 = maybe\n"));
 }
 
+static void test_read_without_register_address() {
+  vr::I2c bus{{0, 21, 22}};
+  vr::I2cDevice sht{bus, 0x44};
+  native::script_load("W 44 FD\nR 44 > 66 66 93 80 00 A2\n");
+  const uint8_t cmd = 0xFD;
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(sht.write(&cmd, 1)));
+  uint8_t b[6] = {};
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(sht.read(b, 6)));
+  TEST_ASSERT_EQUAL_HEX8(0x93, b[2]);
+  TEST_ASSERT_TRUE_MESSAGE(native::script_done(), native::script_error());
+  TEST_ASSERT_EQUAL_STRING("W 44 FD\nR 44 > ?6\n", native::trace());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_empty_bus_nacks);
@@ -83,5 +96,6 @@ int main() {
   RUN_TEST(test_extra_and_missing_transactions);
   RUN_TEST(test_scripted_errors);
   RUN_TEST(test_parse_errors);
+  RUN_TEST(test_read_without_register_address);
   return UNITY_END();
 }

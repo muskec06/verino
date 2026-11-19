@@ -245,8 +245,10 @@ Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_
   if (!h) return Err::Invalid;
   if (wn == 1)
     return map(HAL_I2C_Mem_Read(h, uint16_t(addr << 1), w[0], I2C_MEMADD_SIZE_8BIT, r, uint16_t(rn), kBusTimeoutMs));
-  Err e = write(addr, w, wn);
-  if (e != Err::Ok) return e;
+  if (wn > 0) {
+    Err e = write(addr, w, wn);
+    if (e != Err::Ok) return e;
+  }
   return map(HAL_I2C_Master_Receive(h, uint16_t(addr << 1), r, uint16_t(rn), kBusTimeoutMs));
 }
 

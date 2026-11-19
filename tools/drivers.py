@@ -103,7 +103,8 @@ def entry(drv: Path, repo: Path) -> dict:
     e = {"name": drv.name, "package": m["name"], "version": m["version"],
          "description": m.get("description", ""), "license": m.get("license", ""),
          "keywords": m.get("keywords", []), "path": drv.relative_to(repo).as_posix()}
-    e.update({k: v[k] for k in ("chips", "bus", "i2c_addresses", "io_voltage", "level", "sdk", "size") if k in v})
+    e.update({k: v[k] for k in ("kind", "chips", "bus", "i2c_addresses", "io_voltage", "level", "sdk", "requires", "size")
+              if k in v})
     if m.get("platforms"):
         e["platforms"] = m["platforms"]
     return e
@@ -133,12 +134,15 @@ def check_driver(drv: Path) -> list[str]:
         if not m.get(k):
             errs.append(f"{where}: library.json has no {k}")
     v = m.get("verino", {})
+    support = v.get("kind") == "support"   # shared code other drivers require (no chip, no example)
     for k in REQUIRED_VERINO:
+        if support and k == "chips":
+            continue
         if k not in v:
             errs.append(f"{where}: library.json verino section has no {k}")
     if v.get("level") and v["level"] not in LEVELS:
         errs.append(f"{where}: level {v['level']!r} is not one of {', '.join(LEVELS)}")
-    if v.get("bus") == "i2c" and not v.get("i2c_addresses"):
+    if v.get("bus") == "i2c" and not v.get("i2c_addresses") and not support:
         errs.append(f"{where}: an I2C driver lists its i2c_addresses")
     if not any(d.get("name") == "verino" for d in m.get("dependencies", [])):
         errs.append(f"{where}: library.json does not depend on verino")
@@ -162,7 +166,14 @@ def check_driver(drv: Path) -> list[str]:
         elif not ((x / "LICENSE").is_file() and (x / "UPSTREAM_COMMIT").is_file()):
             errs.append(f"{where}: {x.relative_to(drv)} needs its LICENSE and UPSTREAM_COMMIT")
     # Rule 3.
-    if not list((drv / "examples" / "basic").glob("*.cpp")):
+    deps = {d.get("name") for d in m.get("dependencies", [])}
+    for r in v.get("requires", []):
+        req = drv.parent / r
+        if not (req / "library.json").is_file():
+            errs.append(f"{where}: requires {r}, which is not in drivers/")
+        elif manifest(req)["name"] not in deps:
+            errs.append(f"{where}: requires {r}; add {manifest(req)['name']} to dependencies")
+    if not support and not list((drv / "examples" / "basic").glob("*.cpp")):
         errs.append(f"{where}: examples/basic/*.cpp is missing")
     # Rule 4: permissive licence, notice kept.
     for lic in licences(m.get("license", "")):
@@ -199,8 +210,21 @@ def files_of(root: Path) -> dict[str, str]:
     return out
 
 
-def fetch(repo: Path, index: dict, name: str, dest: Path, force: bool, accept_licence: bool) -> str:
+def fetch(repo: Path, index: dict, name: str, dest: Path, force: bool, accept_licence: bool,
+          _seen: set | None = None) -> str:
+    """Copy one driver and the drivers it requires (verino.requires) into dest."""
+    seen = _seen if _seen is not None else set()
+    if name in seen:
+        return ""
+    seen.add(name)
     d = find(index, name)
+    lines = [fetch(repo, index, r, dest, force, accept_licence, seen) for r in d.get("requires", [])]
+    lines = [x for x in lines if x]
+    lines.append(fetch_one(repo, d, name, dest, force, accept_licence))
+    return "\n".join(lines)
+
+
+def fetch_one(repo: Path, d: dict, name: str, dest: Path, force: bool, accept_licence: bool) -> str:
     bad = [x for x in licences(d.get("license", "")) if x not in ALLOWED]
     if bad and not accept_licence:
         raise Error(f"{name}: licence {' AND '.join(bad)} is not MIT/BSD/Apache/zlib; ask the user, "
@@ -246,11 +270,20 @@ def brief_drivers(brief: Path) -> list[str]:
 
 
 def missing(project: Path) -> list[str]:
-    """Drivers verino.yaml lists that are not in lib/ (the build checks this)."""
+    """Drivers verino.yaml lists that are not in lib/, with what they require (the build checks this)."""
     brief = project / "verino.yaml"
     if not brief.is_file():
         return []
-    return [n for n in brief_drivers(brief) if not (project / "lib" / n / "library.json").is_file()]
+    want, out = list(brief_drivers(brief)), []
+    while want:
+        n = want.pop(0)
+        stamp = project / "lib" / n / STAMP
+        if not (project / "lib" / n / "library.json").is_file():
+            out.append(n)
+        elif stamp.is_file():
+            lib = json.loads((project / "lib" / n / "library.json").read_text())
+            want += [r for r in lib.get("verino", {}).get("requires", []) if r not in out]
+    return list(dict.fromkeys(out))
 
 
 # ---------------------------------------------------------------- CLI
@@ -291,6 +324,8 @@ def main(argv=None) -> int:
         index = load_index(repo)
         if a.cmd == "list":
             for d in index["drivers"]:
+                if d.get("kind") == "support":
+                    continue
                 addr = ",".join(d.get("i2c_addresses", []))
                 print(f"{d['name']:<12} {d['version']:<8} {d.get('bus', ''):<5} {addr:<10} {d.get('level', ''):<9} {d['description']}")
         elif a.cmd == "search":

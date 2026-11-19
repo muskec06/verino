@@ -120,3 +120,31 @@ def test_search_and_list(repo, capsys):
     assert drivers.main(["--repo", str(repo), "search", "0x10"]) == 0
     assert "foo" in capsys.readouterr().out
     assert drivers.main(["--repo", str(repo), "search", "lidar"]) == 1
+
+
+def test_requires_and_support_kind(tmp_path):
+    r = tmp_path / "repo"
+    sup = make_driver(r, "common", kind="support", chips=None)
+    m = json.loads((sup / "library.json").read_text())
+    del m["verino"]["chips"]
+    (sup / "library.json").write_text(json.dumps(m))
+    (sup / "examples" / "basic" / "app.cpp").unlink()
+    d = make_driver(r, "foo", requires=["common"])
+    assert any("add verino-common to dependencies" in e for e in drivers.check_driver(d))
+    m = json.loads((d / "library.json").read_text())
+    m["dependencies"].append({"name": "verino-common"})
+    (d / "library.json").write_text(json.dumps(m))
+    (r / "index.json").write_text(drivers.index_text(r))
+    assert drivers.check_repo(r) == []
+    out = drivers.fetch(r, drivers.load_index(r), "foo", tmp_path / "lib", False, False)
+    assert out.index("common") < out.index("foo ")
+    assert (tmp_path / "lib" / "common" / ".verino-driver.json").is_file()
+    p = tmp_path / "proj"
+    (p / "lib").mkdir(parents=True)
+    (p / "verino.yaml").write_text("drivers: [foo]\n")
+    drivers.fetch(r, drivers.load_index(r), "foo", p / "lib", False, False)
+    assert drivers.missing(p) == []
+    import shutil
+    shutil.rmtree(p / "lib" / "common")
+    assert drivers.missing(p) == ["common"]
+    assert any("requires nope" in e for e in drivers.check_driver(make_driver(r, "bar", requires=["nope"])))

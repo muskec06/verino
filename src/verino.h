@@ -69,7 +69,8 @@ class I2c {
   I2c& operator=(const I2c&) = delete;
   Err begin();
   Err write(uint8_t addr, const uint8_t* data, size_t n);
-  Err write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);
+  Err write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);  // wn 0: read only
+  Err read(uint8_t addr, uint8_t* r, size_t rn) { return write_read(addr, nullptr, 0, r, rn); }
  private:
   static bool thunk(void* p) { return static_cast<I2c*>(p)->begin() == Err::Ok; }
   I2cBus bus_;
@@ -83,6 +84,7 @@ class I2cDevice {
   Err write(const uint8_t* data, size_t n) { return bus_.write(addr_, data, n); }
   Err write_reg(uint8_t reg, uint8_t v) { const uint8_t b[2] = {reg, v}; return bus_.write(addr_, b, 2); }
   Err read_reg(uint8_t reg, uint8_t* buf, size_t n) { return bus_.write_read(addr_, &reg, 1, buf, n); }
+  Err read(uint8_t* buf, size_t n) { return bus_.read(addr_, buf, n); }   // no register address first
  private:
   I2c& bus_;
   uint8_t addr_;

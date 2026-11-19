@@ -136,6 +136,7 @@ Err I2c::write(uint8_t addr, const uint8_t* d, size_t n) {
 Err I2c::write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   auto h = i2c_dev(bus_.port, addr);
   if (!h) return Err::Invalid;
+  if (wn == 0) return map(i2c_master_receive(h, r, rn, kBusTimeoutMs));
   return map(i2c_master_transmit_receive(h, w, wn, r, rn, kBusTimeoutMs));
 }
 
