@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""Verino CubeMX mode: read a STM32CubeMX .ioc file and generate what the CubeMX-mode backend needs.
+
+  python tools/ioc.py gen  PROJECT.ioc [--log-uart N] [--no-patch]
+  python tools/ioc.py init PROJECT.ioc --board BOARD [--log-uart N]   (gen + platformio.ini + tools/verino_pre.py)
+  python tools/ioc.py show PROJECT.ioc [--json]
+
+gen writes, next to the CubeMX sources (ProjectManager.MainLocation, e.g. Core/Src and Core/Inc):
+  Inc/pins.h        GPIO labels -> vr::PinId, peripherals -> vr::I2cBus / SpiBus / UartBus
+  Inc/verino_ioc.h  table sizes, which UART RX / EXTI lines Verino may use, HAL tick source
+  Src/verino_ioc.c  handle tables indexed by peripheral number (vr_ioc_i2c[1] = &hi2c1)
+and inserts two lines into main.c (a prototype in USER CODE PFP, the call in USER CODE 2).
+Everything is regenerated from the .ioc, so re-run after every CubeMX change; it never touches
+code outside USER CODE blocks. The contract is documented in src/backends/stm32cube_ioc.cpp.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PIN_RE = re.compile(r"^P([A-K])(\d{1,2})(?![0-9])")
+PERIPH_RE = re.compile(r"^(I2C|SPI|USART|UART)(\d+)_(SDA|SCL|SCK|MOSI|MISO|TX|RX)$")
+CMSIS_NAMES = re.compile(r"^(GPIO[A-K]|I2C\d|SPI\d|U?S?ART\d|TIM\d+|ADC\d?|DMA\d|EXTI|RCC|PWR|FLASH|RTC|IWDG|WWDG|CRC|DAC\d?|CAN\d?|USB|SYSCFG|NVIC|SCB|DWT|SysTick)$")
+CALL = "vr_app_main();  /* Verino: runs the application, does not return (tools/ioc.py) */"
+PROTO = "void vr_app_main(void);  /* Verino (tools/ioc.py) */"
+
+
+@dataclass
+class Pin:
+    name: str        # PA5
+    pid: int         # port * 16 + pin
+    signal: str
+    label: str = ""
+    key: str = ""    # name as written in the .ioc, e.g. PA0-WKUP
+
+
+@dataclass
+class Bus:
+    kind: str        # I2C, SPI, UART
+    num: int
+    pins: dict = field(default_factory=dict)  # role -> Pin
+    irq: bool = False
+    dma_rx: bool = False
+
+    @property
+    def handle(self) -> str:
+        return {"I2C": "hi2c", "SPI": "hspi", "UART": "huart"}[self.kind] + str(self.num)
+
+
+@dataclass
+class Ioc:
+    path: Path
+    props: dict
+    pins: list
+    buses: dict      # (kind, num) -> Bus
+    exti_irq: set    # EXTI lines whose NVIC vector is enabled
+    warnings: list
+
+    def get(self, key, default=""):
+        return self.props.get(key, default)
+
+    @property
+    def family(self) -> str:
+        return self.get("Mcu.Family")
+
+    @property
+    def timebase_systick(self) -> bool:
+        tb = self.get("NVIC.TimeBase", "SysTick_IRQn")
+        return tb in ("", "SysTick_IRQn")
+
+
+def parse_props(text: str) -> dict:
+    props = {}
+    for line in text.splitlines():
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        props[k.strip()] = v.strip().replace("\\:", ":").replace("\\#", "#")
+    return props
+
+
+def exti_lines(irq_name: str) -> list[int]:
+    """EXTI0_IRQn -> [0]; EXTI9_5_IRQn -> 5..9; EXTI4_15_IRQn (G0) -> 4..15."""
+    m = re.fullmatch(r"EXTI(\d+)(?:_(\d+))?_IRQn", irq_name)
+    if not m:
+        return []
+    a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+    lo, hi = min(a, b), max(a, b)
+    return list(range(lo, hi + 1))
+
+
+def parse(path: Path) -> Ioc:
+    props = parse_props(path.read_text(encoding="utf-8", errors="replace"))
+    warnings = []
+    pins = []
+    for key, sig in props.items():
+        if not key.endswith(".Signal"):
+            continue
+        pname = key[: -len(".Signal")]
+        m = PIN_RE.match(pname)
+        if not m:
+            continue  # virtual pins (VP_...), RCC_OSC pins keep their names too but are not GPIO users
+        pid = (ord(m.group(1)) - ord("A")) * 16 + int(m.group(2))
+        pins.append(Pin(f"P{m.group(1)}{m.group(2)}", pid, sig, props.get(f"{pname}.GPIO_Label", ""), pname))
+    pins.sort(key=lambda p: p.pid)
+
+    nvic_on = {k[5:]: v.split(":")[0] == "true" for k, v in props.items() if k.startswith("NVIC.") and k.endswith("_IRQn")}
+    exti_irq = {line for irq, on in nvic_on.items() if on for line in exti_lines(irq)}
+    dma_rx = {v for k, v in props.items() if re.fullmatch(r"Dma\.Request\d+", k)}
+
+    buses: dict = {}
+    for p in pins:
+        m = PERIPH_RE.match(p.signal)
+        if not m:
+            continue
+        kind = "UART" if m.group(1) in ("USART", "UART") else m.group(1)
+        num = int(m.group(2))
+        bus = buses.setdefault((kind, num), Bus(kind, num))
+        bus.pins[m.group(3)] = p
+    for (kind, num), bus in buses.items():
+        if kind == "UART":
+            bus.irq = any(on and num in uart_irq_ports(irq) for irq, on in nvic_on.items())
+            bus.dma_rx = f"USART{num}_RX" in dma_rx or f"UART{num}_RX" in dma_rx
+    swd = [p.name for p in pins if p.name in ("PA13", "PA14") and p.signal.startswith(("GPIO_", "GPXTI"))]
+    if swd:
+        warnings.append(f"{' and '.join(swd)} used as GPIO: SWD debugging and flashing stop working once the "
+                        "firmware runs (connect under reset to recover)")
+    for key in props:
+        m = re.match(r"^(LPUART\d+)_", props[key]) if key.endswith(".Signal") else None
+        if m:
+            warnings.append(f"{m.group(1)} is not supported by Verino (only USART/UART); left out")
+            break
+    return Ioc(path, props, pins, buses, exti_irq, warnings)
+
+
+def uart_irq_ports(irq_name: str) -> list[int]:
+    """USART2_IRQn -> [2]; USART3_4_LPUART1_IRQn (G0, shared vector) -> [3, 4]."""
+    m = re.fullmatch(r"U?S?ART(\d+(?:_\d+)*)(?:_LPUART\d+)?_IRQn", irq_name)
+    return [int(x) for x in m.group(1).split("_")] if m else []
+
+
+def ident(label: str) -> str:
+    s = re.sub(r"\W", "_", label.strip())
+    if not s:
+        return ""
+    if s[0].isdigit():
+        s = "P_" + s
+    return s
+
+
+def col(code: str, comment: str) -> str:
+    return f"{code:<51} // {comment}"
+
+
+def pid_expr(p: Pin) -> str:
+    return f"{ord(p.name[1]) - ord('A')} * 16 + {p.name[2:]}"
+
+
+def uart_rx_ok(bus: Bus) -> bool:
+    return "RX" in bus.pins and bus.irq and not bus.dma_rx
+
+
+def render_pins_h(ioc: Ioc) -> tuple[str, list[str]]:
+    warns = []
+    out = [f"// Generated by tools/ioc.py from {ioc.path.name} ({ioc.get('Mcu.UserName')}). Do not edit:",
+           "// change the .ioc in CubeMX and run tools/ioc.py gen again.",
+           "#pragma once", "#include <verino.h>", "", "namespace pins {"]
+    seen = {}
+    for p in ioc.pins:
+        if not p.label or not (p.signal.startswith("GPIO_") or p.signal.startswith("GPXTI")):
+            continue
+        name = ident(p.label)
+        if CMSIS_NAMES.match(name):
+            warns.append(f"label {p.label} on {p.name} is also a CMSIS macro name; renamed to {name}_PIN")
+            name += "_PIN"
+        if name in seen:
+            warns.append(f"label {p.label} is used on {seen[name]} and {p.name}; the second one is left out")
+            continue
+        seen[name] = p.name
+        kind = {"GPIO_Output": "output", "GPIO_Input": "input", "GPIO_Analog": "analog"}.get(p.signal, "")
+        if p.signal.startswith("GPXTI"):
+            edge = ioc.get(f"{p.key}.GPIO_ModeDefaultEXTI", "")
+            kind = "EXTI" + (" falling" if "FALLING" in edge else " rising" if "RISING" in edge else "")
+            line = p.pid & 15
+            if line not in ioc.exti_irq:
+                warns.append(f"{p.label} ({p.name}) is an EXTI pin but its EXTI interrupt is off in NVIC; on_falling/on_rising will not fire")
+        out.append(col(f"constexpr vr::PinId {name} = {pid_expr(p)};", f"{p.name} {kind}".rstrip()))
+    by_kind: dict = {}
+    for (kind, num), bus in sorted(ioc.buses.items()):
+        by_kind.setdefault(kind, []).append(bus)
+        role = {"I2C": ("SDA", "SCL"), "SPI": ("SCK", "MOSI", "MISO"), "UART": ("TX", "RX")}[kind]
+        args = [str(num)] + [pid_expr(bus.pins[r]) if r in bus.pins else "vr::kNoPin" for r in role]
+        typ = {"I2C": "I2cBus", "SPI": "SpiBus", "UART": "UartBus"}[kind]
+        label = {"I2C": "I2C", "SPI": "SPI", "UART": "USART"}[kind]
+        desc = ", ".join(f"{r}={bus.pins[r].name}" for r in role if r in bus.pins)
+        note = ""
+        if kind == "UART" and "RX" in bus.pins and not uart_rx_ok(bus):
+            note = "; RX: " + ("DMA in user code, not for vr::Uart" if bus.dma_rx else "USART interrupt off in NVIC, not for vr::Uart")
+        out.append(col(f"constexpr vr::{typ} {label}{num}_BUS{{{', '.join(args)}}};", f"{bus.handle}: {desc}{note}"))
+    for kind, alias in (("I2C", "I2C_MAIN"), ("SPI", "SPI_MAIN")):
+        if len(by_kind.get(kind, [])) == 1:
+            b = by_kind[kind][0]
+            typ = {"I2C": "I2cBus", "SPI": "SpiBus"}[kind]
+            out.append(col(f"constexpr vr::{typ} {alias} = {kind}{b.num}_BUS;", "the only one in the .ioc"))
+    out += ["}  // namespace pins", ""]
+    return "\n".join(out), warns
+
+
+def table_max(ioc: Ioc, kind: str) -> int:
+    nums = [n for (k, n) in ioc.buses if k == kind]
+    return max(nums) + 1 if nums else 1
+
+
+def render_ioc_h(ioc: Ioc) -> str:
+    rx_mask = sum(1 << b.num for (k, _), b in ioc.buses.items() if k == "UART" and uart_rx_ok(b))
+    exti_mask = 0
+    for p in ioc.pins:
+        if p.signal.startswith("GPXTI") and (p.pid & 15) in ioc.exti_irq:
+            exti_mask |= 1 << (p.pid & 15)
+    tb = ioc.get("NVIC.TimeBase", "SysTick_IRQn") or "SysTick_IRQn"
+    return "\n".join([
+        f"// Generated by tools/ioc.py from {ioc.path.name}. Do not edit. Contract: src/backends/stm32cube_ioc.cpp",
+        "#pragma once",
+        '#include "main.h"',
+        f"#define VR_IOC_I2C_MAX {table_max(ioc, 'I2C')}",
+        f"#define VR_IOC_SPI_MAX {table_max(ioc, 'SPI')}",
+        f"#define VR_IOC_UART_MAX {table_max(ioc, 'UART')}",
+        f"#define VR_IOC_UART_RX_MASK 0x{rx_mask:X}u   // UARTs whose RX vr::Uart may use: USART interrupt on, no DMA RX",
+        f"#define VR_IOC_EXTI_MASK 0x{exti_mask:X}u     // EXTI lines with a labelled pin and the NVIC vector on",
+        f"#define VR_IOC_TIMEBASE_SYSTICK {1 if ioc.timebase_systick else 0}      // HAL tick source: {tb}",
+        "#ifdef __cplusplus",
+        'extern "C" {',
+        "#endif",
+        "extern I2C_HandleTypeDef* const vr_ioc_i2c[VR_IOC_I2C_MAX];",
+        "#if defined(HAL_SPI_MODULE_ENABLED)",
+        "extern SPI_HandleTypeDef* const vr_ioc_spi[VR_IOC_SPI_MAX];",
+        "#endif",
+        "extern UART_HandleTypeDef* const vr_ioc_uart[VR_IOC_UART_MAX];",
+        "extern UART_HandleTypeDef* const vr_ioc_log_uart;",
+        "#ifdef __cplusplus",
+        "}",
+        "#endif",
+        ""])
+
+
+def render_ioc_c(ioc: Ioc, log_uart: int | None) -> str:
+    out = [f"// Generated by tools/ioc.py from {ioc.path.name}. Do not edit.",
+           '#include "verino_ioc.h"', ""]
+    def table(kind, ctype, name, guard=None):
+        buses = [ioc.buses[key] for key in sorted(ioc.buses) if key[0] == kind]
+        lines = []
+        if guard:
+            lines.append(f"#if defined({guard})")
+        for b in buses:
+            lines.append(f"extern {ctype} {b.handle};")
+        init = ", ".join(f"[{b.num}] = &{b.handle}" for b in buses) or "0"
+        lines.append(f"{ctype}* const {name}[VR_IOC_{kind}_MAX] = {{{init}}};")
+        if guard:
+            lines.append("#endif")
+        return lines
+    out += table("I2C", "I2C_HandleTypeDef", "vr_ioc_i2c") + [""]
+    out += table("SPI", "SPI_HandleTypeDef", "vr_ioc_spi", "HAL_SPI_MODULE_ENABLED") + [""]
+    out += table("UART", "UART_HandleTypeDef", "vr_ioc_uart") + [""]
+    if log_uart is not None and ("UART", log_uart) in ioc.buses:
+        out.append(f"UART_HandleTypeDef* const vr_ioc_log_uart = &huart{log_uart};")
+    else:
+        out.append("UART_HandleTypeDef* const vr_ioc_log_uart = 0;  /* no console: tools/ioc.py gen --log-uart N */")
+    return "\n".join(out) + "\n"
+
+
+def patch_main(text: str) -> tuple[str, list[str]]:
+    """Insert the prototype and the call into USER CODE blocks; idempotent."""
+    notes = []
+    if PROTO not in text:
+        m = re.search(r"/\*\s*USER CODE BEGIN PFP\s*\*/\n", text)
+        if not m:
+            raise SystemExit("main.c has no '/* USER CODE BEGIN PFP */' block")
+        text = text[: m.end()] + PROTO + "\n" + text[m.end():]
+        notes.append("main.c: prototype added in USER CODE PFP")
+    if CALL not in text:
+        m = re.search(r"\n([ \t]*)/\*\s*USER CODE END 2\s*\*/", text)
+        if not m:
+            raise SystemExit("main.c has no '/* USER CODE END 2 */' line")
+        text = text[: m.start()] + "\n" + m.group(1) + CALL + text[m.start():]
+        notes.append("main.c: vr_app_main() call added at the end of USER CODE 2 (after your init code)")
+    return text, notes
+
+
+def locations(ioc: Ioc) -> tuple[Path, Path]:
+    base = ioc.path.parent
+    src = base / (ioc.get("ProjectManager.MainLocation") or "Core/Src")
+    for name in ("Inc", "inc", "include"):  # CubeMX: Core/Src + Core/Inc; PlatformIO: src + include
+        if (src.parent / name).is_dir():
+            return src, src.parent / name
+    return src, (src.parent / "Inc" if src.name == "Src" else src)
+
+
+def write_if_changed(path: Path, text: str) -> bool:
+    if path.is_file() and path.read_text() == text:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return True
+
+
+def gen(ioc: Ioc, log_uart: int | None, patch: bool) -> list[str]:
+    src, inc = locations(ioc)
+    report = list(ioc.warnings)
+    pins_h, warns = render_pins_h(ioc)
+    report += warns
+    for path, text in ((inc / "pins.h", pins_h), (inc / "verino_ioc.h", render_ioc_h(ioc)),
+                       (src / "verino_ioc.c", render_ioc_c(ioc, log_uart))):
+        report.append(f"{'wrote' if write_if_changed(path, text) else 'unchanged'} {path.relative_to(ioc.path.parent)}")
+    for (k, n), b in sorted(ioc.buses.items()):
+        if k == "UART" and "RX" in b.pins and not uart_rx_ok(b):
+            report.append(f"USART{n} RX is not available to vr::Uart ({'DMA RX in the .ioc' if b.dma_rx else 'enable the USART global interrupt in NVIC'})")
+    if log_uart is None:
+        report.append("no log console: vr::log prints nothing (choose one with --log-uart N)")
+    if not ioc.timebase_systick:
+        report.append(f"HAL tick from {ioc.get('NVIC.TimeBase')}: vr::micros uses the DWT cycle counter (Cortex-M3/M4/M7) instead of SysTick")
+    if patch:
+        main_c = src / "main.c"
+        if main_c.is_file():
+            text, notes = patch_main(main_c.read_text())
+            if notes:
+                main_c.write_text(text)
+            report += notes or ["main.c: already patched"]
+        else:
+            report.append(f"{main_c} not found: call vr_app_main() from your main() after MX_*_Init()")
+    return report
+
+
+INI = """; Generated by tools/ioc.py init from {ioc}: a CubeMX / STM32CubeIDE project built with PlatformIO.
+; CubeMX owns Core/ (HAL config, clock, init, startup, system file); Verino adds pins.h,
+; verino_ioc.[ch] and one call in main.c. Re-run `python tools/ioc.py gen {ioc}` after CubeMX changes.
+[platformio]
+src_dir = {src}
+
+[env:{env}]
+platform = ststm32
+board = {board}
+framework = stm32cube
+platform_packages = platformio/toolchain-gccarmnoneeabi@~1.120301.0
+board_build.stm32cube.custom_config_header = yes
+board_build.stm32cube.custom_system_setup = yes
+{ldscript}custom_verino_pins = ioc
+build_flags = -I{inc}
+lib_deps = {verino}
+extra_scripts = pre:tools/verino_pre.py
+"""
+
+
+def init(ioc: Ioc, board: str, log_uart: int | None, verino: str) -> list[str]:
+    base = ioc.path.parent
+    report = gen(ioc, log_uart, True)
+    src, inc = locations(ioc)
+    lds = sorted(base.glob("*_FLASH.ld"))
+    tools = base / "tools"
+    tools.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "tools" / "verino_pre.py", tools / "verino_pre.py")
+    report.append("copied tools/verino_pre.py")
+    ini = base / "platformio.ini"
+    if ini.exists():
+        report.append("platformio.ini exists: left unchanged")
+    else:
+        ini.write_text(INI.format(
+            ioc=ioc.path.name, src=src.parent.relative_to(base).as_posix() if src.name == "Src" else src.relative_to(base).as_posix(),
+            env=re.sub(r"\W", "_", (ioc.get("ProjectManager.ProjectName") or "app").lower()), board=board,
+            ldscript=f"board_build.ldscript = {lds[0].name}\n" if lds else "",
+            inc=inc.relative_to(base).as_posix(), verino=verino))
+        report.append("wrote platformio.ini")
+    if src.name == "Src" and (src.parent / "Startup").is_dir():
+        report.append(f"startup file in {src.parent.name}/Startup is compiled because src_dir = {src.parent.name}")
+    return report
+
+
+def show(ioc: Ioc) -> dict:
+    return {
+        "mcu": ioc.get("Mcu.UserName"), "family": ioc.family, "cubemx": ioc.get("MxCube.Version"),
+        "timebase": ioc.get("NVIC.TimeBase", "SysTick_IRQn"),
+        "gpio": [{"pin": p.name, "label": p.label, "signal": p.signal} for p in ioc.pins if p.label],
+        "buses": [{"bus": f"{k}{n}", "handle": b.handle, "pins": {r: p.name for r, p in b.pins.items()},
+                   **({"irq": b.irq, "dma_rx": b.dma_rx, "vr_uart_rx": uart_rx_ok(b)} if k == "UART" else {})}
+                  for (k, n), b in sorted(ioc.buses.items())],
+        "exti_irq": sorted(ioc.exti_irq), "warnings": ioc.warnings,
+    }
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("gen", "init", "show"):
+        p = sub.add_parser(name)
+        p.add_argument("ioc", type=Path)
+        if name != "show":
+            p.add_argument("--log-uart", type=int, help="USART/UART number for vr::log (default: none)")
+        if name == "gen":
+            p.add_argument("--no-patch", action="store_true", help="do not touch main.c")
+        if name == "init":
+            p.add_argument("--board", required=True, help="PlatformIO board id with the same product line")
+            p.add_argument("--verino", default="https://github.com/muskec06/verino.git", help="lib_deps entry for Verino")
+        if name == "show":
+            p.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    ioc = parse(a.ioc.resolve())
+    if a.cmd == "show":
+        data = show(ioc)
+        print(json.dumps(data, indent=2) if a.json else "\n".join(f"{k}: {v}" for k, v in data.items()))
+        return 0
+    if a.log_uart is not None and ("UART", a.log_uart) not in ioc.buses:
+        print(f"error: USART{a.log_uart} is not enabled in {ioc.path.name}", file=sys.stderr)
+        return 2
+    report = gen(ioc, a.log_uart, not a.no_patch) if a.cmd == "gen" else init(ioc, a.board, a.log_uart, a.verino)
+    print("\n".join(report))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -64,7 +64,18 @@ def find_families(env):
         pass
     candidates = [here.parent / "chipdata" / "families.json"] if here else []
     libdeps = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env.subst("$PIOENV")
-    candidates += sorted(libdeps.glob("*/chipdata/families.json")) if libdeps.is_dir() else []
+    if libdeps.is_dir():
+        candidates += sorted(libdeps.glob("*/chipdata/families.json"))   # installed from git/registry
+        for link in sorted(libdeps.glob("*.pio-link")):                  # lib_deps = symlink://...
+            try:
+                uri = json.loads(link.read_text())["spec"]["uri"]
+            except (ValueError, KeyError):
+                continue
+            if uri.startswith("symlink://"):
+                target = Path(uri[len("symlink://"):])
+                if not target.is_absolute():
+                    target = Path(env.subst("$PROJECT_DIR")) / target
+                candidates.append(target / "chipdata" / "families.json")
     for c in candidates:
         if c.is_file():
             return strip_comments(json.loads(c.read_text())["stm32"]), str(c)
@@ -118,9 +129,12 @@ if "stm32cube" in frameworks:
         target.write_text(text)
     defines = [("VR_MODE_IOC", 1)] if mode == "ioc" else []
     env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=stm["cxxflags"], CPPDEFINES=defines, CPPPATH=[str(gen)])  # noqa: F821
-    known = board_id in stm["boards"]
+    if mode == "ioc":
+        board_note = "clock and console from CubeMX"
+    else:
+        board_note = "known" if board_id in stm["boards"] else "unknown (HSI clock, console USART1)"
     print(f"verino: stm32cube {line}, cpu={cpu}, fpu={'on' if fpu else 'off'}, pins={mode}, "
-          f"board={'known' if known else 'unknown (HSI clock, console USART1)'}, data={source}")
+          f"board={board_note}, data={source}")
     if mode != "ioc" and line not in stm["standalone"]:
         print(f"verino: {line} needs CubeMX mode (custom_verino_pins = ioc); the build will stop at vr_hal.h")
 elif "espidf" in frameworks:
