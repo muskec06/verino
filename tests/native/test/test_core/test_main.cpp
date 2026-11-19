@@ -126,7 +126,10 @@ static void test_begin_starts_all_and_names_failures() {
   TEST_ASSERT_EQUAL(1, a.calls);
   TEST_ASSERT_EQUAL(1, b.calls);
   TEST_ASSERT_EQUAL(1, c.calls);  // a failure does not stop the others
-  TEST_ASSERT_EQUAL_STRING("[E] BAD failed to start\n", native::log_text());
+  TEST_ASSERT_EQUAL_STRING(
+      "[I] VR_SELFTEST GOOD PASS\n[I] VR_SELFTEST BAD FAIL\n[E] BAD failed to start\n"
+      "[I] VR_SELFTEST GOOD PASS\n",
+      native::log_text());
   TEST_ASSERT_TRUE(vr::begin(a, c));
 }
 

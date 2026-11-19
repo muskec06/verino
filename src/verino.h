@@ -81,7 +81,7 @@ class I2cDevice {
  public:
   constexpr I2cDevice(I2c& bus, uint8_t addr) : bus_(bus), addr_(addr) {}
   Err write(const uint8_t* data, size_t n) { return bus_.write(addr_, data, n); }
-  Err write_reg(uint8_t reg, uint8_t v) { uint8_t b[2] = {reg, v}; return bus_.write(addr_, b, 2); }
+  Err write_reg(uint8_t reg, uint8_t v) { const uint8_t b[2] = {reg, v}; return bus_.write(addr_, b, 2); }
   Err read_reg(uint8_t reg, uint8_t* buf, size_t n) { return bus_.write_read(addr_, &reg, 1, buf, n); }
  private:
   I2c& bus_;
@@ -187,12 +187,37 @@ void error(const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);
 }  // namespace log
 
-// Start drivers together: if (!vr::begin(oled, env)) ...  Logs the name of each driver that fails.
+// Machine-readable result line for test rigs, emulators and the verino skill's upload step:
+// "VR_SELFTEST <name> PASS|FAIL". vr::begin() writes one per driver. -DVR_SELFTEST=0 drops them.
+#ifndef VR_SELFTEST
+#define VR_SELFTEST 1
+#endif
+inline void selftest(const char* name, bool ok) {
+#if VR_SELFTEST
+  log::info("VR_SELFTEST %s %s", name, ok ? "PASS" : "FAIL");
+#else
+  (void)name;
+  (void)ok;
+#endif
+}
+
+namespace detail {
+template <class T>
+bool begin_one(T& t) {
+  bool ok = t.begin();
+  selftest(T::kName, ok);
+  if (!ok) log::error("%s failed to start", T::kName);
+  return ok;
+}
+}  // namespace detail
+
+// Start drivers together: if (!vr::begin(oled, env)) ...  Every driver is started even after a
+// failure; each failing one is logged by name.
 template <class... D>
 bool begin(D&... d) {
   static_assert(sizeof...(D) > 0, "vr::begin needs at least one driver");
   bool ok = true;
-  ((d.begin() ? void() : (log::error("%s failed to start", D::kName), ok = false, void())), ...);
+  ((ok = detail::begin_one(d) && ok), ...);
   return ok;
 }
 

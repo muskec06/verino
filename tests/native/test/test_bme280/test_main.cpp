@@ -47,7 +47,7 @@ static void test_wrong_chip_id_fails_by_name() {
   Bme280 env{bus, 0x76};
   native::script_load("R 76 D0 > 58\n");  // a BMP280 answers 0x58
   TEST_ASSERT_FALSE(vr::begin(env));
-  TEST_ASSERT_EQUAL_STRING("[E] BME280 failed to start\n", native::log_text());
+  TEST_ASSERT_EQUAL_STRING("[I] VR_SELFTEST BME280 FAIL\n[E] BME280 failed to start\n", native::log_text());
 }
 
 static void test_missing_device() {
