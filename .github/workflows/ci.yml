@@ -40,6 +40,20 @@ jobs:
         working-directory: tests/native
         run: pio test -e native
 
+  families:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-families-${{ hashFiles('tests/families/platformio.ini') }}
+      - run: pip install platformio
+      - name: stand-alone builds outside the supported lines stop with the CubeMX hint
+        run: tests/families/expect_fail.sh
+
   build:
     runs-on: ubuntu-latest
     strategy:
@@ -51,6 +65,9 @@ jobs:
           - {project: examples/buses, env: blackpill_f411ce}
           - {project: examples/buses, env: esp32dev}
           - {project: tests/cubemx_f411, env: blackpill_f411ce_ioc}   # CubeMX mode backend
+          - {project: tests/families, env: nucleo_f411re}             # HSI clock, console USART2
+          - {project: tests/families, env: g0_ioc}                    # CubeMX mode on G0
+          - {project: tests/families, env: l4_ioc}                    # CubeMX mode on L4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
