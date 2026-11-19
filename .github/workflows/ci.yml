@@ -89,6 +89,9 @@ jobs:
           - {project: examples/weather, env: blackpill_f411ce}
           - {project: examples/weather, env: nucleo_f411re}
           - {project: examples/weather, env: esp32dev}
+          - {project: examples/analog, env: blackpill_f411ce}
+          - {project: examples/analog, env: nucleo_f411re}
+          - {project: examples/analog, env: esp32dev}
           - {project: examples/buses, env: blackpill_f411ce}
           - {project: examples/buses, env: esp32dev}
           - {project: tests/cubemx_f411, env: blackpill_f411ce_ioc}   # CubeMX mode backend

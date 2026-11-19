@@ -19,6 +19,8 @@ struct PinState {
   bool configured = false;
   PinMode mode = Input;
   bool level = false;
+  bool analog = false, analog_busy = false;   // AnalogIn::begin() ran; reads fail
+  uint16_t mv = 0;
   Pin::Callback fall = nullptr, rise = nullptr;
   void* fall_ctx = nullptr;
   void* rise_ctx = nullptr;
@@ -169,6 +171,24 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
 }
 
 Err I2c::begin() { return Err::Ok; }
+Err AnalogIn::begin() {
+  st().pins[pin_].analog = true;
+  channel_ = 0;
+  return Err::Ok;
+}
+
+std::optional<uint16_t> AnalogIn::read_mv() {
+  const PinState& p = st().pins[pin_];
+  if (!p.analog || p.analog_busy) return std::nullopt;
+  return p.mv > 3300 ? uint16_t(3300) : p.mv;
+}
+
+std::optional<uint16_t> AnalogIn::read_raw() {
+  auto mv = read_mv();
+  if (!mv) return std::nullopt;
+  return uint16_t((uint32_t(*mv) * 4095u + 1650u) / 3300u);
+}
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   return transfer(I2cWrite, addr, d, n, nullptr, 0);
 }
@@ -242,6 +262,8 @@ void advance_ms(uint32_t ms) { st().us += ms * 1000; }
 bool pin_configured(PinId id) { return st().pins[id].configured; }
 PinMode pin_mode(PinId id) { return st().pins[id].mode; }
 bool pin_level(PinId id) { return st().pins[id].level; }
+void analog_set_mv(PinId id, uint16_t mv) { st().pins[id].mv = mv; }
+void analog_unavailable(PinId id, bool busy) { st().pins[id].analog_busy = busy; }
 void drive(PinId id, bool level) {
   PinState& p = st().pins[id];
   bool old = p.level;

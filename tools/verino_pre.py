@@ -46,7 +46,8 @@ FALLBACK = {
         "STM32U5": {"hal": "stm32u5xx_hal.h", "i2c": "v2"},
         "STM32WB": {"hal": "stm32wbxx_hal.h", "i2c": "v2"},
     },
-    "standalone": {"STM32F411xE": {"af": "f411", "sysclk_hz": 100000000}},
+    "standalone": {"STM32F411xE": {"af": "f411", "sysclk_hz": 100000000,
+                                   "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300}},
     "boards": {
         "blackpill_f411ce": {"log_uart": 1, "hse_hz": 25000000},
         "nucleo_f411re": {"log_uart": 2, "hse_hz": 0},
@@ -190,6 +191,8 @@ def hal_header(stm, line, board_id, mode):
     out += [f'#define VR_STM32_AF_HEADER "stm32_af_{sa["af"]}.h"',
             f"#define VR_SYSCLK_HZ {sa['sysclk_hz']}u",
             f"#define VR_HSE_HZ {b.get('hse_hz', 0)}u   // 0: internal HSI",
+            f"#define VR_VREFINT_CAL_ADDR {sa['vrefint_cal_addr']}u   // factory VREFINT reading (uint16_t)",
+            f"#define VR_VREFINT_CAL_MV {sa['vrefint_cal_mv']}u      // VDDA during that reading",
             "#ifndef VR_LOG_UART_PORT",
             f"#define VR_LOG_UART_PORT {b.get('log_uart', 1)}",
             "#endif"]

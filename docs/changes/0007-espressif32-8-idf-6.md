@@ -22,15 +22,20 @@
 3. **One fix, in our pre-script.** The pin solver's checker file lived in `$BUILD_DIR/verino/`; espressif32 8.x
    recreates the build folder on the first configure, so the file written by the first build was gone. It now
    lives in `.pio/verino/<env>/pins.check.yaml`, and the solver also runs when that file is missing.
-4. **Size.** ESP-IDF 6.1 costs about 4.5 KB more: plain ESP-IDF blink 150 311 → 154 831 B, Verino blink
-   153 383 → 157 903 B (the same +4 520 B), weather 173 679 → 178 763 B. Verino's own share is unchanged.
-   Arduino-ESP32 3.3 (same platform): blink +14 335 B, weather −545 B. `bench/size/results.json` holds the
-   new numbers.
+4. **Size: ESP-IDF 6.1 is smaller.** Plain ESP-IDF blink 150 311 → 131 863 B, Verino blink 153 383 →
+   135 159 B, weather 173 711 → 157 555 B (both IDFs measured from `sdkconfig.defaults`, 2026-11-19).
+   Verino's own share stays about 3.3 KB over plain ESP-IDF. Arduino-ESP32 3.3 (same platform): blink
+   +14 335 B, weather −477 B. `bench/size/results.json` holds the new numbers.
+5. **Correction (same day).** The first version of this note said "IDF 6.1 costs about 4.5 KB more". That
+   measurement was wrong: ESP-IDF reuses an existing `sdkconfig.<env>` and only adds new options, so the
+   builds ran with the settings that IDF 5.5 had generated. `bench/size/run.py` and verino-drivers
+   `tests/hw/run.sh` now delete the generated file before measuring.
 
 ## Impact
 
 - `espressif32@8.0.0` in the template, the examples, the size benchmark and verino-drivers `tests/hw`.
 - D-005 updated. The hardware check (A-12) runs on IDF 6.1.
+- Generated `sdkconfig.<env>` files must not survive an IDF change; the measuring scripts remove them.
 
 ## Questions for the design session
 

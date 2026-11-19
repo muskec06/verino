@@ -252,6 +252,78 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
   return map(HAL_I2C_Master_Receive(h, uint16_t(addr << 1), r, uint16_t(rn), kBusTimeoutMs));
 }
 
+// --- ADC1: one-shot, software start, 480-cycle sampling (ADCCLK = PCLK2 / 4 = 25 MHz: 19 us; the
+// datasheet asks at least 10 us for VREFINT, T_S_vrefint). Inputs from the generated table (kind 4).
+namespace {
+ADC_HandleTypeDef g_adc;
+bool g_adc_ready = false;
+
+bool adc_init() {
+  if (g_adc_ready) return true;
+  __HAL_RCC_ADC1_CLK_ENABLE();
+  g_adc.Instance = ADC1;
+  g_adc.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV4;
+  g_adc.Init.Resolution = ADC_RESOLUTION_12B;
+  g_adc.Init.ScanConvMode = DISABLE;
+  g_adc.Init.ContinuousConvMode = DISABLE;
+  g_adc.Init.DiscontinuousConvMode = DISABLE;
+  g_adc.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  g_adc.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  g_adc.Init.DataAlign = ADC_DATAALIGN_RIGHT;
+  g_adc.Init.NbrOfConversion = 1;
+  g_adc.Init.DMAContinuousRequests = DISABLE;
+  g_adc.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  g_adc_ready = HAL_ADC_Init(&g_adc) == HAL_OK;
+  return g_adc_ready;
+}
+
+std::optional<uint16_t> adc_convert(uint32_t channel) {
+  ADC_ChannelConfTypeDef c{};
+  c.Channel = channel;
+  c.Rank = 1;
+  c.SamplingTime = ADC_SAMPLETIME_480CYCLES;
+  if (HAL_ADC_ConfigChannel(&g_adc, &c) != HAL_OK || HAL_ADC_Start(&g_adc) != HAL_OK) return std::nullopt;
+  bool ok = HAL_ADC_PollForConversion(&g_adc, 5) == HAL_OK;
+  uint16_t v = uint16_t(HAL_ADC_GetValue(&g_adc));
+  HAL_ADC_Stop(&g_adc);
+  return ok ? std::optional<uint16_t>(v) : std::nullopt;
+}
+}  // namespace
+
+Err AnalogIn::begin() {
+  for (const stm32::Af& a : stm32::kAf) {
+    if (a.kind == 4 && a.num == 1 && a.pin == pin_) {
+      clock_on(pin_);
+      GPIO_InitTypeDef g{};
+      g.Pin = mask(pin_);
+      g.Mode = GPIO_MODE_ANALOG;
+      g.Pull = GPIO_NOPULL;
+      HAL_GPIO_Init(port(pin_), &g);
+      if (!adc_init()) return Err::Busy;
+      unit_ = 1;
+      channel_ = a.slot;
+      return Err::Ok;
+    }
+  }
+  log::error("P%c%u has no ADC input", char('A' + (pin_ >> 4)), pin_ & 15u);
+  return Err::Invalid;
+}
+
+std::optional<uint16_t> AnalogIn::read_raw() {
+  if (channel_ == 0xFF) return std::nullopt;
+  return adc_convert(channel_);
+}
+
+// V_pin = VDDA_cal * VREFINT_CAL * raw / (VREFINT_raw * 4095): VDDA is measured, not assumed 3.3 V
+// (datasheet, "Internal reference voltage calibration values"; address and VDDA in vr_hal.h).
+std::optional<uint16_t> AnalogIn::read_mv() {
+  auto raw = read_raw();
+  auto ref = adc_convert(ADC_CHANNEL_VREFINT);
+  if (!raw || !ref || *ref == 0) return std::nullopt;
+  uint32_t cal = *reinterpret_cast<const volatile uint16_t*>(uintptr_t(VR_VREFINT_CAL_ADDR));
+  return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * *raw) / (uint64_t(*ref) * 4095u));
+}
+
 Err Spi::begin() {
   uint8_t n = bus_.port;
   if (!spi_instance(n)) return Err::Invalid;

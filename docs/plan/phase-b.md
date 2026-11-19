@@ -1,7 +1,33 @@
 # Phase B — Hardware features and wider reach
 
 <!-- Source: design document v0.4, sections "Hardware features" and "Phase B scope" (19 Nov 2026).
-     Not started; tasks get IDs and acceptance checks when phase A closes (gate A). -->
+     Opened 2026-11-19 with A-12 (hardware check) deferred by the maintainer; its kit is ready
+     (docs/hw-check.md). Each task: Core API + every backend + native simulation + host tests + an
+     example that builds for BlackPill, Nucleo-F411RE and ESP32. -->
+
+## Tasks
+
+- [x] **B-01 `vr::AnalogIn`.** `read_raw()` (12 bit everywhere), calibrated `read_mv()`: ESP32 `esp_adc`
+  one-shot + eFuse calibration (curve or line fitting, 12 dB), STM32 ADC1 against the factory VREFINT reading;
+  ADC inputs generated from stm32-data into the pin table; native `analog_set_mv` / `analog_unavailable`;
+  `examples/analog`. CubeMX mode refuses at `begin()` until B-02.
+  - Done 2026-11-19: 3 host tests; example 8 880 B (BlackPill), 8 844 B (Nucleo), 143 371 B (ESP32).
+- [ ] **B-02 CubeMX ADC handles.** `tools/ioc.py` exports ADC handles and channel ranks; `AnalogIn` in CubeMX mode
+  converts on the CubeMX handle without reconfiguring it.
+- [ ] **B-03 `vr::Pwm`.** `set_duty_permille`, frequency per timer; STM32 timer channels generated from stm32-data;
+  ESP32 LEDC; the pin solver groups channels that share a timer.
+- [ ] **B-04 `vr::Counter` / `vr::Encoder`.** 32-bit with overflow handled inside; ESP32 PCNT (not on C3), STM32
+  timer encoder mode.
+- [ ] **B-05 `vr::Timer`.** Periodic callback in interrupt context; ESP32 gptimer, STM32 basic timers.
+- [ ] **B-06 `vr::AnalogOut`.** ESP32/S2 DAC, compile-time error elsewhere (F411, S3, C3, C6).
+- [ ] **B-07 Capability table.** `chipdata/` per chip from ESP-IDF `soc_caps.h` and stm32-data; the pin solver uses it
+  (ADC2 + Wi-Fi warning, shared timers).
+- [ ] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +
+  idle detection.
+- [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
+
+## Order of work (from the design document)
+
 
 Order of work:
 

@@ -21,6 +21,11 @@ bool pin_level(PinId id);              // output latch or driven input level
 void drive(PinId id, bool level);      // set an input level; fires on_falling/on_rising
                                        // (held back while a vr::NoIrq lives, like a masked IRQ)
 
+// Simulated ADC: every pin has an input, 12 bit, full scale 3300 mV (VDDA). read_raw() returns
+// round(mv * 4095 / 3300), read_mv() the voltage set here, cut at 3300 mV.
+void analog_set_mv(PinId id, uint16_t mv);
+void analog_unavailable(PinId id, bool busy);   // reads fail, like ESP32 ADC2 while Wi-Fi uses it
+
 // Bus replay script. One transaction per line, hex bytes, '#' starts a comment.
 //   I2C, address first:
 //     W 76 F4 27            write F4 27 to 0x76

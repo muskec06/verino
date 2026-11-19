@@ -85,10 +85,12 @@
       }
     },
     "standalone": {
-      "_comment": "Product lines the stand-alone backend supports (clock tree + AF table). Everything else uses CubeMX mode.",
+      "_comment": "Product lines the stand-alone backend supports (clock tree + AF table). Everything else uses CubeMX mode. vrefint_cal_addr / vrefint_cal_mv: the factory VREFINT reading and the VDDA it was taken at (datasheet, 'Internal reference voltage calibration values'), for calibrated vr::AnalogIn::read_mv().",
       "STM32F411xE": {
         "af": "f411",
-        "sysclk_hz": 100000000
+        "sysclk_hz": 100000000,
+        "vrefint_cal_addr": "0x1FFF7A2A",
+        "vrefint_cal_mv": 3300
       }
     },
     "boards": {

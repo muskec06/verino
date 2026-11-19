@@ -52,6 +52,11 @@ def parse_sizes(log: str) -> dict:
 
 
 def build(project: str, env: str, log_dir: Path) -> dict:
+    # ESP-IDF reuses an existing sdkconfig.<env> and only adds new options to it, so a file left by an
+    # older IDF would carry its settings into the measurement. Start from sdkconfig.defaults every time.
+    stale = ROOT / project / f"sdkconfig.{env}"
+    if stale.is_file():
+        stale.unlink()
     r = subprocess.run(["pio", "run", "-d", str(ROOT / project), "-e", env], capture_output=True, text=True)
     log = r.stdout + r.stderr
     (log_dir / f"{project.replace('/', '_')}-{env}.log").write_text(log)

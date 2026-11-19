@@ -28,14 +28,15 @@ Flash / RAM in bytes, 2026-11-19 (before v0.1.0; ESP32 on espressif32 8.0.0 / ES
 | Program | Board | Verino | Arduino | CubeMX + HAL | ESP-IDF | Verino vs Arduino (flash) |
 | --- | --- | --- | --- | --- | --- | --- |
 | weather | blackpill_f411ce | 14 356 / 1 988 | 39 500 / 1 848 | 31 660 / 2 100 | — | 36 % |
-| weather | esp32dev | 178 791 / 15 076 | 308 640 / 24 252 | — | — | 58 % |
+| weather | esp32dev | 157 555 / 15 232 | 308 640 / 24 252 | — | — | 51 % |
 | blink | blackpill_f411ce | 7 004 / 616 | 9 936 / 876 | 3 364 / 44 | — | 70 % |
-| blink | esp32dev | 157 903 / 13 792 | 254 172 / 22 100 | — | 154 831 / 13 016 | 62 % |
+| blink | esp32dev | 135 159 / 13 952 | 254 172 / 22 100 | — | 131 863 / 13 160 | 53 % |
 
 Reading it: on the STM32 the full app is about a third of the Arduino build and under half of the
 CubeMX + HAL one, but Verino's fixed cost (blink) is about 3.6 KB above a bare HAL blink. The
 symbol sizes (`arm-none-eabi-nm --size-sort`) show where it goes: the log UART (HAL UART driver and
 Verino's UART setup, ~1.3 KB), the formatter (`vr::vformat` and float conversion, ~1 KB), pin
 routing and the EXTI dispatcher; the clock setup is in both. On the ESP32 Verino adds about 3 KB to
-plain ESP-IDF. Moving from ESP-IDF 5.5 to 6.1 added 4 520 B to both the plain ESP-IDF and the
-Verino blink (change note 0007).
+plain ESP-IDF. Moving from ESP-IDF 5.5 to 6.1 made the ESP32 builds 16-18 KB smaller (change note
+0007). `run.py` deletes each generated `sdkconfig.<env>` before building: ESP-IDF would otherwise keep
+the settings of whichever IDF version created it.

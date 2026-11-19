@@ -316,3 +316,16 @@ decisions:
       - grep: {paths: [src/verino.h], pattern: "VR_I2C_TRACE"}
       - grep: {paths: [tools/hwcheck.py], pattern: "--confirm"}
       - file: {path: tests/test_hwcheck.py}
+
+  - id: D-035
+    title: "vr::AnalogIn: read_raw() is 12 bit on every chip, read_mv() is calibrated (ESP32 eFuse via esp_adc, STM32 factory VREFINT); ADC inputs come from stm32-data, never hand-written; CubeMX mode refuses until the ioc tool exports ADC handles (B-02)"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "class AnalogIn"}
+      - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "ADC1 PA0 IN0"}
+      - grep: {paths: [tools/update_stm32_af.py], pattern: "\"ADC\": 4"}
+      - grep: {paths: [src/backends/espidf.cpp], pattern: "adc_cali_raw_to_voltage"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_VREFINT_CAL_ADDR"}
+      - file: {path: tests/native/test/test_analog/test_main.cpp}
+      - file: {path: examples/analog/platformio.ini}

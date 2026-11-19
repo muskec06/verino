@@ -51,6 +51,25 @@ class Pin {
   detail::AutoBegin reg_;
 };
 
+// Analog input, one-shot conversions. read_raw(): 12-bit (0..4095) on every chip. read_mv(): the
+// pin voltage, calibrated: ESP32 with the eFuse calibration of esp_adc (12 dB attenuation, about
+// 0..3100 mV), STM32 against the factory VREFINT reading (0..VDDA). ESP32: ADC2 pins return nullopt
+// while Wi-Fi uses ADC2 (the pin solver warns about them). Not for interrupt context.
+class AnalogIn {
+ public:
+  explicit AnalogIn(PinId pin) : pin_(pin), reg_(&thunk, this) {}
+  AnalogIn(const AnalogIn&) = delete;
+  AnalogIn& operator=(const AnalogIn&) = delete;
+  Err begin();                          // fails (with a log line) on a pin without an ADC input
+  std::optional<uint16_t> read_raw();
+  std::optional<uint16_t> read_mv();
+ private:
+  static bool thunk(void* p) { return static_cast<AnalogIn*>(p)->begin() == Err::Ok; }
+  PinId pin_;
+  uint8_t unit_ = 0, channel_ = 0xFF;   // backend's ADC unit and channel after begin()
+  detail::AutoBegin reg_;
+};
+
 // Bus descriptors come from the generated pins.h: the peripheral number plus its pins.
 // ESP32 routes any pin through the GPIO matrix; STM32 checks the pins against its AF table
 // (stand-alone mode) or uses the CubeMX handle for the peripheral number (CubeMX mode).

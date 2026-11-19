@@ -130,6 +130,15 @@ Err I2c::begin() {                       // MX_I2Cx_Init() did the work
   g_i2c_lock[bus_.port].create();
   return Err::Ok;
 }
+// AnalogIn in CubeMX mode needs the ADC handles from tools/ioc.py (phase B, B-02). Until then it
+// refuses at begin() with a log line instead of touching an ADC that CubeMX code may own.
+Err AnalogIn::begin() {
+  log::error("vr::AnalogIn is not available in CubeMX mode yet; use the HAL ADC handle");
+  return Err::Invalid;
+}
+std::optional<uint16_t> AnalogIn::read_raw() { return std::nullopt; }
+std::optional<uint16_t> AnalogIn::read_mv() { return std::nullopt; }
+
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;

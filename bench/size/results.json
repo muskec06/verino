@@ -1,5 +1,5 @@
 {
- "verino": "d2500e3-dirty",
+ "verino": "2b132c7-dirty",
  "date": "2026-11-19",
  "entries": [
   {
@@ -35,8 +35,8 @@
    "board": "esp32dev",
    "project": "examples/weather",
    "env": "esp32dev",
-   "ram": 15076,
-   "flash": 178791
+   "ram": 15232,
+   "flash": 157555
   },
   {
    "program": "weather",
@@ -80,8 +80,8 @@
    "board": "esp32dev",
    "project": "bench/size/verino_blink",
    "env": "esp32dev_blink",
-   "ram": 13792,
-   "flash": 157903
+   "ram": 13952,
+   "flash": 135159
   },
   {
    "program": "blink",
@@ -98,8 +98,8 @@
    "board": "esp32dev",
    "project": "bench/size/espidf_blink",
    "env": "esp32dev_blink",
-   "ram": 13016,
-   "flash": 154831
+   "ram": 13160,
+   "flash": 131863
   }
  ]
 }

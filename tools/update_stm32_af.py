@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KINDS = {"I2C": 1, "SPI": 2, "USART": 3}
+KINDS = {"I2C": 1, "SPI": 2, "USART": 3, "ADC": 4}
 SIGNALS = {  # (kind, signal) -> slot in the bus descriptor
     ("I2C", "SDA"): 0, ("I2C", "SCL"): 1,
     ("SPI", "SCK"): 0, ("SPI", "MOSI"): 1, ("SPI", "MISO"): 2,
@@ -35,10 +35,16 @@ def pin_id(name: str) -> int:
 def rows(chip: dict) -> set[tuple]:
     out = set()
     for p in chip["cores"][0]["peripherals"]:
-        m = re.fullmatch(r"(I2C|SPI|USART)(\d+)", p["name"])
+        m = re.fullmatch(r"(I2C|SPI|USART|ADC)(\d+)", p["name"])
         if not m:
             continue
         kind, num = m.group(1), int(m.group(2))
+        if kind == "ADC":   # analog inputs: slot = channel (INn), no alternate function
+            for x in p.get("pins", []):
+                ch = re.fullmatch(r"IN(\d+)", x["signal"])
+                if ch:
+                    out.add((KINDS[kind], num, int(ch.group(1)), pin_id(x["pin"]), 0, x["pin"]))
+            continue
         for x in p.get("pins", []):
             slot = SIGNALS.get((kind, x["signal"]))
             if slot is not None and "af" in x:
@@ -64,12 +70,14 @@ def main() -> None:
         "#pragma once",
         "#include <stdint.h>",
         "namespace verino::stm32 {",
-        "// kind: 1 I2C, 2 SPI, 3 USART; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX",
+        "// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX,",
+        "// ADC: the input channel (INn; af unused: the pin is set to analog mode)",
         "struct Af { uint8_t kind, num, slot, pin, af; };",
         "constexpr Af kAf[] = {",
     ]
     for k, n, slot, pin, af, pname in sorted(table):
-        lines.append(f"    {{{k}, {n}, {slot}, {pin}, {af}}},".ljust(26) + f"// {kind_name[k]}{n} {pname} AF{af}")
+        note = f"IN{slot}" if kind_name[k] == "ADC" else f"AF{af}"
+        lines.append(f"    {{{k}, {n}, {slot}, {pin}, {af}}},".ljust(26) + f"// {kind_name[k]}{n} {pname} {note}")
     lines += ["};", "}  // namespace verino::stm32", ""]
     out = ROOT / "src" / "backends" / f"stm32_af_{a.family}.h"
     out.write_text("\n".join(lines))

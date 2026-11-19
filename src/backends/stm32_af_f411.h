@@ -3,7 +3,8 @@
 #pragma once
 #include <stdint.h>
 namespace verino::stm32 {
-// kind: 1 I2C, 2 SPI, 3 USART; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX
+// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX,
+// ADC: the input channel (INn; af unused: the pin is set to analog mode)
 struct Af { uint8_t kind, num, slot, pin, af; };
 constexpr Af kAf[] = {
     {1, 1, 0, 23, 4},     // I2C1 PB7 AF4
@@ -56,5 +57,21 @@ constexpr Af kAf[] = {
     {3, 6, 0, 38, 8},     // USART6 PC6 AF8
     {3, 6, 1, 12, 8},     // USART6 PA12 AF8
     {3, 6, 1, 39, 8},     // USART6 PC7 AF8
+    {4, 1, 0, 0, 0},      // ADC1 PA0 IN0
+    {4, 1, 1, 1, 0},      // ADC1 PA1 IN1
+    {4, 1, 2, 2, 0},      // ADC1 PA2 IN2
+    {4, 1, 3, 3, 0},      // ADC1 PA3 IN3
+    {4, 1, 4, 4, 0},      // ADC1 PA4 IN4
+    {4, 1, 5, 5, 0},      // ADC1 PA5 IN5
+    {4, 1, 6, 6, 0},      // ADC1 PA6 IN6
+    {4, 1, 7, 7, 0},      // ADC1 PA7 IN7
+    {4, 1, 8, 16, 0},     // ADC1 PB0 IN8
+    {4, 1, 9, 17, 0},     // ADC1 PB1 IN9
+    {4, 1, 10, 32, 0},    // ADC1 PC0 IN10
+    {4, 1, 11, 33, 0},    // ADC1 PC1 IN11
+    {4, 1, 12, 34, 0},    // ADC1 PC2 IN12
+    {4, 1, 13, 35, 0},    // ADC1 PC3 IN13
+    {4, 1, 14, 36, 0},    // ADC1 PC4 IN14
+    {4, 1, 15, 37, 0},    // ADC1 PC5 IN15
 };
 }  // namespace verino::stm32

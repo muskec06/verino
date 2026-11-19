@@ -10,6 +10,10 @@
 #include "driver/spi_master.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
+#include "esp_adc/adc_oneshot.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "soc/soc_caps.h"
 #include "rom/ets_sys.h"
 #include "rtos_lock.h"
 
@@ -138,6 +142,87 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
   if (!h) return Err::Invalid;
   if (wn == 0) return map(i2c_master_receive(h, r, rn, kBusTimeoutMs));
   return map(i2c_master_transmit_receive(h, w, wn, r, rn, kBusTimeoutMs));
+}
+
+// ADC: one one-shot unit handle and one calibration per ADC unit, shared by every AnalogIn on it.
+// 12 dB attenuation (about 0..3100 mV); results scaled to 12 bit on chips with a wider ADC.
+namespace {
+struct AdcUnit {
+  adc_oneshot_unit_handle_t h = nullptr;
+  adc_cali_handle_t cali = nullptr;
+  bool cali_tried = false;
+};
+AdcUnit g_adc[SOC_ADC_PERIPH_NUM];
+constexpr adc_atten_t kAtten = ADC_ATTEN_DB_12;
+constexpr int kShift = SOC_ADC_RTC_MAX_BITWIDTH > 12 ? SOC_ADC_RTC_MAX_BITWIDTH - 12 : 0;
+
+void adc_calibrate(AdcUnit& u, adc_unit_t unit, adc_channel_t ch) {
+  u.cali_tried = true;
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+  adc_cali_curve_fitting_config_t c{};
+  c.unit_id = unit;
+  c.chan = ch;
+  c.atten = kAtten;
+  c.bitwidth = ADC_BITWIDTH_DEFAULT;
+  if (adc_cali_create_scheme_curve_fitting(&c, &u.cali) != ESP_OK) u.cali = nullptr;
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+  (void)ch;
+  adc_cali_line_fitting_config_t c{};
+  c.unit_id = unit;
+  c.atten = kAtten;
+  c.bitwidth = ADC_BITWIDTH_DEFAULT;
+  if (adc_cali_create_scheme_line_fitting(&c, &u.cali) != ESP_OK) u.cali = nullptr;
+#else
+  (void)unit; (void)ch;
+#endif
+  if (!u.cali) log::info("ADC%u: no eFuse calibration, read_mv() uses the nominal range", unsigned(unit) + 1);
+}
+}  // namespace
+
+Err AnalogIn::begin() {
+  adc_unit_t unit;
+  adc_channel_t ch;
+  if (adc_oneshot_io_to_channel(pin_, &unit, &ch) != ESP_OK) {
+    log::error("GPIO%u has no ADC input", unsigned(pin_));
+    return Err::Invalid;
+  }
+  AdcUnit& u = g_adc[unit];
+  if (!u.h) {
+    adc_oneshot_unit_init_cfg_t cfg{};
+    cfg.unit_id = unit;
+    cfg.ulp_mode = ADC_ULP_MODE_DISABLE;
+    if (adc_oneshot_new_unit(&cfg, &u.h) != ESP_OK) return Err::Busy;
+  }
+  adc_oneshot_chan_cfg_t cc{};
+  cc.atten = kAtten;
+  cc.bitwidth = ADC_BITWIDTH_DEFAULT;
+  if (adc_oneshot_config_channel(u.h, ch, &cc) != ESP_OK) return Err::Invalid;
+  if (!u.cali_tried) adc_calibrate(u, unit, ch);
+  unit_ = uint8_t(unit);
+  channel_ = uint8_t(ch);
+  return Err::Ok;
+}
+
+namespace {
+// ESP_ERR_TIMEOUT: ADC2 is held by Wi-Fi (ESP32) -- not an error of the program.
+bool adc_read(uint8_t unit, uint8_t ch, int& raw) {
+  if (ch == 0xFF || !g_adc[unit].h) return false;
+  return adc_oneshot_read(g_adc[unit].h, adc_channel_t(ch), &raw) == ESP_OK;
+}
+}  // namespace
+
+std::optional<uint16_t> AnalogIn::read_raw() {
+  int raw = 0;
+  if (!adc_read(unit_, channel_, raw)) return std::nullopt;
+  return uint16_t(raw >> kShift);
+}
+
+std::optional<uint16_t> AnalogIn::read_mv() {
+  int raw = 0;
+  if (!adc_read(unit_, channel_, raw)) return std::nullopt;
+  int mv = 0;
+  if (g_adc[unit_].cali && adc_cali_raw_to_voltage(g_adc[unit_].cali, raw, &mv) == ESP_OK) return uint16_t(mv);
+  return uint16_t(((raw >> kShift) * 3100 + 2047) / 4095);   // nominal 12 dB range, uncalibrated
 }
 
 // SpiBus.port: 2 = SPI2_HOST, 3 = SPI3_HOST (SPI1 is the flash).
