@@ -25,8 +25,8 @@ Only MIT, BSD, Apache-2.0 or zlib. Anything else: ask the user (AGENTS.md case 4
 
 ## Mandatory (all four)
 
-1. The driver is a PlatformIO library: `library.json` with name, version, licence and a `verino` section (`level`, `bus`, `i2c_addresses`, `io_voltage`).
-2. It depends only on Verino Core (or the Arduino compat layer); no `esp_*` or `HAL_*` calls, unless marked `platforms: [espidf]`.
+1. The driver is a PlatformIO library: `library.json` with name, version, licence, a dependency on `verino` and a `verino` section (`level`, `bus`, `i2c_addresses` for I2C, `io_voltage`, `chips`).
+2. It depends only on Verino Core (or the Arduino compat layer); no `esp_*` or `HAL_*` calls, unless the driver is bound to one SDK (`"sdk": "espidf"` or `"stm32cube"` in the `verino` section). Unchanged vendor code is listed in `"vendored": ["src/st"]` and keeps its `LICENSE` and `UPSTREAM_COMMIT` next to it.
 3. `examples/basic` builds for the ESP32 and STM32 example boards.
 4. Licence is permissive and the original notice is kept.
 
@@ -36,16 +36,20 @@ Only MIT, BSD, Apache-2.0 or zlib. Anything else: ask the user (AGENTS.md case 4
 
 ## Host test (native backend)
 
-Pattern: `tests/native/test/test_bme280/` with `tests/native/bme280_reference.py`.
+Pattern (verino-drivers): `tests/models/<chip>.py` writes `tests/native/test/test_<chip>/expected.h`; examples `bme280`, `lis3dh`, `ssd1306`. CI runs every model with `--check`, so model and test cannot drift apart.
 
-1. Write an **independent model** of the chip in Python from the datasheet (register map, compensation formulas in double precision). Never derive it from the driver under test.
-2. Let the model print the **replay script** (`R 76 D0 > 60`, `W 76 F4 27`, SPI: `S 05 9F > EF 40 18`; grammar in `src/verino_native.h`) and the expected values. Use the datasheet's worked example when there is one.
+1. Write an **independent model** of the chip in Python from the datasheet (register map, compensation formulas in double precision). Never derive it from the driver under test. Say in the model which parts are recorded from the driver (e.g. an init sequence) rather than derived.
+2. Let the model write the **replay script** (`R 76 D0 > 60`, `W 76 F4 27`, SPI: `S 05 9F > EF 40 18`; grammar in `src/verino_native.h`) and the expected values. Use the datasheet's worked example when there is one.
 3. The Unity test loads the script with `vr::native::script_load`, runs `begin()`/`read()`, compares with the model within a stated tolerance and ends with `script_done()` (every expected transaction happened, in order).
 4. Add one failure case: wrong chip ID, NACK (`= nack`), or not ready.
 5. **Mutation check** before calling the test done: break the driver on purpose (a constant, a bit shift), see the test fail, restore it.
 
-Run: `cd tests/native && pio test -e native` (ASan + UBSan on).
+Run: `cd tests/native && VERINO_DIR=/path/to/verino pio test -e native` (ASan + UBSan on).
 
 ## Verification level
 
-`ported` (copied, builds in one project) → `build` (CI builds both chips) → `sim` (emulator test against an independent model, phase C) → `hardware` (ran on a board, the maintainer confirms) → `rig` (CI test rig). `sim` never counts as `hardware`. Measure flash/RAM with `pio run -t size` and write them into the manifest.
+`ported` (copied, builds in one project) → `build` (CI builds both chips) → `sim` (emulator test against an independent model, phase C) → `hardware` (ran on a board, the maintainer confirms) → `rig` (CI test rig). `sim` never counts as `hardware`. In verino-drivers, `tests/hw/run.sh --write <name>` builds `examples/basic` for both boards and writes flash/RAM into `library.json`.
+
+## Check and publish
+
+`python tools/drivers.py check <verino-drivers>` enforces the four mandatory rules and that `index.json` is current (`tools/drivers.py index <repo>` rewrites it). A new driver made inside a project stays in that project's `lib/`; offering it to verino-drivers is a PR, which needs the user's yes.

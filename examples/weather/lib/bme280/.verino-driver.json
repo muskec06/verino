@@ -1,0 +1,14 @@
+{
+  "name": "bme280",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repo": "https://github.com/muskec06/verino-drivers.git",
+  "commit": "d02802d85a205efb642aebd2a619016bfa50af96",
+  "path": "drivers/bme280",
+  "files": {
+    "examples/basic/app.cpp": "56f4350afe23bb50159acf1121f859c831a356e23957cb87291334c9c8608ea3",
+    "library.json": "2164ca5777455ccb6f4cd8f9c383cf20f9e81e986ec3d213d763cbb029daecff",
+    "src/bme280.cpp": "04902cfbeef2970074bc15256a7c9f025dcb298b4168eb2a65e670ec9da8bf09",
+    "src/bme280.h": "342e0412de7948f70649d720473eb2e8db9f7db3a334656589f8e1009a4e5cc6"
+  }
+}

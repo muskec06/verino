@@ -64,7 +64,7 @@ jobs:
 
   e2e:
     # The verino skill flow from scratch: template -> verino.yaml -> pio pkg install -> build
-    # (pins solved by the pre-script) -> host tests, in a new git repository without commits.
+    # (pins solved by the pre-script, drivers fetched) -> host tests, in a new git repository without commits.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,8 +75,10 @@ jobs:
           path: ~/.platformio
           key: pio-e2e-${{ hashFiles('template/platformio.esp32.ini') }}
       - run: pip install platformio
+      - uses: actions/checkout@v4
+        with: {repository: muskec06/verino-drivers, path: .drivers}
       - run: git config --global user.email ci@example.invalid && git config --global user.name ci
-      - run: tests/e2e/run.sh "$RUNNER_TEMP"
+      - run: VERINO_DRIVERS=$GITHUB_WORKSPACE/.drivers tests/e2e/run.sh "$RUNNER_TEMP"
 
   build:
     runs-on: ubuntu-latest

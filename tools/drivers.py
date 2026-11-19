@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Driver catalogue: find drivers in verino-drivers and vendor them into a project's lib/.
+
+    python tools/drivers.py list                     every driver in the index
+    python tools/drivers.py search accelerometer     match name, chips, keywords, description, I2C address
+    python tools/drivers.py info lis3dh              one driver's manifest
+    python tools/drivers.py fetch bme280 ssd1306     copy into ./lib/<name>/ (--dest DIR, --force)
+    python tools/drivers.py sync                     fetch what verino.yaml lists under `drivers:`
+    python tools/drivers.py index REPO               write REPO/index.json from drivers/*/library.json
+    python tools/drivers.py check REPO               the four mandatory rules, and index.json up to date
+
+The repository is taken from --repo PATH, else $VERINO_DRIVERS (a local clone), else a cached
+shallow clone of DEFAULT_URL in ~/.cache/verino/drivers (--update pulls it).
+
+A fetched driver gets lib/<name>/.verino-driver.json with its version, source and a hash of every
+file. A later fetch refuses to overwrite a copy whose files were changed locally (use --force),
+so project-specific fixes are not lost silently.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+DEFAULT_URL = "https://github.com/muskec06/verino-drivers.git"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "verino" / "drivers"
+ALLOWED = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "Zlib", "ISC"}
+LEVELS = ["ported", "build", "sim", "hardware", "rig"]
+REQUIRED_VERINO = ("level", "bus", "io_voltage", "chips")
+STAMP = ".verino-driver.json"
+SKIP = {".pio", ".git", "__pycache__", STAMP}
+
+
+class Error(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- repository
+
+def repo_path(arg: str | None, update: bool = False) -> Path:
+    if arg:
+        return Path(arg).resolve()
+    if os.environ.get("VERINO_DRIVERS"):
+        return Path(os.environ["VERINO_DRIVERS"]).resolve()
+    if not (CACHE / ".git").is_dir():
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["git", "clone", "-q", "--depth", "1", DEFAULT_URL, str(CACHE)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise Error(f"cannot clone {DEFAULT_URL}: {r.stderr.strip()}\n"
+                        "Use --repo PATH or set VERINO_DRIVERS to a local clone.")
+    elif update:
+        subprocess.run(["git", "-C", str(CACHE), "pull", "-q", "--ff-only"], check=False)
+    return CACHE
+
+
+def source_of(repo: Path) -> dict:
+    """Where a fetched copy came from: the remote URL (or path) and the commit."""
+    def git(*a):
+        r = subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    url = git("remote", "get-url", "origin") or str(repo)
+    commit = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain"))
+    return {"repo": url, "commit": commit + ("+dirty" if dirty and commit else "")}
+
+
+def load_index(repo: Path) -> dict:
+    f = repo / "index.json"
+    if not f.is_file():
+        raise Error(f"{f} not found (is {repo} a verino-drivers clone?)")
+    return json.loads(f.read_text())
+
+
+def find(index: dict, name: str) -> dict:
+    for d in index["drivers"]:
+        if d["name"] == name:
+            return d
+    close = [d["name"] for d in index["drivers"] if name.lower() in json.dumps(d).lower()]
+    hint = f"; did you mean: {', '.join(close)}" if close else "; `drivers.py search` lists matches"
+    raise Error(f"no driver named {name!r} in verino-drivers{hint}")
+
+
+# ---------------------------------------------------------------- index and rules
+
+def licences(expr: str) -> list[str]:
+    return [p for p in re.split(r"\s+(?:AND|OR)\s+|[()]", expr) if p.strip()]
+
+
+def manifest(drv: Path) -> dict:
+    return json.loads((drv / "library.json").read_text())
+
+
+def entry(drv: Path, repo: Path) -> dict:
+    m = manifest(drv)
+    v = m.get("verino", {})
+    e = {"name": drv.name, "package": m["name"], "version": m["version"],
+         "description": m.get("description", ""), "license": m.get("license", ""),
+         "keywords": m.get("keywords", []), "path": drv.relative_to(repo).as_posix()}
+    e.update({k: v[k] for k in ("chips", "bus", "i2c_addresses", "io_voltage", "level", "sdk", "size") if k in v})
+    if m.get("platforms"):
+        e["platforms"] = m["platforms"]
+    return e
+
+
+def build_index(repo: Path) -> dict:
+    drivers = sorted(p for p in (repo / "drivers").iterdir() if (p / "library.json").is_file())
+    return {"version": 1, "drivers": [entry(d, repo) for d in drivers]}
+
+
+def index_text(repo: Path) -> str:
+    return json.dumps(build_index(repo), indent=2) + "\n"
+
+
+# Rule 2: no SDK calls in a driver unless it says it is for that SDK only.
+SDK_CALL = re.compile(r"\b(esp_[a-z0-9_]+|HAL_[A-Za-z0-9_]+|gpio_[a-z_]+|i2c_master_[a-z_]+)\s*\(")
+
+
+def check_driver(drv: Path) -> list[str]:
+    errs, where = [], drv.name
+    try:
+        m = manifest(drv)
+    except (OSError, ValueError) as e:
+        return [f"{where}: library.json: {e}"]
+    # Rule 1: a PlatformIO library with name, version, licence and a verino section.
+    for k in ("name", "version", "license"):
+        if not m.get(k):
+            errs.append(f"{where}: library.json has no {k}")
+    v = m.get("verino", {})
+    for k in REQUIRED_VERINO:
+        if k not in v:
+            errs.append(f"{where}: library.json verino section has no {k}")
+    if v.get("level") and v["level"] not in LEVELS:
+        errs.append(f"{where}: level {v['level']!r} is not one of {', '.join(LEVELS)}")
+    if v.get("bus") == "i2c" and not v.get("i2c_addresses"):
+        errs.append(f"{where}: an I2C driver lists its i2c_addresses")
+    if not any(d.get("name") == "verino" for d in m.get("dependencies", [])):
+        errs.append(f"{where}: library.json does not depend on verino")
+    # Rule 2.
+    # Unchanged third-party code (verino.vendored) is exempt; so is a driver bound to one SDK
+    # (verino.sdk: espidf or stm32cube), which the index shows.
+    vendored = [drv / p for p in v.get("vendored", [])]
+    if v.get("sdk") not in (None, "espidf", "stm32cube"):
+        errs.append(f"{where}: verino.sdk is espidf or stm32cube")
+    if not v.get("sdk"):
+        for f in sorted((drv / "src").rglob("*")):
+            if f.suffix not in (".c", ".cpp", ".h", ".hpp") or any(f.is_relative_to(x) for x in vendored):
+                continue
+            for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                if SDK_CALL.search(line.split("//")[0]):
+                    errs.append(f"{where}: {f.relative_to(drv)}:{n} calls the SDK directly "
+                                "(use Verino Core, or set verino.sdk)")
+    for x in vendored:
+        if not x.exists():
+            errs.append(f"{where}: vendored path {x.relative_to(drv)} does not exist")
+        elif not ((x / "LICENSE").is_file() and (x / "UPSTREAM_COMMIT").is_file()):
+            errs.append(f"{where}: {x.relative_to(drv)} needs its LICENSE and UPSTREAM_COMMIT")
+    # Rule 3.
+    if not list((drv / "examples" / "basic").glob("*.cpp")):
+        errs.append(f"{where}: examples/basic/*.cpp is missing")
+    # Rule 4: permissive licence, notice kept.
+    for lic in licences(m.get("license", "")):
+        if lic not in ALLOWED:
+            errs.append(f"{where}: licence {lic} is not permissive ({', '.join(sorted(ALLOWED))})")
+    if len(licences(m.get("license", ""))) > 1 and not (drv / "LICENSE").is_file():
+        errs.append(f"{where}: more than one licence: a LICENSE file says which file has which")
+    return errs
+
+
+def check_repo(repo: Path) -> list[str]:
+    errs = []
+    for d in sorted((repo / "drivers").iterdir()):
+        if d.is_dir():
+            errs += check_driver(d)
+    names = [d.name for d in (repo / "drivers").iterdir() if d.is_dir()]
+    for n in names:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", n):
+            errs.append(f"{n}: driver folder names are lower case (a-z, 0-9, -, _)")
+    f = repo / "index.json"
+    if not f.is_file() or f.read_text() != index_text(repo):
+        errs.append("index.json is out of date: run `python tools/drivers.py index <repo>`")
+    return errs
+
+
+# ---------------------------------------------------------------- fetch
+
+def files_of(root: Path) -> dict[str, str]:
+    out = {}
+    for f in sorted(root.rglob("*")):
+        rel = f.relative_to(root)
+        if f.is_file() and not (set(rel.parts) & SKIP):
+            out[rel.as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
+    return out
+
+
+def fetch(repo: Path, index: dict, name: str, dest: Path, force: bool, accept_licence: bool) -> str:
+    d = find(index, name)
+    bad = [x for x in licences(d.get("license", "")) if x not in ALLOWED]
+    if bad and not accept_licence:
+        raise Error(f"{name}: licence {' AND '.join(bad)} is not MIT/BSD/Apache/zlib; ask the user, "
+                    "then fetch again with --accept-licence")
+    src, out = repo / d["path"], dest / name
+    if out.exists():
+        stamp = out / STAMP
+        if not stamp.is_file():
+            if not force:
+                raise Error(f"{out} exists and was not fetched by this tool; move it away or use --force")
+        else:
+            old = json.loads(stamp.read_text())
+            changed = [p for p, h in old.get("files", {}).items()
+                       if files_of(out).get(p) != h] + [p for p in files_of(out) if p not in old.get("files", {})]
+            if changed and not force:
+                raise Error(f"{out} was changed locally ({', '.join(changed[:5])}); "
+                            "keep the change (do nothing) or overwrite it with --force")
+            if old.get("version") == d["version"] and files_of(src) == old.get("files") and not force:
+                return f"{name} {d['version']}: up to date"
+        shutil.rmtree(out)
+    shutil.copytree(src, out, ignore=shutil.ignore_patterns(*SKIP))
+    stamp = {"name": name, "version": d["version"], "license": d.get("license", ""),
+             **source_of(repo), "path": d["path"], "files": files_of(out)}
+    (out / STAMP).write_text(json.dumps(stamp, indent=2) + "\n")
+    level = d.get("level", "?")
+    return f"{name} {d['version']} -> {out} (level {level}; licence {d.get('license')})"
+
+
+def brief_drivers(brief: Path) -> list[str]:
+    """`drivers:` from verino.yaml; a plain list of names (or of {name: ...})."""
+    if not brief.is_file():
+        raise Error(f"{brief} not found")
+    try:
+        import yaml
+        data = yaml.safe_load(brief.read_text()) or {}
+    except ImportError:   # the pre-script installs pyyaml; this fallback reads a flow list only
+        m = re.search(r"^drivers:\s*\[(.*?)\]", brief.read_text(), re.M)
+        data = {"drivers": [s.strip() for s in m.group(1).split(",")]} if m else {}
+    names = []
+    for item in data.get("drivers") or []:
+        names.append(item["name"] if isinstance(item, dict) else str(item))
+    return names
+
+
+def missing(project: Path) -> list[str]:
+    """Drivers verino.yaml lists that are not in lib/ (the build checks this)."""
+    brief = project / "verino.yaml"
+    if not brief.is_file():
+        return []
+    return [n for n in brief_drivers(brief) if not (project / "lib" / n / "library.json").is_file()]
+
+
+# ---------------------------------------------------------------- CLI
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--repo", help="local verino-drivers clone (default: $VERINO_DRIVERS or a cached clone)")
+    ap.add_argument("--update", action="store_true", help="pull the cached clone first")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    s = sub.add_parser("search"); s.add_argument("term")
+    s = sub.add_parser("info"); s.add_argument("name")
+    for name in ("fetch", "sync"):
+        s = sub.add_parser(name)
+        if name == "fetch":
+            s.add_argument("names", nargs="+")
+        else:
+            s.add_argument("--project", default=".")
+        s.add_argument("--dest", help="target folder (default: <project>/lib)")
+        s.add_argument("--force", action="store_true", help="overwrite local changes")
+        s.add_argument("--accept-licence", action="store_true", help="the user accepted a non-permissive licence")
+    s = sub.add_parser("index"); s.add_argument("repo")
+    s = sub.add_parser("check"); s.add_argument("repo")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "index":
+            repo = Path(a.repo).resolve()
+            (repo / "index.json").write_text(index_text(repo))
+            print(f"wrote {repo / 'index.json'} ({len(build_index(repo)['drivers'])} drivers)")
+            return 0
+        if a.cmd == "check":
+            errs = check_repo(Path(a.repo).resolve())
+            for e in errs:
+                print(f"error: {e}")
+            print("ok" if not errs else f"{len(errs)} problem(s)")
+            return 1 if errs else 0
+        repo = repo_path(a.repo, a.update)
+        index = load_index(repo)
+        if a.cmd == "list":
+            for d in index["drivers"]:
+                addr = ",".join(d.get("i2c_addresses", []))
+                print(f"{d['name']:<12} {d['version']:<8} {d.get('bus', ''):<5} {addr:<10} {d.get('level', ''):<9} {d['description']}")
+        elif a.cmd == "search":
+            t = a.term.lower()
+            hits = [d for d in index["drivers"] if t in " ".join(
+                [d["name"], d["description"], *d.get("chips", []), *d.get("keywords", []),
+                 *d.get("i2c_addresses", [])]).lower()]
+            for d in hits:
+                print(f"{d['name']:<12} {', '.join(d.get('chips', []))}: {d['description']}")
+            if not hits:
+                print(f"no driver matches {a.term!r}; port one with .claude/skills/port-driver/SKILL.md")
+                return 1
+        elif a.cmd == "info":
+            print(json.dumps(find(index, a.name), indent=2))
+        else:
+            project = Path(getattr(a, "project", ".")).resolve()
+            names = a.names if a.cmd == "fetch" else brief_drivers(project / "verino.yaml")
+            dest = Path(a.dest).resolve() if a.dest else project / "lib"
+            dest.mkdir(parents=True, exist_ok=True)
+            for n in names:
+                print(fetch(repo, index, n, dest, a.force, a.accept_licence))
+        return 0
+    except Error as e:
+        print(f"drivers: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -11,6 +11,8 @@
 # ESP-IDF: nothing on the compiler (-Os comes from the template's sdkconfig.defaults); with
 #   custom_verino_pins = auto it solves verino.yaml into include/pins.h before the build
 #   (tools/pins.py from the library) and adds `pio run -t pins`.
+# Drivers (every framework): `drivers:` in verino.yaml must be in lib/; `pio run -t drivers`
+#   copies them from verino-drivers (tools/drivers.py sync from the library).
 # Toolchain pinning (GCC 12.3 for STM32) cannot happen here; it lives in platformio.ini.
 import inspect
 import json
@@ -132,6 +134,38 @@ def solve_pins(env, force=False):
     print(f"verino: wrote include/pins.h; check it with: espins-cli check {check}")
 
 
+def drivers(env, fetch=False):
+    """verino.yaml `drivers:` -> lib/<name>/. fetch=True copies them (pio run -t drivers); otherwise
+    a listed driver missing from lib/ stops the build with the command that fixes it."""
+    project = Path(env.subst("$PROJECT_DIR"))
+    brief = project / "verino.yaml"
+    if not brief.is_file() or "drivers:" not in brief.read_text():
+        return
+    root = find_verino(env, "tools/drivers.py")
+    if not root:
+        if fetch:
+            print("verino: ERROR the Verino library is not installed yet. Run `pio pkg install` once.")
+            env.Exit(1)
+        return
+    tool = [sys.executable, str(root / "tools" / "drivers.py")]
+    if fetch:
+        r = subprocess.run(tool + ["sync", "--project", str(project)], capture_output=True, text=True)
+        sys.stdout.write("".join(f"verino drivers: {line}\n" for line in r.stdout.splitlines()))
+        if r.returncode:
+            sys.stdout.write(r.stderr)
+            env.Exit(1)
+        return
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("verino_drivers", root / "tools" / "drivers.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    gone = mod.missing(project)
+    if gone:
+        print(f"verino: ERROR verino.yaml lists drivers that are not in lib/: {', '.join(gone)}. "
+              "Run `pio run -t drivers` to copy them from verino-drivers.")
+        env.Exit(1)
+
+
 def hal_header(stm, line, board_id, mode):
     """Text of the generated vr_hal.h."""
     series = stm["series"].get(line[:7])
@@ -194,3 +228,11 @@ elif "espidf" in frameworks:
         env.AddCustomTarget(  # noqa: F821
             "pins", None, lambda *args, **kwargs: solve_pins(env, force=True),  # noqa: F821
             title="Verino pins", description="Solve pins from verino.yaml into include/pins.h")
+
+from SCons.Script import COMMAND_LINE_TARGETS  # noqa: E402
+
+env.AddCustomTarget(  # noqa: F821
+    "drivers", None, lambda *args, **kwargs: drivers(env, fetch=True),  # noqa: F821
+    title="Verino drivers", description="Copy the drivers listed in verino.yaml into lib/")
+if "drivers" not in COMMAND_LINE_TARGETS:
+    drivers(env)  # noqa: F821

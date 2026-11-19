@@ -58,8 +58,9 @@ Ask before adding a top-level folder that is not in this list (`bench/` is plann
 ```bash
 pip install pyyaml pytest platformio          # tools and build
 pytest -q                                     # tools tests
-cd tests/native && pio test -e native         # Core + driver tests on the host
-python tests/native/bme280_reference.py       # regenerate the BME280 replay data
+cd tests/native && pio test -e native         # Core tests on the host (driver tests live in verino-drivers)
+python tools/drivers.py --repo ../verino-drivers check ../verino-drivers   # driver rules + index
+VERINO_DRIVERS=../verino-drivers tests/e2e/run.sh   # with a local drivers clone
 python tools/design_check.py                  # design conformance
 python tools/pins.py solve examples/briefs/greenhouse-s3.yaml
 cd examples/weather && pio run                # both boards (also examples/buses, examples/rtos)

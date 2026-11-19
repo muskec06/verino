@@ -20,7 +20,7 @@ Write `verino.yaml` (project, board, wifi, devices, pins). Copy `template/` from
 
 ## 3. Drivers
 
-For each device: `verino-drivers` → vendor C driver → PlatformIO/Arduino library → ESP-IDF component → GitHub. Port with the `port-driver` rules (in the Verino repository: `.claude/skills/port-driver/SKILL.md`). Vendored drivers go into `lib/<name>/`. Until `verino-drivers` and `tools/drivers.py` exist (phase A task A-09), the reference drivers are in the Verino repository under `examples/weather/lib/` (BME280, SSD1306). Read each driver's header before using it: names follow the driver (`Ssd1306::display()`, not `show()`).
+For each device: `verino-drivers` → vendor C driver → PlatformIO/Arduino library → ESP-IDF component → GitHub. Look first with `python <verino>/tools/drivers.py search <chip or I2C address>` (`<verino>` is the Verino library: the local clone with `symlink://`, otherwise `.pio/libdeps/<env>/verino`). Found: add its name to `drivers:` in `verino.yaml` and run `pio run -t drivers`; it copies them into `lib/<name>/` with a `.verino-driver.json` stamp (version, commit, file hashes). The build stops while a listed driver is missing. A later fetch does not overwrite a copy you changed; fix project-specific problems in `lib/` and write them to `DECISIONS.md`. Not found: port it into `lib/<name>/` with the `port-driver` rules (in the Verino repository: `.claude/skills/port-driver/SKILL.md`) and do not list it under `drivers:`. Read each driver's header before using it: names follow the driver (`Ssd1306::display()`, not `show()`).
 
 ## 4. Code and build
 

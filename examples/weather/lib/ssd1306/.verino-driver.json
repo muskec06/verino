@@ -1,0 +1,15 @@
+{
+  "name": "ssd1306",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repo": "https://github.com/muskec06/verino-drivers.git",
+  "commit": "d02802d85a205efb642aebd2a619016bfa50af96",
+  "path": "drivers/ssd1306",
+  "files": {
+    "examples/basic/app.cpp": "d9eba8cd36085b7c88272c8dcee697b4979889869a7e5e3717aa8c26f90bc958",
+    "library.json": "ddb3e3d1578b4d53ffb880ae159476bcb42c9f930324a3c08b18a6a3dd1e78b9",
+    "src/font5x8.h": "7dedcd5751a01d4804717bb3f83d8a83df3d4758d12fcfe743fec7f8e72dbe42",
+    "src/ssd1306.cpp": "73a87bb7e22579e695ab921188650a7437b526afc82cee366b1a9e8882f72d8c",
+    "src/ssd1306.h": "0beaf7a32658dba9a59fe7b84c9d7a507d8da23a64dca36e95fa9c9fcaaa3de9"
+  }
+}

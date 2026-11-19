@@ -1,7 +1,12 @@
 {
   "name": "verino-ssd1306",
-  "version": "0.1.0-dev",
-  "description": "SSD1306 driver for Verino (prototype; moves to verino-drivers)",
+  "version": "0.1.0",
+  "description": "SSD1306 128x64 monochrome OLED, text with a 5x8 font (I2C)",
+  "keywords": [
+    "display",
+    "oled",
+    "ssd1306"
+  ],
   "license": "Apache-2.0",
   "frameworks": "*",
   "dependencies": [
@@ -9,14 +14,37 @@
       "name": "verino"
     }
   ],
-  "verino": {
-    "level": "build",
-    "bus": "i2c",
-    "io_voltage": "3.3"
-  },
   "platforms": [
     "espressif32",
     "ststm32",
     "native"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muskec06/verino-drivers.git"
+  },
+  "verino": {
+    "level": "build",
+    "bus": "i2c",
+    "i2c_addresses": [
+      "0x3C",
+      "0x3D"
+    ],
+    "io_voltage": "3.3",
+    "chips": [
+      "SSD1306"
+    ],
+    "source": "native: written from the Solomon Systech SSD1306 datasheet",
+    "test": "native: tests/native/test/test_ssd1306 against tests/models/ssd1306.py",
+    "size": {
+      "esp32dev": {
+        "flash": 168215,
+        "ram": 13996
+      },
+      "blackpill_f411ce": {
+        "flash": 9656,
+        "ram": 1908
+      }
+    }
+  }
 }

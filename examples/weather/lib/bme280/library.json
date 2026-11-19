@@ -1,7 +1,15 @@
 {
   "name": "verino-bme280",
-  "version": "0.1.0-dev",
-  "description": "BME280 driver for Verino (prototype; moves to verino-drivers)",
+  "version": "0.1.0",
+  "description": "Bosch BME280 temperature, humidity and pressure sensor (I2C)",
+  "keywords": [
+    "sensor",
+    "temperature",
+    "humidity",
+    "pressure",
+    "bme280",
+    "bosch"
+  ],
   "license": "Apache-2.0",
   "frameworks": "*",
   "dependencies": [
@@ -9,14 +17,37 @@
       "name": "verino"
     }
   ],
-  "verino": {
-    "level": "build",
-    "bus": "i2c",
-    "io_voltage": "3.3"
-  },
   "platforms": [
     "espressif32",
     "ststm32",
     "native"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muskec06/verino-drivers.git"
+  },
+  "verino": {
+    "level": "build",
+    "bus": "i2c",
+    "i2c_addresses": [
+      "0x76",
+      "0x77"
+    ],
+    "io_voltage": "3.3",
+    "chips": [
+      "BME280"
+    ],
+    "source": "native: written from the Bosch BME280 datasheet (BST-BME280-DS002)",
+    "test": "native: tests/native/test/test_bme280 against tests/models/bme280.py",
+    "size": {
+      "esp32dev": {
+        "flash": 168775,
+        "ram": 13004
+      },
+      "blackpill_f411ce": {
+        "flash": 12440,
+        "ram": 916
+      }
+    }
+  }
 }
