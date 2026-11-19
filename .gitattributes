@@ -12,3 +12,5 @@
 *.jpg binary
 *.svg text
 *.zip binary
+# Vendored third-party code stays byte-for-byte as upstream (line endings included).
+bench/size/cube/lib/** -text
