@@ -18,3 +18,4 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `tools/ioc.py` (gen/init/show): `.ioc` → `pins.h` (GPIO labels, bus descriptors), `verino_ioc.[ch]`, `main.c` USER CODE lines; `init` builds a CubeMX/CubeIDE project with PlatformIO using the project's own HAL config, startup and system file.
 - CubeMX mode: RX/EXTI masks from the `.ioc`, HAL callbacks only when needed (`VR_IOC_NO_*_CALLBACK` opt-out), `micros()` from DWT when the HAL tick runs on a timer, L1 bus clocks.
 - Pre-script finds `families.json` in libraries linked with `symlink://`.
+- `vr::NoIrq` (interrupt-safe sections on ESP32, STM32 and native). STM32: one pin per EXTI line is enforced with a log line; a pin can use both edges.

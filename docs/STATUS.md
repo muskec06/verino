@@ -26,6 +26,9 @@
   file. Checked on a real CubeMX 6.3 project (traffic_card, STM32L152): builds, 19 444 B. Found and handled there:
   HAL tick on TIM6 (micros now from DWT), USART RX by DMA in user code and USARTs without NVIC interrupt (masks in
   the generated header; Verino's HAL callbacks only when needed, opt-out macros), PA13 used as GPIO (SWD warning).
+- A-14 (from the hardware-features review): `vr::NoIrq`; STM32 EXTI line ownership and both edges per pin.
+- Design document: new section "Hardware features" (ADC, DAC, PWM, counters, timers, DMA, interrupts) from
+  ESP-IDF `soc_caps.h` and stm32-data; Phase B scope and the roadmap updated; `docs/plan/phase-b.md`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

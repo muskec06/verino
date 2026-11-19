@@ -33,6 +33,8 @@ Tick a task when its acceptance criteria hold and `python tools/design_check.py`
 - [ ] **A-11 Size benchmark in CI.** Move the measurement projects to `bench/size/` (Verino, Arduino, CubeMX + HAL); CI prints a flash/RAM table per release.
 - [ ] **A-12 Hardware check (maintainer).** Run `examples/weather` on ESP32-DevKitC and BlackPill/Nucleo; record results in the driver manifests (`hardware` level).
 - [ ] **A-13 espressif32 7.x.** Build everything with espressif32 7.x (ESP-IDF 6); decide on the switch with a change note if anything breaks.
+- [x] **A-14 Interrupt safety (from the hardware-features review).** `vr::NoIrq` lock (ESP32 spinlock critical section, STM32 PRIMASK, native defers edges like a masked IRQ); STM32 EXTI line ownership: a second pin on the same line is refused with a log line, one pin may use both edges.
+  - Done 2026-11-19: native tests 40; `tests/families` app uses both edges and `NoIrq` on F411, G0, L4, L1.
 
 ## Parked
 
