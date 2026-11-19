@@ -326,7 +326,8 @@ def main(argv=None) -> int:
             for d in index["drivers"]:
                 if d.get("kind") == "support":
                     continue
-                addr = ",".join(d.get("i2c_addresses", []))
+                a = d.get("i2c_addresses", [])
+                addr = f"{a[0]}..{a[-1]}" if len(a) > 3 else ",".join(a)
                 print(f"{d['name']:<12} {d['version']:<8} {d.get('bus', ''):<5} {addr:<10} {d.get('level', ''):<9} {d['description']}")
         elif a.cmd == "search":
             t = a.term.lower()

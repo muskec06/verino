@@ -177,7 +177,11 @@ decisions:
     title: Driver harvest from the Arduino and PlatformIO registries, one source per chip, permissive licences only
     since: "0.4"
     phase: A
-    manual: tools/harvest.py first version, 20-30 chips (task A-10)
+    checks:
+      - file: {path: tools/harvest.py}
+      - file: {path: tests/test_harvest.py}
+      - grep: {paths: [tools/harvest.py], pattern: "PERMISSIVE"}
+    manual: 20-30 chips at build level in verino-drivers (task A-10)
 
   - id: D-021
     title: Flash/RAM size of Verino, Arduino and CubeMX + HAL versions is measured in CI on every release

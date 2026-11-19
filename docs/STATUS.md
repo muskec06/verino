@@ -42,6 +42,11 @@
   ESP32-DevKitC and BlackPill and writes sizes into `library.json`. `tools/drivers.py` (list, search, info, fetch,
   sync, index, check); `drivers:` in verino.yaml, `pio run -t drivers`, stamped vendored copies that are not
   overwritten after local changes. BME280 via Arduino compat moved to phase B (change note 0006).
+- A-10 (in progress): `tools/harvest.py` (Arduino index + PlatformIO popularity → licence from the archives →
+  one source per chip → `harvest/PLAN.md` for 41 chips). Found on the way: SparkFun Si7021's LICENSE says MIT but
+  its .cpp carries a GPL notice, so it is rejected. New drivers: lsm6dso, lis2dw12 (ST), sht4x, scd4x (Sensirion,
+  with a shared `sensirion-i2c` support library; `drivers.py` resolves `requires`), bh1750, ina219 (datasheet).
+  9 chips, 40 driver host tests. Core: `vr::I2c::read` / `I2cDevice::read`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
