@@ -29,8 +29,7 @@
 
 ## Change notes awaiting review
 
-- 0002 — native backend scope (D-012), formatter additions (D-018), `"frameworks": "*"` in library manifests.
-- 0003 — bus descriptors in `pins.h`, SPI/UART API (`Uart::print`), STM32 AF data, CubeMX handle-table contract.
+- None (0001–0003 incorporated into the design document).
 
 ## Open questions for the design session
 

@@ -1,6 +1,6 @@
 # 0002: Native backend scope, formatter extensions, library manifest for native
 
-- **Status:** applied-pending-review
+- **Status:** incorporated (design document v0.4 updated 2026-11-19; decisions D-012, D-018, D-024, D-025)
 - **Date:** 2026-11-19
 - **Design version:** 0.4
 - **Phase / task:** Phase A / A-02
