@@ -46,3 +46,16 @@ python tools/drivers.py index ../verino-drivers
 This puts BME280 and SSD1306 at the `hardware` level with the board, date and Verino commit in
 `library.json`. Send the report folder (or paste `TEST_REPORT.md`) so the failures, if any, can be
 turned into fixes and native tests.
+
+## Phase B features not yet run on a chip
+
+Built for every board and tested on the native backend, but never run on silicon (nor in an emulator).
+Check them in the same session, each with its example, before calling Phase B done:
+
+| Feature | How | Expected |
+|---|---|---|
+| `vr::AnalogIn` / `vr::Pwm` | `examples/analog`, pot on POT, LED on LED | log follows the pot; LED brightness and servo angle follow it |
+| `vr::Counter` / `vr::Encoder` | `examples/knob` | knob steps change the LED in 20 steps; pulses per second match the source |
+| `vr::Timer` | `examples/timer` | LED blinks at 1 Hz (2 Hz toggles); ticks and millis stay within 1 per second |
+| `vr::AnalogOut` | `examples/dac` (ESP32) | ramp in 100 mV steps on a multimeter; 1 Hz sine on a scope |
+| STM32 SPI (register loop + DMA, B-08) | `examples/buses` with MOSI wired to MISO; a transfer of 32+ bytes takes the DMA path | read data equals written data at 1, 8 and 21 MHz; no timeout |

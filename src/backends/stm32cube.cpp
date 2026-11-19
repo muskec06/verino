@@ -22,7 +22,7 @@ GPIO_TypeDef* port(PinId id) { return reinterpret_cast<GPIO_TypeDef*>(GPIOA_BASE
 uint16_t mask(PinId id) { return uint16_t(1u << (id & 15)); }
 void clock_on(PinId id) { RCC->AHB1ENR |= 1u << (id >> 4); (void)RCC->AHB1ENR; }
 
-Err map(HAL_StatusTypeDef s) {
+__attribute__((noinline)) Err map(HAL_StatusTypeDef s) {   // called from many places: one copy
   return s == HAL_OK ? Err::Ok : s == HAL_TIMEOUT ? Err::Timeout : s == HAL_BUSY ? Err::Busy : Err::Nack;
 }
 
@@ -678,6 +678,119 @@ void Timer::start() {
   t->CR1 |= TIM_CR1_CEN;
 }
 
+// --- DMA (F4 stream / channel controllers), polled: no DMA interrupt is used, so a program pays only
+// for the transfers that call it. Streams are taken per peripheral and direction on first use, from
+// the routes generated from stm32-data (kDma); among free candidates the least shared stream wins.
+namespace {
+uint16_t g_dma_owner[2][8];   // (kind << 8 | num << 1 | dir) + 1 per stream; 0 = free
+constexpr uint8_t kDmaShift[4] = {0, 6, 16, 22};   // flag position of streams 0..3 (and 4..7) in xISR / xIFCR
+
+DMA_Stream_TypeDef* dma_stream(uint8_t dma, uint8_t s) {   // streams follow the controller at 0x10 + 0x18 * s
+  return reinterpret_cast<DMA_Stream_TypeDef*>((dma == 1 ? DMA1_BASE : DMA2_BASE) + 0x10u + 0x18u * s);
+}
+
+// The stream for one peripheral and direction: the one it already has, else the free candidate that
+// the fewest other routes of this kind could want.
+template <size_t N>
+const stm32::DmaRoute* dma_take(const stm32::DmaRoute (&routes)[N], uint8_t num, uint8_t dir) {
+  const uint16_t me = uint16_t((routes[0].kind << 8 | num << 1 | dir) + 1);
+  const stm32::DmaRoute* best = nullptr;
+  int best_load = 1000;
+  for (const stm32::DmaRoute& r : routes) {
+    if (r.num != num || r.dir != dir) continue;
+    uint16_t owner = g_dma_owner[r.dma - 1][r.stream];
+    if (owner == me) return &r;
+    if (owner) continue;
+    int load = 0;
+    for (const stm32::DmaRoute& q : routes) load += q.dma == r.dma && q.stream == r.stream;
+    if (load < best_load) { best = &r; best_load = load; }
+  }
+  if (!best) return nullptr;
+  g_dma_owner[best->dma - 1][best->stream] = me;
+  if (best->dma == 1) __HAL_RCC_DMA1_CLK_ENABLE(); else __HAL_RCC_DMA2_CLK_ENABLE();
+  return best;
+}
+
+uint32_t dma_flags(const stm32::DmaRoute& r) {   // TCIF, TEIF, DMEIF of the stream, at bit 0..
+  DMA_TypeDef* d = r.dma == 1 ? DMA1 : DMA2;
+  return ((r.stream < 4 ? d->LISR : d->HISR) >> kDmaShift[r.stream & 3]) & 0x3Du;
+}
+
+void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem, uint16_t n, bool minc) {
+  DMA_Stream_TypeDef* s = dma_stream(r.dma, r.stream);
+  s->CR = 0;
+  while (s->CR & DMA_SxCR_EN) {}
+  DMA_TypeDef* d = r.dma == 1 ? DMA1 : DMA2;
+  (r.stream < 4 ? d->LIFCR : d->HIFCR) = 0x3Du << kDmaShift[r.stream & 3];
+  s->PAR = uint32_t(uintptr_t(periph));
+  s->M0AR = uint32_t(uintptr_t(mem));
+  s->NDTR = n;
+  s->FCR = 0;   // direct mode, bytes
+  s->CR = (uint32_t(r.request) << DMA_SxCR_CHSEL_Pos) | (r.dir ? DMA_SxCR_DIR_0 : 0u) | (minc ? DMA_SxCR_MINC : 0u) |
+          DMA_SxCR_PL_1 | DMA_SxCR_EN;
+}
+
+constexpr size_t kSpiDmaMin = 32;   // shorter transfers: the polled loop is as fast and needs no setup
+
+// Polled transfer, one byte at a time: writes 0xFF when there is nothing to send, drops what comes in
+// when there is nowhere to put it. Replaces HAL_SPI_Transmit / Receive / TransmitReceive (1.7 KB).
+Err spi_poll(SPI_TypeDef* spi, const uint8_t* w, uint8_t* r, size_t len, uint32_t ms) {
+  spi->CR1 |= SPI_CR1_SPE;
+  uint32_t start = HAL_GetTick();
+  for (size_t i = 0; i < len; ++i) {
+    while (!(spi->SR & SPI_SR_TXE))
+      if (HAL_GetTick() - start > ms) return Err::Timeout;
+    *reinterpret_cast<volatile uint8_t*>(&spi->DR) = w ? w[i] : 0xFF;
+    while (!(spi->SR & SPI_SR_RXNE))
+      if (HAL_GetTick() - start > ms) return Err::Timeout;
+    uint8_t b = *reinterpret_cast<volatile uint8_t*>(&spi->DR);
+    if (r) r[i] = b;
+  }
+  while (spi->SR & SPI_SR_BSY)
+    if (HAL_GetTick() - start > ms) return Err::Timeout;
+  return Err::Ok;
+}
+
+// One SPI transfer by DMA. Both streams always run: a write discards what comes in (no overrun), a read
+// sends 0xFF. Err::Busy when no stream is free: the caller falls back to the HAL loop.
+Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t* r, size_t len) {
+  const stm32::DmaRoute* rx = dma_take(stm32::kDmaSpi, n, 0);
+  const stm32::DmaRoute* tx = rx ? dma_take(stm32::kDmaSpi, n, 1) : nullptr;
+  if (!rx || !tx || (rx->dma == tx->dma && rx->stream == tx->stream)) return Err::Busy;
+  static const uint8_t kFill = 0xFF;
+  static uint8_t sink;
+  spi->CR1 |= SPI_CR1_SPE;
+  Err e = Err::Ok;
+  while (len && e == Err::Ok) {
+    uint16_t k = len > 0xFFFF ? 0xFFFF : uint16_t(len);
+    (void)spi->DR;
+    (void)spi->SR;
+    dma_start(*rx, &spi->DR, r ? static_cast<const void*>(r) : &sink, k, r != nullptr);
+    dma_start(*tx, &spi->DR, w ? static_cast<const void*>(w) : &kFill, k, w != nullptr);
+    spi->CR2 |= SPI_CR2_RXDMAEN;   // RX before TX (RM0383, "Communication using DMA")
+    spi->CR2 |= SPI_CR2_TXDMAEN;
+    uint32_t start = HAL_GetTick(), ms = uint32_t(uint64_t(k) * 8000u / (hz ? hz : 1)) + kBusTimeoutMs;
+    for (;;) {
+      uint32_t f = dma_flags(*rx) | dma_flags(*tx);
+      if (f & 0x0Cu) { e = Err::Invalid; break; }            // transfer or direct-mode error
+      if (dma_flags(*rx) & 0x20u) break;                       // the last byte has come in
+      if (HAL_GetTick() - start > ms) { e = Err::Timeout; break; }
+    }
+    spi->CR2 &= ~(SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
+    dma_stream(rx->dma, rx->stream)->CR = 0;
+    dma_stream(tx->dma, tx->stream)->CR = 0;
+    if (w) w += k;
+    if (r) r += k;
+    len -= k;
+  }
+  uint32_t start = HAL_GetTick();
+  while ((spi->SR & SPI_SR_BSY) && HAL_GetTick() - start <= kBusTimeoutMs) {}
+  (void)spi->DR;
+  (void)spi->SR;   // clears a left-over overrun flag
+  return e;
+}
+}  // namespace
+
 Err Spi::begin() {
   uint8_t n = bus_.port;
   if (!spi_instance(n)) return Err::Invalid;
@@ -698,11 +811,20 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   if (!(bits >> (cs & 7) & 1)) { cs_output(cs); bits |= uint8_t(1u << (cs & 7)); }
   SPI_HandleTypeDef* h = &g_spi[n - 1].h;
   port(cs)->BSRR = uint32_t(mask(cs)) << 16;  // CS low
+  // Large transfers by DMA (no gaps between bytes at high clocks); short ones, or with no free stream,
+  // through the polled loop.
+  auto part = [&](const uint8_t* tx, uint8_t* rx, size_t len) -> Err {
+    if (len >= kSpiDmaMin) {
+      Err d = spi_dma(n, h->Instance, hz, tx, rx, len);
+      if (d != Err::Busy) return d;
+    }
+    return spi_poll(h->Instance, tx, rx, len, uint32_t(uint64_t(len) * 8000u / (hz ? hz : 1)) + kBusTimeoutMs);
+  };
   if (duplex) {
-    e = map(HAL_SPI_TransmitReceive(h, const_cast<uint8_t*>(w), r, uint16_t(wn), kBusTimeoutMs));
+    e = part(w, r, wn);
   } else {
-    if (wn) e = map(HAL_SPI_Transmit(h, const_cast<uint8_t*>(w), uint16_t(wn), kBusTimeoutMs));
-    if (e == Err::Ok && rn) e = map(HAL_SPI_Receive(h, r, uint16_t(rn), kBusTimeoutMs));
+    if (wn) e = part(w, nullptr, wn);
+    if (e == Err::Ok && rn) e = part(nullptr, r, rn);
   }
   port(cs)->BSRR = mask(cs);  // CS high
   return e;

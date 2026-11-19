@@ -379,3 +379,11 @@ decisions:
       - file: {path: chipdata/caps/stm32f411re.json}
       - grep: {paths: [tools/pins.py], pattern: "def check_resources"}
       - file: {path: tests/test_caps.py}
+  - id: D-041
+    title: "STM32 DMA in Core: routes generated from stm32-data, one table per peripheral kind; streams taken per peripheral and direction on first use; transfers polled, without DMA interrupts, so a program pays only for what it calls; SPI uses DMA from 32 bytes and a register loop below that"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "constexpr DmaRoute kDmaSpi"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "Err spi_dma"}
+      - grep: {paths: [tests/test_caps.py], pattern: "def test_spi_dma_routes_of_the_f411"}

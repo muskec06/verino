@@ -126,4 +126,61 @@ constexpr TimBus kTimBus[] = {
     {10, 2},
     {11, 2},
 };
+// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream and the
+// request (channel select of the stream).
+// One table per peripheral kind, so a program links only the routes it uses.
+struct DmaRoute { uint8_t kind, num, dir, dma, stream, request; };
+constexpr DmaRoute kDmaI2c[] = {
+    {1, 1, 0, 1, 0, 1},   // I2C1 RX DMA1 stream 0 channel 1
+    {1, 1, 0, 1, 5, 1},   // I2C1 RX DMA1 stream 5 channel 1
+    {1, 1, 1, 1, 1, 0},   // I2C1 TX DMA1 stream 1 channel 0
+    {1, 1, 1, 1, 6, 1},   // I2C1 TX DMA1 stream 6 channel 1
+    {1, 1, 1, 1, 7, 1},   // I2C1 TX DMA1 stream 7 channel 1
+    {1, 2, 0, 1, 2, 7},   // I2C2 RX DMA1 stream 2 channel 7
+    {1, 2, 0, 1, 3, 7},   // I2C2 RX DMA1 stream 3 channel 7
+    {1, 2, 1, 1, 7, 7},   // I2C2 TX DMA1 stream 7 channel 7
+    {1, 3, 0, 1, 1, 1},   // I2C3 RX DMA1 stream 1 channel 1
+    {1, 3, 0, 1, 2, 3},   // I2C3 RX DMA1 stream 2 channel 3
+    {1, 3, 1, 1, 4, 3},   // I2C3 TX DMA1 stream 4 channel 3
+    {1, 3, 1, 1, 5, 6},   // I2C3 TX DMA1 stream 5 channel 6
+};
+constexpr DmaRoute kDmaSpi[] = {
+    {2, 1, 0, 2, 0, 3},   // SPI1 RX DMA2 stream 0 channel 3
+    {2, 1, 0, 2, 2, 3},   // SPI1 RX DMA2 stream 2 channel 3
+    {2, 1, 1, 2, 2, 2},   // SPI1 TX DMA2 stream 2 channel 2
+    {2, 1, 1, 2, 3, 3},   // SPI1 TX DMA2 stream 3 channel 3
+    {2, 1, 1, 2, 5, 3},   // SPI1 TX DMA2 stream 5 channel 3
+    {2, 2, 0, 1, 3, 0},   // SPI2 RX DMA1 stream 3 channel 0
+    {2, 2, 1, 1, 4, 0},   // SPI2 TX DMA1 stream 4 channel 0
+    {2, 3, 0, 1, 0, 0},   // SPI3 RX DMA1 stream 0 channel 0
+    {2, 3, 0, 1, 2, 0},   // SPI3 RX DMA1 stream 2 channel 0
+    {2, 3, 1, 1, 5, 0},   // SPI3 TX DMA1 stream 5 channel 0
+    {2, 3, 1, 1, 7, 0},   // SPI3 TX DMA1 stream 7 channel 0
+    {2, 4, 0, 2, 0, 4},   // SPI4 RX DMA2 stream 0 channel 4
+    {2, 4, 0, 2, 3, 5},   // SPI4 RX DMA2 stream 3 channel 5
+    {2, 4, 0, 2, 4, 4},   // SPI4 RX DMA2 stream 4 channel 4
+    {2, 4, 1, 2, 1, 4},   // SPI4 TX DMA2 stream 1 channel 4
+    {2, 4, 1, 2, 4, 5},   // SPI4 TX DMA2 stream 4 channel 5
+    {2, 5, 0, 2, 3, 2},   // SPI5 RX DMA2 stream 3 channel 2
+    {2, 5, 0, 2, 5, 7},   // SPI5 RX DMA2 stream 5 channel 7
+    {2, 5, 1, 2, 4, 2},   // SPI5 TX DMA2 stream 4 channel 2
+    {2, 5, 1, 2, 5, 5},   // SPI5 TX DMA2 stream 5 channel 5
+    {2, 5, 1, 2, 6, 7},   // SPI5 TX DMA2 stream 6 channel 7
+};
+constexpr DmaRoute kDmaUart[] = {
+    {3, 1, 0, 2, 2, 4},   // USART1 RX DMA2 stream 2 channel 4
+    {3, 1, 0, 2, 5, 4},   // USART1 RX DMA2 stream 5 channel 4
+    {3, 1, 1, 2, 7, 4},   // USART1 TX DMA2 stream 7 channel 4
+    {3, 2, 0, 1, 5, 4},   // USART2 RX DMA1 stream 5 channel 4
+    {3, 2, 0, 1, 7, 6},   // USART2 RX DMA1 stream 7 channel 6
+    {3, 2, 1, 1, 6, 4},   // USART2 TX DMA1 stream 6 channel 4
+    {3, 6, 0, 2, 1, 5},   // USART6 RX DMA2 stream 1 channel 5
+    {3, 6, 0, 2, 2, 5},   // USART6 RX DMA2 stream 2 channel 5
+    {3, 6, 1, 2, 6, 5},   // USART6 TX DMA2 stream 6 channel 5
+    {3, 6, 1, 2, 7, 5},   // USART6 TX DMA2 stream 7 channel 5
+};
+constexpr DmaRoute kDmaAdc[] = {
+    {4, 1, 0, 2, 0, 0},   // ADC1 RX DMA2 stream 0 channel 0
+    {4, 1, 0, 2, 4, 0},   // ADC1 RX DMA2 stream 4 channel 0
+};
 }  // namespace verino::stm32

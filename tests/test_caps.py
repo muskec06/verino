@@ -91,3 +91,45 @@ def test_tables_are_up_to_date_with_esp_idf():
     if not (idf / "components" / "soc" / "esp32" / "include" / "soc" / "soc_caps.h").is_file():
         pytest.skip("ESP-IDF not installed")
     assert update_caps.main(["--idf", str(idf), "--check"]) == 0
+
+
+def dma_table(name: str) -> list[tuple[int, ...]]:
+    text = (ROOT / "src" / "backends" / "stm32_af_f411.h").read_text()
+    body = re.search(rf"constexpr DmaRoute {name}\[\] = \{{(.*?)\n\}};", text, re.S).group(1)
+    return [tuple(int(x) for x in m) for m in re.findall(r"\{(\d+), (\d+), (\d+), (\d+), (\d+), (\d+)\}", body)]
+
+
+def take(routes, owner, num, d):
+    """Python copy of dma_take() in stm32cube.cpp: the stream it already has, else the free candidate
+    that the fewest routes of the table share."""
+    me = (num, d)
+    best, best_load = None, 1000
+    for r in routes:
+        if r[1] != num or r[2] != d:
+            continue
+        key = (r[3], r[4])
+        if owner.get(key) == me:
+            return r
+        if key in owner:
+            continue
+        load = sum(1 for q in routes if (q[3], q[4]) == key)
+        if load < best_load:
+            best, best_load = r, load
+    if best:
+        owner[(best[3], best[4])] = me
+    return best
+
+
+def test_spi_dma_routes_of_the_f411():
+    spi = dma_table("kDmaSpi")
+    rows = {(n, d, ctl, st, req) for _, n, d, ctl, st, req in spi}
+    # RM0383 tables 27/28 (DMA1/DMA2 request mapping): SPI1 RX DMA2 S0/S2 ch3, TX S3/S5 ch3; SPI2 RX DMA1 S3 ch0, TX S4 ch0.
+    assert {(1, 0, 2, 0, 3), (1, 0, 2, 2, 3), (1, 1, 2, 3, 3), (1, 1, 2, 5, 3), (2, 0, 1, 3, 0), (2, 1, 1, 4, 0)} <= rows
+    owner = {}
+    for n in range(1, CAPS["stm32f411re"]["spi"]["count"] + 1):
+        rx, tx = take(spi, owner, n, 0), take(spi, owner, n, 1)
+        assert rx and tx and (rx[3], rx[4]) != (tx[3], tx[4]), f"SPI{n}"
+    first = dict(owner)
+    assert take(spi, owner, 1, 0)[3:5] == next(k for k, v in first.items() if v == (1, 0))   # kept, not taken again
+    assert owner == first
+    assert all(len(dma_table(t)) for t in ("kDmaI2c", "kDmaSpi", "kDmaUart", "kDmaAdc"))

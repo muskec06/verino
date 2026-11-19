@@ -70,7 +70,17 @@
     mistakes. STM32 has no pin solver yet (pins come from `.ioc` or hand-written `pins.h`): its shared-timer
     choice stays in the backend at run time until the pinpicker task.
 - [ ] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +
-  idle detection.
+  idle detection. Three steps:
+  - [x] B-08a (2026-11-20): DMA routes generated from stm32-data (`kDmaI2c/Spi/Uart/Adc`, one table per kind);
+    streams taken per peripheral and direction on first use, least-shared free candidate first. SPI transfers of
+    32+ bytes by DMA, polled (no DMA interrupt), split at 65 535; both streams always run (writes discard input,
+    reads send 0xFF). Short transfers, or no free stream: a register loop that replaces HAL_SPI_Transmit /
+    Receive / TransmitReceive. Net size: `examples/buses` 10 828 -> 9 988 B, families app 20 948 -> 20 100 B;
+    programs without SPI unchanged. ESP32 SPI already uses DMA (`SPI_DMA_CH_AUTO`). Checked against RM0383 and
+    by a table test; not run on silicon or in an emulator yet (`docs/hw-check.md`). CubeMX mode keeps the HAL
+    calls on the CubeMX handle.
+  - [ ] B-08b: UART receive by circular DMA + idle-line detection (high baud rates without byte interrupts).
+  - [ ] B-08c: `vr::AnalogStream` (ESP32 `adc_continuous`, STM32 timer-triggered circular DMA).
 - [ ] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only
   changes the duty of a channel CubeMX configured.
 - [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
