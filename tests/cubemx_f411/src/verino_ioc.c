@@ -11,4 +11,11 @@ SPI_HandleTypeDef* const vr_ioc_spi[VR_IOC_SPI_MAX] = {0};
 extern UART_HandleTypeDef huart1;
 UART_HandleTypeDef* const vr_ioc_uart[VR_IOC_UART_MAX] = {[1] = &huart1};
 
+#if defined(HAL_ADC_MODULE_ENABLED)
+extern ADC_HandleTypeDef hadc1;
+ADC_HandleTypeDef* const vr_ioc_adc[VR_IOC_ADC_MAX] = {[1] = &hadc1};
+#endif
+const VrIocAdcPin vr_ioc_adc_pins[] = {{1, 1, 1}};
+const unsigned vr_ioc_adc_pin_count = 1;
+
 UART_HandleTypeDef* const vr_ioc_log_uart = &huart1;

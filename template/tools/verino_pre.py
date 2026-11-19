@@ -179,8 +179,10 @@ def hal_header(stm, line, board_id, mode):
     if not series:
         out.append(f'#error "Verino: {line} is not in chipdata/families.json (series {line[:7]}). Add the series there."')
         return "\n".join(out) + "\n"
+    ll_adc = series["hal"].replace("_hal.h", "_ll_adc.h")
     out += [f"#define VR_STM32_SERIES_{line[5:7]} 1", f'#define VR_STM32_LINE "{line}"',
-            f"#define VR_STM32_I2C_{series['i2c'].upper()} 1", f'#include "{series["hal"]}"']
+            f"#define VR_STM32_I2C_{series['i2c'].upper()} 1", f'#include "{series["hal"]}"',
+            f'#if __has_include("{ll_adc}")', f'#include "{ll_adc}"   // VREFINT_CAL_ADDR / VREFINT_CAL_VREF', "#endif"]
     if mode == "ioc":
         return "\n".join(out) + "\n"
     if not sa:

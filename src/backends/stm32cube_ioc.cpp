@@ -130,14 +130,132 @@ Err I2c::begin() {                       // MX_I2Cx_Init() did the work
   g_i2c_lock[bus_.port].create();
   return Err::Ok;
 }
-// AnalogIn in CubeMX mode needs the ADC handles from tools/ioc.py (phase B, B-02). Until then it
-// refuses at begin() with a log line instead of touching an ADC that CubeMX code may own.
+// --- AnalogIn on the CubeMX ADC handles (tools/ioc.py: vr_ioc_adc, vr_ioc_adc_pins). The handle stays as
+// CubeMX initialised it; each read selects one channel, converts once and (on sequencer-mask ADCs such
+// as G0) removes the channel again. ADCs that user code runs continuously, in scan mode or with DMA are
+// left alone (VR_IOC_ADC_FREE_MASK). Projects generated before B-02 have no tables: begin() refuses.
+#if defined(VR_IOC_ADC_MAX) && defined(HAL_ADC_MODULE_ENABLED)
+namespace {
+uint8_t g_adc_calibrated = 0;   // bit n: ADCn calibrated once (families with a calibration routine)
+
+uint32_t adc_channel_const(uint8_t n) {
+  switch (n) {
+#define VR_CH(x) case x: return ADC_CHANNEL_##x;
+    VR_CH(0) VR_CH(1) VR_CH(2) VR_CH(3) VR_CH(4) VR_CH(5) VR_CH(6) VR_CH(7) VR_CH(8) VR_CH(9)
+    VR_CH(10) VR_CH(11) VR_CH(12) VR_CH(13) VR_CH(14) VR_CH(15)
+#if defined(ADC_CHANNEL_16)
+    VR_CH(16)
+#endif
+#if defined(ADC_CHANNEL_17)
+    VR_CH(17)
+#endif
+#if defined(ADC_CHANNEL_18)
+    VR_CH(18)
+#endif
+#undef VR_CH
+    default: return 0xFFFFFFFFu;
+  }
+}
+
+std::optional<uint16_t> adc_convert(ADC_HandleTypeDef* h, uint32_t channel) {
+  ADC_ChannelConfTypeDef c{};
+  c.Channel = channel;
+#if defined(ADC_REGULAR_RANK_1)
+  c.Rank = ADC_REGULAR_RANK_1;
+#elif defined(ADC_RANK_CHANNEL_NUMBER)
+  c.Rank = ADC_RANK_CHANNEL_NUMBER;
+#else
+  c.Rank = 1;
+#endif
+  // The longest sampling time of the family: high-impedance sources and VREFINT need it.
+#if defined(ADC_SAMPLETIME_480CYCLES)
+  c.SamplingTime = ADC_SAMPLETIME_480CYCLES;          // F2, F4, F7
+#elif defined(ADC_SAMPLETIME_640CYCLES_5)
+  c.SamplingTime = ADC_SAMPLETIME_640CYCLES_5;        // L4, G4, WB, H7
+#elif defined(ADC_SAMPLETIME_384CYCLES)
+  c.SamplingTime = ADC_SAMPLETIME_384CYCLES;          // L1
+#elif defined(ADC_SAMPLETIME_239CYCLES_5)
+  c.SamplingTime = ADC_SAMPLETIME_239CYCLES_5;        // F1, F3
+#elif defined(ADC_SAMPLINGTIME_COMMON_2)
+  c.SamplingTime = ADC_SAMPLINGTIME_COMMON_2;         // G0, C0, U0: the time set in CubeMX
+#endif
+#if defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4) || defined(VR_STM32_SERIES_WB)
+  c.SingleDiff = ADC_SINGLE_ENDED;
+  c.OffsetNumber = ADC_OFFSET_NONE;
+#endif
+  if (HAL_ADC_ConfigChannel(h, &c) != HAL_OK) return std::nullopt;
+  std::optional<uint16_t> v;
+  if (HAL_ADC_Start(h) == HAL_OK) {
+    if (HAL_ADC_PollForConversion(h, 5) == HAL_OK) v = uint16_t(HAL_ADC_GetValue(h));
+    HAL_ADC_Stop(h);
+  }
+#if defined(ADC_RANK_NONE)
+  c.Rank = ADC_RANK_NONE;   // sequencer mask (G0, C0): take the channel out again
+  HAL_ADC_ConfigChannel(h, &c);
+#endif
+  return v;
+}
+
+ADC_HandleTypeDef* adc_handle(uint8_t n) { return n < VR_IOC_ADC_MAX ? vr_ioc_adc[n] : nullptr; }
+}  // namespace
+
 Err AnalogIn::begin() {
-  log::error("vr::AnalogIn is not available in CubeMX mode yet; use the HAL ADC handle");
+  for (unsigned i = 0; i < vr_ioc_adc_pin_count; ++i) {
+    const VrIocAdcPin& p = vr_ioc_adc_pins[i];
+    if (p.pin != pin_) continue;
+    ADC_HandleTypeDef* h = adc_handle(p.adc);
+    if (!h || !(VR_IOC_ADC_FREE_MASK & (1u << p.adc))) {
+      log::error("ADC%u is run by user code (continuous, scan or DMA in the .ioc); read it with the HAL handle",
+                 unsigned(p.adc));
+      return Err::Busy;
+    }
+    if (!(g_adc_calibrated & (1u << p.adc))) {
+#if defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4) || defined(VR_STM32_SERIES_WB)
+      HAL_ADCEx_Calibration_Start(h, ADC_SINGLE_ENDED);
+#elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_C0) || defined(VR_STM32_SERIES_F1) || defined(VR_STM32_SERIES_L0)
+      HAL_ADCEx_Calibration_Start(h);
+#endif
+      g_adc_calibrated |= uint8_t(1u << p.adc);
+    }
+    unit_ = p.adc;
+    channel_ = p.channel;
+    return Err::Ok;
+  }
+  log::error("P%c%u is not an ADC input in the .ioc", char('A' + (pin_ >> 4)), pin_ & 15u);
+  return Err::Invalid;
+}
+
+std::optional<uint16_t> AnalogIn::read_raw() {
+  ADC_HandleTypeDef* h = channel_ == 0xFF ? nullptr : adc_handle(unit_);
+  if (!h) return std::nullopt;
+  uint32_t ch = adc_channel_const(channel_);
+  if (ch == 0xFFFFFFFFu) return std::nullopt;
+  return adc_convert(h, ch);
+}
+
+// Calibrated against VREFINT: the factory reading (VREFINT_CAL_ADDR / VREFINT_CAL_VREF from the LL
+// header of the family) where the part has one, else the typical 1.21 V of the datasheet (F1).
+std::optional<uint16_t> AnalogIn::read_mv() {
+  auto raw = read_raw();
+  ADC_HandleTypeDef* h = adc_handle(unit_);
+  if (!raw || !h) return std::nullopt;
+  auto ref = adc_convert(h, ADC_CHANNEL_VREFINT);
+  if (!ref || *ref == 0) return std::nullopt;
+#if defined(VREFINT_CAL_ADDR) && defined(VREFINT_CAL_VREF)
+  uint64_t vdda_x4095 = uint64_t(VREFINT_CAL_VREF) * *VREFINT_CAL_ADDR;   // = VDDA_mV * VREFINT_raw
+#else
+  uint64_t vdda_x4095 = 1210ull * 4095u;                                   // VREFINT typical 1.21 V
+#endif
+  return uint16_t(vdda_x4095 * *raw / (uint64_t(*ref) * 4095u));
+}
+#else
+Err AnalogIn::begin() {
+  log::error("vr::AnalogIn needs the ADC tables of tools/ioc.py: run tools/ioc.py gen again");
   return Err::Invalid;
 }
 std::optional<uint16_t> AnalogIn::read_raw() { return std::nullopt; }
 std::optional<uint16_t> AnalogIn::read_mv() { return std::nullopt; }
+#endif
 
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);

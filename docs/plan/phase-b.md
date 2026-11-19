@@ -12,8 +12,13 @@
   ADC inputs generated from stm32-data into the pin table; native `analog_set_mv` / `analog_unavailable`;
   `examples/analog`. CubeMX mode refuses at `begin()` until B-02.
   - Done 2026-11-19: 3 host tests; example 8 880 B (BlackPill), 8 844 B (Nucleo), 143 371 B (ESP32).
-- [ ] **B-02 CubeMX ADC handles.** `tools/ioc.py` exports ADC handles and channel ranks; `AnalogIn` in CubeMX mode
+- [x] **B-02 CubeMX ADC handles.** `tools/ioc.py` exports ADC handles and channel ranks; `AnalogIn` in CubeMX mode
   converts on the CubeMX handle without reconfiguring it.
+  - Done 2026-11-19: ADC pins (`ADC1_IN5`, `ADC_IN5`, `ADCx_IN5`) into `pins.h` and a pin/channel table;
+    ADCs in continuous, scan or DMA mode stay with user code (`VR_IOC_ADC_FREE_MASK`, report line). Backend:
+    family macros for rank, longest sampling time, L4/G4 single-ended, one calibration per ADC (L4, G0, F1),
+    G0 channel removed after the read; `read_mv()` from the factory VREFINT of the family's LL header (F1:
+    typical 1.21 V). Builds on F4 (also FreeRTOS), G0, L4, L1.
 - [ ] **B-03 `vr::Pwm`.** `set_duty_permille`, frequency per timer; STM32 timer channels generated from stm32-data;
   ESP32 LEDC; the pin solver groups channels that share a timer.
 - [ ] **B-04 `vr::Counter` / `vr::Encoder`.** 32-bit with overflow handled inside; ESP32 PCNT (not on C3), STM32

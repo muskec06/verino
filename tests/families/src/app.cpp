@@ -9,6 +9,7 @@ vr::I2cDevice sensor{i2c, 0x76};
 vr::Spi spi{pins::SPI_MAIN};
 vr::SpiDevice flash{spi, pins::CS, vr::mhz(8)};
 vr::Uart uart{pins::UART_MAIN, 115200};
+vr::AnalogIn pot{pins::POT};
 volatile bool pressed = false;
 volatile uint32_t presses = 0;   // changed in the interrupt, read in several steps below
 
@@ -26,7 +27,7 @@ VR_APP() {
     if (uart.read_line(line, sizeof line)) {
       uint32_t n;
       { vr::NoIrq lock; n = presses; presses = 0; }   // read and clear without losing a press
-      vr::log::info("%s (%u presses)", line, unsigned(n));
+      vr::log::info("%s (%u presses, pot %u mV)", line, unsigned(n), unsigned(pot.read_mv().value_or(0)));
     }
   }
 }

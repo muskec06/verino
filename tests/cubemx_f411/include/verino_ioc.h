@@ -8,9 +8,17 @@
 #define VR_IOC_EXTI_MASK 0x1u     // EXTI lines with a labelled pin and the NVIC vector on
 #define VR_IOC_TIMEBASE_SYSTICK 1      // HAL tick source: SysTick_IRQn
 #define VR_IOC_FREERTOS 0              // bus and log mutexes, delay_ms -> vTaskDelay
+#define VR_IOC_ADC_MAX 2
+#define VR_IOC_ADC_FREE_MASK 0x2u   // ADCs vr::AnalogIn may use: single conversion, no scan, no DMA
 #ifdef __cplusplus
 extern "C" {
 #endif
+typedef struct { unsigned char pin, adc, channel; } VrIocAdcPin;   // pin: port * 16 + number
+#if defined(HAL_ADC_MODULE_ENABLED)
+extern ADC_HandleTypeDef* const vr_ioc_adc[VR_IOC_ADC_MAX];
+#endif
+extern const VrIocAdcPin vr_ioc_adc_pins[];
+extern const unsigned vr_ioc_adc_pin_count;
 extern I2C_HandleTypeDef* const vr_ioc_i2c[VR_IOC_I2C_MAX];
 #if defined(HAL_SPI_MODULE_ENABLED)
 extern SPI_HandleTypeDef* const vr_ioc_spi[VR_IOC_SPI_MAX];

@@ -59,7 +59,9 @@ def tricky(tmp_path):
 
 def test_fixture_pins_and_buses():
     i = ioc.parse(FIXTURE)
-    assert [(p.name, p.label) for p in i.pins if p.label] == [("PA0", "BTN"), ("PC13", "LED")]
+    assert [(p.name, p.label) for p in i.pins if p.label] == [("PA0", "BTN"), ("PA1", "POT"), ("PC13", "LED")]
+    adc = i.adcs[1]
+    assert adc.handle == "hadc1" and [(p.name, ch) for p, ch in adc.pins] == [("PA1", 1)] and adc.owner == ""
     uart = i.buses[("UART", 1)]
     assert uart.irq and not uart.dma_rx and ioc.uart_rx_ok(uart)
     assert i.exti_irq == {0} and i.timebase_systick
@@ -225,3 +227,51 @@ def test_freertos_tasks_in_freertos_c(tmp_path):
           "  for(;;) { osDelay(1); }\n  /* USER CODE END StartDefaultTask */\n}\n"
     out, notes = ioc.patch_main(src, "StartDefaultTask", "freertos.c")
     assert ioc.PROTO in out and ioc.CALL in out and len(notes) == 2
+
+
+ADC_IOC = """Mcu.Family=STM32G0
+Mcu.UserName=STM32G071RBTx
+Mcu.IP0=ADC1
+Mcu.IP1=DMA
+PA0.Signal=ADC1_IN0
+PA0.GPIO_Label=VBAT
+PA4.Signal=ADC1_IN4
+PB0.Signal=ADCx_IN8
+"""
+
+
+def test_adc_pins_owner_and_tables(tmp_path):
+    f = tmp_path / "a.ioc"
+    f.write_text(ADC_IOC)
+    i = ioc.parse(f)
+    a = i.adcs[1]
+    assert [(p.name, ch) for p, ch in a.pins] == [("PA0", 0), ("PA4", 4), ("PB0", 8)]   # ADCx resolved to ADC1
+    assert a.owner == ""
+    h, _ = ioc.render_pins_h(i)
+    assert "constexpr vr::PinId VBAT = 0 * 16 + 0;" in h and "(vr::AnalogIn)" in h
+    c = ioc.render_ioc_c(i, None)
+    assert "[1] = &hadc1" in c and "{0, 1, 0}, {4, 1, 4}, {16, 1, 8}" in c and "vr_ioc_adc_pin_count = 3;" in c
+    assert "#define VR_IOC_ADC_FREE_MASK 0x2u" in ioc.render_ioc_h(i)
+
+
+@pytest.mark.parametrize("extra, why", [
+    ("ADC1.ContinuousConvMode=ENABLE\n", "continuous conversion"),
+    ("ADC1.ScanConvMode=ADC_SCAN_ENABLE\n", "scan mode"),
+    ("ADC1.NbrOfConversion=3\n", "3 regular conversions"),
+    ("Dma.Request0=ADC1\n", "DMA"),
+])
+def test_adc_owned_by_user_code(tmp_path, extra, why):
+    f = tmp_path / "a.ioc"
+    f.write_text(ADC_IOC + extra + "ADC1.ScanConvMode=ADC_SCAN_DISABLE\n" * (why != "scan mode"))
+    i = ioc.parse(f)
+    assert i.adcs[1].owner == why
+    assert "#define VR_IOC_ADC_FREE_MASK 0x0u" in ioc.render_ioc_h(i)
+    h, _ = ioc.render_pins_h(i)
+    assert f"ADC1: {why} in user code, not for vr::AnalogIn" in h
+
+
+def test_single_adc_part_uses_hadc(tmp_path):
+    f = tmp_path / "l1.ioc"
+    f.write_text("Mcu.Family=STM32L1\nMcu.IP0=ADC\nPA1.Signal=ADC_IN1\nPA1.GPIO_Label=POT\n")
+    i = ioc.parse(f)
+    assert i.adcs[1].handle == "hadc" and "[1] = &hadc" in ioc.render_ioc_c(i, None)

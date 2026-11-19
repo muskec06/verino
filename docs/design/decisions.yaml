@@ -318,7 +318,7 @@ decisions:
       - file: {path: tests/test_hwcheck.py}
 
   - id: D-035
-    title: "vr::AnalogIn: read_raw() is 12 bit on every chip, read_mv() is calibrated (ESP32 eFuse via esp_adc, STM32 factory VREFINT); ADC inputs come from stm32-data, never hand-written; CubeMX mode refuses until the ioc tool exports ADC handles (B-02)"
+    title: "vr::AnalogIn: read_raw() is 12 bit on every chip, read_mv() is calibrated (ESP32 eFuse via esp_adc, STM32 factory VREFINT); ADC inputs come from stm32-data, never hand-written; CubeMX mode converts on the generated ADC handle and leaves ADCs in continuous, scan or DMA mode to user code (B-02)"
     since: "0.4"
     phase: B
     checks:
@@ -329,3 +329,5 @@ decisions:
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_VREFINT_CAL_ADDR"}
       - file: {path: tests/native/test/test_analog/test_main.cpp}
       - file: {path: examples/analog/platformio.ini}
+      - grep: {paths: [tools/ioc.py], pattern: "VR_IOC_ADC_FREE_MASK"}
+      - grep: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "ADC_RANK_NONE"}

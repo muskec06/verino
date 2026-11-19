@@ -8,4 +8,5 @@ constexpr vr::I2cBus I2C_MAIN{1, 1 * 16 + 9, 1 * 16 + 8};              // I2C1: 
 constexpr vr::SpiBus SPI_MAIN{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6};  // SPI1: SCK=PA5, MOSI=PA7, MISO=PA6
 constexpr vr::PinId CS = 1 * 16 + 6;                                   // PB6
 constexpr vr::UartBus UART_MAIN{2, 0 * 16 + 2, 0 * 16 + 3};            // USART2: TX=PA2, RX=PA3
+constexpr vr::PinId POT = 0 * 16 + 0;                                  // PA0 (Arduino A0), an ADC input
 }  // namespace pins
