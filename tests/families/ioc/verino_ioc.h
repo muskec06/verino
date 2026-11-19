@@ -4,6 +4,11 @@
 #define VR_IOC_I2C_MAX 4
 #define VR_IOC_SPI_MAX 4
 #define VR_IOC_UART_MAX 4
+#define VR_IOC_UART_RX_MASK 0x4u   // USART2 receives
+#define VR_IOC_EXTI_MASK 0x2000u   // PC13 button
+#ifndef VR_IOC_TIMEBASE_SYSTICK
+#define VR_IOC_TIMEBASE_SYSTICK 1
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif

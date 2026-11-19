@@ -22,7 +22,7 @@ static void MX_GPIO_Init(void);
 static void MX_I2C1_Init(void);
 static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN PFP */
-void vr_app_main(void);   /* inserted by tools/ioc.py */
+void vr_app_main(void);  /* Verino (tools/ioc.py) */
 /* USER CODE END PFP */
 
 /* USER CODE BEGIN 0 */
@@ -48,7 +48,7 @@ int main(void)
   MX_I2C1_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-  vr_app_main();            /* inserted by tools/ioc.py; does not return */
+  vr_app_main();  /* Verino: runs the application, does not return (tools/ioc.py) */
   /* USER CODE END 2 */
 
   /* Infinite loop */
