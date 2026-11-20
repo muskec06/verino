@@ -94,8 +94,14 @@
     brightness at `show()`, no heap). ESP32: RMT TX channel with ESP-IDF's bytes encoder (no extra component).
     Native: the frame is kept for tests (3 tests). ESP32 build checked (142 219 B flash with the example).
     Not in Tezgah: Espressif's QEMU has no RMT model. STM32 (timer + DMA) open.
-- [ ] **C-18 OTA and time.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
-  serves the image; SNTP time after `vr::net::begin`.
+- [x] **C-18 OTA.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
+  serves the image.
+  - Done 2026-11-20: `examples/ota`: version 1 (factory) downloads version 2, restarts into ota_0, version 2
+    marks itself valid after its checks (rollback protection on). Two-OTA partition table
+    (`board_build.partitions`; PlatformIO ignores the sdkconfig choice). Tezgah serves the image
+    (`file:` route, Tezgah S1-12); the scenario passes with a twin. Hardware build: Wi-Fi, HTTPS with the
+    certificate bundle, 780 KB in a 1 MB slot. No new Verino API: ESP-IDF's OTA API is already one call.
+- [ ] **C-18b SNTP time.** `vr::net` helper for SNTP; testing needs a UDP service in Tezgah (guestfwd is TCP only).
 - [x] **C-19 `analogWrite` in the Arduino layer** through a `vr::Pwm` pool (1 kHz, 8 bit, `analogWriteResolution`).
   Done 2026-11-20, native test.
 - [ ] **C-19b `tone` / `noTone`.** Needs `vr::Pwm::set_hz()` on every backend (a timer's channels share its

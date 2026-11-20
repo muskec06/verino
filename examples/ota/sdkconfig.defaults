@@ -1,0 +1,6 @@
+# 1 ms tick, as Arduino-ESP32: vr::delay_ms(n) then waits n .. n+1 ms (100 Hz: n .. n+10 ms)
+CONFIG_FREERTOS_HZ=1000
+# Two OTA slots next to the factory app (4 MB flash); a new image must mark itself valid or the bootloader
+# goes back to the previous one at the next reset.
+CONFIG_PARTITION_TABLE_TWO_OTA=y
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

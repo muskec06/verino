@@ -66,7 +66,8 @@ Measured and reproducible today (keep the commands next to each claim):
 2. One app source for ESP32 and STM32, with or without CubeMX (`examples/weather`, `tests/families`).
 3. Tested before the board exists: host tests (`pio test -e native`), simulation scenarios with device
    models and failing twins (Tezgah), hardware check with promotion levels (`hwcheck.py`).
-4. Network code tested in CI: HTTP, MQTT, link loss and servers on the device on Tezgah's emulated Ethernet.
+4. Network code tested in CI: HTTP, MQTT, link loss, servers on the device, and a full OTA update with
+   rollback protection (`examples/ota`) on Tezgah's emulated Ethernet.
 5. Timing that does what it says (`delay_ms` change 0008, measured), typed RTOS primitives.
 6. Pins chosen and checked by tools (pin solver + Espressif's checker data; `.ioc` on STM32).
 7. Agent-first: a brief to a flashed board through the Claude skill; deterministic tools for pins and flags.
