@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C: C-01/02, C-13..C-16, C-23 done (C-16 on ESP32 and native; STM32 is C-16b); next C-17 RGB LED driver; open C-12 SSD1306 font; A-12, B-12, C-04 wait for hardware
+- **Current task:** phase C: C-01/02, C-13..C-17, C-19, C-23 done; next C-18 OTA and time, then C-20 sleep, C-21 board files; open C-12 SSD1306 font, C-16b Settings on STM32, C-19b tone; A-12, B-12, C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync

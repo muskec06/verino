@@ -89,7 +89,11 @@
     1, 2, 3 (real NVS code across restarts), with a twin. STM32 (flash page store) still open: C-16b.
 - [ ] **C-16b `vr::Settings` on STM32.** A small log-structured store in the last flash sector(s), power-loss
   safe; F411 sectors are large (128 KB), so the design needs the sector map per family.
-- [ ] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
+- [x] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
+  - Done 2026-11-20: `verino-drivers/drivers/ws2812` (`Ws2812<N>`, RGB colours, GRB or RGB on the wire,
+    brightness at `show()`, no heap). ESP32: RMT TX channel with ESP-IDF's bytes encoder (no extra component).
+    Native: the frame is kept for tests (3 tests). ESP32 build checked (142 219 B flash with the example).
+    Not in Tezgah: Espressif's QEMU has no RMT model. STM32 (timer + DMA) open.
 - [ ] **C-18 OTA and time.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
   serves the image; SNTP time after `vr::net::begin`.
 - [x] **C-19 `analogWrite` in the Arduino layer** through a `vr::Pwm` pool (1 kHz, 8 bit, `analogWriteResolution`).
