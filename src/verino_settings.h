@@ -8,7 +8,8 @@
 //
 // ESP32: ESP-IDF's NVS in the `nvs` partition (wear levelling, power-loss safe; every set is committed).
 // Native: in memory; native::reset() erases it; another Settings object with the same name sees earlier values
-// (a reboot). STM32: not yet (C-16, a flash page store).
+// (a reboot). STM32F4: a log-structured store in the last two flash sectors (backends/stm32_settings.ipp:
+// power-loss safe, up to 1 KB per value; a full sector is compacted into the other one, 1..2 s once in a while).
 // Values are stored as bytes with their size: get<T> returns nothing when the key is absent or was stored
 // with another size or as a string. Keys are 1..15 characters. Header-only on purpose, like verino_net.h:
 // only programs that include it link the NVS code.
@@ -19,9 +20,6 @@
 #include <optional>
 #include <type_traits>
 
-#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
-#error "vr::Settings is not on STM32 yet (plan C-16: a flash page store); ESP32 and native only"
-#endif
 
 namespace verino {
 
@@ -36,6 +34,8 @@ inline bool settings_name_ok(const char* s) { return s && s[0] && strlen(s) <= 1
 //   Err settings_erase(void*& handle, ns, key);                      // key nullptr: the whole namespace
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_settings.ipp"
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#include "backends/stm32_settings.ipp"
 #else
 namespace verino::detail {
 Err settings_put(void*& handle, const char* ns, const char* key, uint8_t kind, const void* data, size_t n);

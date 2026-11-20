@@ -87,8 +87,13 @@
     (`set_str`/`get_str`), `has`, `erase`, `erase_all`; names 1..15 characters; every set committed. Native: 6
     tests. `examples/settings` restarts itself twice in QEMU and its Tezgah scenario sees the boot counter go
     1, 2, 3 (real NVS code across restarts), with a twin. STM32 (flash page store) still open: C-16b.
-- [ ] **C-16b `vr::Settings` on STM32.** A small log-structured store in the last flash sector(s), power-loss
+- [x] **C-16b `vr::Settings` on STM32.** A small log-structured store in the last flash sector(s), power-loss
   safe; F411 sectors are large (128 KB), so the design needs the sector map per family.
+  - Done 2026-11-20 for STM32F4 (`backends/stm32_settings.ipp`, header-only): the last two sectors, records
+    with an FNV checksum, last record wins, tombstones, compaction into the other sector with its header written
+    last (a torn copy never becomes active). Limits: 1 KB per value, 64 keys. Checked on Renode:
+    `examples/settings` on BlackPill (1, 2, 3 across NVIC resets) and tests/renode `settings_store` (12 000
+    writes, two compactions, 1 KB value, removed key and namespace). Other series (page-based G0/L4) later.
 - [x] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
   - Done 2026-11-20: `verino-drivers/drivers/ws2812` (`Ws2812<N>`, RGB colours, GRB or RGB on the wire,
     brightness at `show()`, no heap). ESP32: RMT TX channel with ESP-IDF's bytes encoder (no extra component).

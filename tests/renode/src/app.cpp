@@ -2,6 +2,7 @@
 // log UART; the last line is "RENODE DONE <passed>/<total>". SPI2 has Renode's SPILoopback attached,
 // so what is sent comes back; USART2 receives bytes the script writes.
 #include <verino.h>
+#include <verino_settings.h>
 #include <string.h>
 
 namespace {
@@ -93,6 +94,25 @@ VR_APP() {
   vr::delay_ms(200);
   uint32_t n400 = ticks - t0;
   check("timer_runs", n200 > 0 && n400 >= 2 * n200 - 2 && n400 <= 2 * n200 + 2, "%u then %u", unsigned(n200), unsigned(n400));
+
+  // 8. Settings (flash store, last two 128 KB sectors): enough writes to fill a sector twice, so the live
+  // values are copied over (compaction) at least twice; a 1 KB value, a removed key and a removed namespace.
+  vr::Settings a{"a"}, b{"b"};
+  for (unsigned k = 0; k < 1024; ++k) big[k] = uint8_t(k * 7);
+  vr::Err se = b.erase_all();
+  if (se == vr::Err::Ok) se = a.set("gone", 1u);
+  if (se == vr::Err::Ok) se = a.erase("gone");
+  if (se == vr::Err::Ok) se = b.set("x", 5u);
+  struct Blob { uint8_t d[1024]; };
+  if (se == vr::Err::Ok) se = a.set("blob", *reinterpret_cast<const Blob*>(big));
+  unsigned writes = 0;
+  for (; writes < 12000 && se == vr::Err::Ok; ++writes) se = a.set(writes % 2 ? "odd" : "even", writes);
+  if (se == vr::Err::Ok) se = b.erase_all();
+  auto blob = a.get<Blob>("blob");
+  bool blob_ok = blob && memcmp(blob->d, big, 1024) == 0;
+  check("settings_store", se == vr::Err::Ok && a.get<unsigned>("odd").value_or(0) == 11999 &&
+        a.get<unsigned>("even").value_or(0) == 11998 && !a.has("gone") && !b.has("x") && blob_ok,
+        "err %u writes %u", unsigned(se), writes);
 
   vr::log::info("RENODE DONE %d/%d", passed, total);
   for (;;) {}
