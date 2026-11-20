@@ -424,8 +424,8 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   return ledc_duty(channel_);
 }
 
-// A new frequency may need another duty resolution (80 MHz / hz counts at most): the timer is set up again
-// and every channel on it gets its duty back in the new counts.
+// Another frequency may need another duty resolution (80 MHz / hz counts at most): the timer is set up again
+// and every channel on it gets its duty back in counts of the changed resolution.
 Err Pwm::set_hz(uint32_t hz) {
   if (channel_ == 0xFF || hz == 0) return Err::Invalid;
   uint32_t bits = ledc_find_suitable_duty_resolution(80000000u, hz);

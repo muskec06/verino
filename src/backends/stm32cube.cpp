@@ -485,8 +485,8 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   return true;
 }
 
-// New prescaler and period for the timer (applied at the next update event, ARR preload on); every PWM
-// channel on it gets its duty back in the new counts.
+// Prescaler and period for the changed frequency (loaded at once by an update event); every PWM
+// channel on the timer gets its duty back in counts of the changed period.
 Err Pwm::set_hz(uint32_t hz) {
   if (timer_ == 0xFF || hz == 0) return Err::Invalid;
   TimState& t = g_tim[timer_];
