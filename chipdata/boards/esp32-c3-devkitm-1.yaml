@@ -1,0 +1,20 @@
+# Board data that the chip data (chipdata/espressif, from esp-gpio-tool) cannot know.
+# Source: ESP32-C3-DevKitM-1 user guide (Espressif), module ESP32-C3-MINI-1 (flash in the package).
+board: esp32-c3-devkitm-1
+chip: esp32c3
+soc: ESP32-C3FN4         # in-package flash -> GPIO12..17 reserved by the chip data
+taken:
+  8: on-board RGB LED (WS2812), strapping
+  9: BOOT button, strapping
+  21: console U0TXD (USB-to-UART bridge)
+  20: console U0RXD (USB-to-UART bridge)
+  11: VDD_SPI by default (a GPIO only after an eFuse burn)
+  18: USB D-
+  19: USB D+
+prefer:          # SPI2 on its IO_MUX pins (full clock); other roles take other pins
+  spi_clk: 6
+  spi_mosi: 7
+  spi_miso: 2
+ports:            # bus ports tried in order (ESP-IDF numbering)
+  spi: [2]        # SPI2 (FSPI) is the only general-purpose SPI
+  uart: [1]

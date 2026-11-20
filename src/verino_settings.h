@@ -7,7 +7,7 @@
 //   cfg.set_str("name", "greenhouse-1");
 //
 // ESP32: ESP-IDF's NVS in the `nvs` partition (wear levelling, power-loss safe; every set is committed).
-// Native: in memory; native::reset() erases it, a new Settings object with the same name sees earlier values
+// Native: in memory; native::reset() erases it; another Settings object with the same name sees earlier values
 // (a reboot). STM32: not yet (C-16, a flash page store).
 // Values are stored as bytes with their size: get<T> returns nothing when the key is absent or was stored
 // with another size or as a string. Keys are 1..15 characters. Header-only on purpose, like verino_net.h:

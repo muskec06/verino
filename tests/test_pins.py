@@ -20,7 +20,7 @@ GREENHOUSE = [
 ]
 
 
-@pytest.mark.parametrize("board", ["esp32dev", "esp32-s3-devkitc-1"])
+@pytest.mark.parametrize("board", ["esp32dev", "esp32-s3-devkitc-1", "esp32-c3-devkitm-1", "esp32-c6-devkitc-1"])
 def test_never_uses_module_flash_or_taken_pins(board):
     b = pins.load_board(board)
     used = {a.gpio for a in pins.solve(b, GREENHOUSE, True)}
@@ -113,7 +113,7 @@ FULL = GREENHOUSE + [
 ]
 
 
-@pytest.mark.parametrize("board", ["esp32dev", "esp32-s3-devkitc-1"])
+@pytest.mark.parametrize("board", ["esp32dev", "esp32-s3-devkitc-1", "esp32-c6-devkitc-1"])
 def test_check_file_uses_only_signal_names_the_checker_knows(board):
     b = pins.load_board(board)
     res = pins.solve(b, FULL, True)

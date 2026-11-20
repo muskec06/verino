@@ -1,0 +1,20 @@
+# Board data that the chip data (chipdata/espressif, from esp-gpio-tool) cannot know.
+# Source: ESP32-C6-DevKitC-1 user guide (Espressif), module ESP32-C6-WROOM-1 (8 MB SPI flash, no PSRAM).
+board: esp32-c6-devkitc-1
+chip: esp32c6
+soc: ESP32-C6            # GPIO14 not bonded (chip data)
+module_reserved: {24: flash, 25: flash, 26: flash, 27: flash, 28: flash, 29: flash, 30: flash}
+taken:
+  8: on-board RGB LED (WS2812), strapping
+  9: BOOT button, strapping
+  16: console U0TXD (USB-to-UART bridge)
+  17: console U0RXD (USB-to-UART bridge)
+  12: USB D-
+  13: USB D+
+prefer:          # SPI2 on its IO_MUX pins (full clock); other roles take other pins
+  spi_clk: 6
+  spi_mosi: 7
+  spi_miso: 2
+ports:            # bus ports tried in order (ESP-IDF numbering)
+  spi: [2]        # SPI2 (FSPI) is the only general-purpose SPI
+  uart: [1]

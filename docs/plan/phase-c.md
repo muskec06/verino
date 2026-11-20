@@ -112,7 +112,11 @@
     clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` builds; it has no scenario yet:
     Espressif's QEMU crashes in ESP-IDF's sleep entry (RF registers unmapped), Tezgah S2-01.
 - [ ] **C-20b `vr::sleep` on STM32.** STOP mode with RTC wake-up timer or EXTI pin.
-- [ ] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
+- [x] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
+  - Done 2026-11-20: `esp32-c3-devkitm-1` (C3FN4, GPIO11 = VDD_SPI) and `esp32-c6-devkitc-1` (WROOM-1, flash
+    24-30) from Espressif's user guides: RGB LED GPIO8, BOOT GPIO9, console and USB pins taken; SPI2 preferred
+    on its IO_MUX pins 6/7/2 (without that the solver gave them to plain outputs and SPI went through the
+    matrix). Covered by the pin tests. The S3 board file existed.
 - [ ] **C-22 "Why Verino" page and launch text (at publishing).** From the evidence list in the Arduino-ESP32
   review; measure the open items there first (boot time, RAM with Wi-Fi, drivers at `hardware`).
 - [x] **C-23 Arduino layer fixes.** `noInterrupts`/`interrupts` and `yield` were empty (a library guarding shared
