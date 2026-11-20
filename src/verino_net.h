@@ -43,11 +43,12 @@ struct Wifi {
 // Err::Busy when already started. Logs one line with the address and the link (wifi | ethernet (sim)).
 Err begin(const Wifi& wifi, uint32_t timeout_ms = 15000);
 
-bool up();                 // true while an IP address is held
+bool up();                 // true while the link is connected and an IP address is held
 const char* ip();          // "10.0.2.15"; "" while down
 const char* link();        // "wifi", "ethernet (sim)" or "native (sim)"
 
-// Called on every change of up(): after an IP arrives, and when it is lost (access point gone, cable out).
+// Called on every change of up(): after an IP arrives, and at once when the link drops (access point gone,
+// cable out), not only when ESP-IDF's 120 s "IP lost" timer runs out.
 // Runs in the network event task: keep it short, set a flag. One callback; a later call replaces it.
 using ChangeCallback = void (*)(bool up, void* ctx);
 void on_change(ChangeCallback cb, void* ctx = nullptr);

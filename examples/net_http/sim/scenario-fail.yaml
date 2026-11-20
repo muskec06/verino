@@ -1,13 +1,19 @@
-# Negative twin of scenario.yaml: expects another body; must fail at step 2.
-# Tezgah scenario for the simulation build (pio run -e esp32dev_sim). Needs an HTTP server on the host at
-# port 8099 answering GET /hello with one line (Tezgah: spikes/net-esp32/httpd.py; S1-09 will host it).
+# Negative twin of scenario.yaml: expects a request the firmware never makes; must fail at step 2.
+# Tezgah scenario for the simulation build (pio run -e esp32dev_sim). The runner serves GET /hello at
+# 10.0.2.100:80 inside the guest (services.http); no server to start by hand.
 board:
   name: esp32-net-http
   engine: qemu
   machine: esp32
   network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /hello, body: "hello from the host\n"}
 firmware: ../.pio/build/esp32dev_sim/firmware.elf
 timeout: 10s
 steps:
   - expect: {uart: 'NET up 10\.0\.2\.15 via ethernet \(sim\)', within: 6s}
-  - expect: {uart: 'NET http 200 goodbye', within: 3s, new: false}   # wrong on purpose: must fail
+  - expect: {http: {method: GET, path: '^/goodbye$'}, within: 2s, new: false}   # wrong on purpose: must fail
+  - expect: {uart: 'NET http 200 hello from the host', within: 2s, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 6s}   # the next request, 5 s later

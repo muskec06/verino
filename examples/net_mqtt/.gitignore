@@ -1,0 +1,6 @@
+sdkconfig.*
+!sdkconfig.sim
+CMakeLists.txt
+src/CMakeLists.txt
+dependencies.lock
+managed_components/

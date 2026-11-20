@@ -42,11 +42,15 @@ inline void on_got_ip(void*, esp_event_base_t, int32_t, void* data) {
   xEventGroupSetBits(g_events, kGotIp);
 }
 
-inline void on_lost_ip(void*, esp_event_base_t, int32_t, void*) {
+// Down at once when the link drops (access point gone, cable out): ESP-IDF's "IP lost" event comes only
+// after CONFIG_ESP_NETIF_IP_LOST_TIMER_INTERVAL (120 s by default). The address returns with "got IP".
+inline void on_link_down() {
+  if (g_up) log::info("net: link down");
   set_up(false);
   xEventGroupClearBits(g_events, kGotIp);
-  log::info("net: address lost");
 }
+
+inline void on_lost_ip(void*, esp_event_base_t, int32_t, void*) { on_link_down(); }
 
 #if defined(CONFIG_ETH_USE_OPENETH)
 constexpr const char* kLink = "ethernet (sim)";
@@ -66,12 +70,15 @@ inline Err start_link(const Wifi&) {
   esp_netif_attach(netif, esp_eth_new_netif_glue(h));
   esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_got_ip, nullptr);
   esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_LOST_IP, on_lost_ip, nullptr);
+  esp_event_handler_register(ETH_EVENT, ETHERNET_EVENT_DISCONNECTED,
+                             [](void*, esp_event_base_t, int32_t, void*) { on_link_down(); }, nullptr);
   return esp_eth_start(h) == ESP_OK ? Err::Ok : Err::Invalid;
 }
 #else
 constexpr const char* kLink = "wifi";
 
 inline void on_wifi(void*, esp_event_base_t, int32_t id, void*) {
+  if (id == WIFI_EVENT_STA_DISCONNECTED) on_link_down();
   if (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED) esp_wifi_connect();   // keeps retrying
 }
 

@@ -39,6 +39,14 @@
   - Done 2026-11-20: `sim/scenario.yaml` passes on Tezgah (QEMU, `network: user`) in 2.2 s wall, its twin
     fails at step 2. Sizes: Wi-Fi build 898 KB (86 % of the 1 MB app partition: larger apps need a bigger
     partition), simulation build 527 KB. Weather unchanged (157 623 B).
+- [x] **C-10 MQTT example and link loss.** `examples/net_mqtt` (ESP-IDF's MQTT client from the component
+  registry: `src/idf_component.yml`) publishes "online" (retained) and a counter, logs commands.
+  - Done 2026-11-20: its Tezgah scenario (broker run by the scenario) passes with a twin; net_http got a
+    link-loss scenario (Tezgah S1-10). `vr::net` now reports a link drop at once (Wi-Fi disconnect /
+    Ethernet disconnected event) instead of after ESP-IDF's 120 s "IP lost" timer. The first MQTT run
+    showed `vr::format` lacked `%.*s` (added); its test found under ASan that `%.Ns` read one byte past
+    data without a NUL (fixed: the limit is checked before the byte). Weather +28 B (BlackPill
+    14 476 B), +48 B (ESP32 157 671 B).
 - [ ] **C-09 Network items in the hardware check.** A-12 kit: join a real access point, HTTP GET, access
   point off and on (reconnect), Wi-Fi with ADC2 (known conflict). Needs hardware.
 

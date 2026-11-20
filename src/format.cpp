@@ -1,5 +1,5 @@
 // vr::format: a small printf subset without heap or newlib printf. Apache-2.0.
-// Supported: %d %i %u %x %X %c %s %% and %.Nf (N <= 6, default 2, float precision), with
+// Supported: %d %i %u %x %X %c %s %% and %.Nf (N <= 6, default 2, float precision), %.Ns and %.*s, with
 // optional width and zero padding ("%5d", "%02x", "%08.3f"). Returns the length the full
 // output would have, like snprintf; the buffer is always terminated when n > 0.
 // Size matters here (measured on STM32F4, see docs/STATUS.md): every conversion renders into
@@ -35,7 +35,11 @@ size_t vformat(char* buf, size_t n, const char* f, va_list ap) {
     if (zero) ++f;
     int width = 0, prec = -1;
     while (*f >= '0' && *f <= '9') width = width * 10 + (*f++ - '0');
-    if (*f == '.') {
+    if (*f == '.' && f[1] == '*') {   // precision from the arguments: "%.*s", len, data (not NUL-terminated)
+      prec = va_arg(ap, int);
+      if (prec < 0) prec = -1;
+      f += 2;
+    } else if (*f == '.') {
       prec = 0;
       while (*++f >= '0' && *f <= '9') prec = prec * 10 + (*f - '0');
     }
@@ -58,7 +62,7 @@ size_t vformat(char* buf, size_t n, const char* f, va_list ap) {
       case 's':
         s = va_arg(ap, const char*);
         if (!s) s = "(null)";
-        while (s[len] && (prec < 0 || len < prec)) ++len;
+        while ((prec < 0 || len < prec) && s[len]) ++len;   // limit first: data may end without a NUL
         zero = false;
         break;
       case 'f': {

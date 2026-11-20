@@ -41,6 +41,11 @@ static void test_text() {
   EXPECT("hello world", "%s %s", "hello", "world");
   EXPECT("(null)", "%s", static_cast<const char*>(nullptr));
   EXPECT("abc", "%.3s", "abcdef");
+  EXPECT("abc", "%.*s", 3, "abcdef");             // precision from the arguments
+  const char data[3] = {'x', 'y', 'z'};           // not NUL-terminated, like MQTT payloads
+  EXPECT("[xyz]", "[%.*s]", 3, data);
+  EXPECT("abcdef", "%.*s", -1, "abcdef");         // negative precision: as if none
+  EXPECT("  ab|7", "%4.*s|%d", 2, "abc", 7);      // width still applies, later arguments still line up
   EXPECT("100%", "%d%%", 100);
   EXPECT("plain", "plain");
 }
