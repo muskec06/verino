@@ -387,3 +387,11 @@ decisions:
       - grep: {paths: [src/backends/stm32_af_f411.h], pattern: "constexpr DmaRoute kDmaSpi"}
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "Err spi_dma"}
       - grep: {paths: [tests/test_caps.py], pattern: "def test_spi_dma_routes_of_the_f411"}
+  - id: D-042
+    title: "STM32 UART receive: a ring filled by circular DMA with no interrupt (write position from the stream counter), RXNE interrupt only when no stream is free; ring size VR_UART_RX_BUFFER (default 256); idle-line detection deferred to the first frame-based driver"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "USART_CR3_DMAR"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_UART_RX_BUFFER"}
+      - grep: {paths: [tests/test_caps.py], pattern: "def test_uart_receive_routes_fit_beside_spi"}

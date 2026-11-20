@@ -133,3 +133,22 @@ def test_spi_dma_routes_of_the_f411():
     assert take(spi, owner, 1, 0)[3:5] == next(k for k, v in first.items() if v == (1, 0))   # kept, not taken again
     assert owner == first
     assert all(len(dma_table(t)) for t in ("kDmaI2c", "kDmaSpi", "kDmaUart", "kDmaAdc"))
+
+
+def test_uart_receive_routes_fit_beside_spi():
+    uart, spi = dma_table("kDmaUart"), dma_table("kDmaSpi")
+    rx_ports = {r[1] for r in uart if r[2] == 0}
+    assert rx_ports == {1, 2, 6}                     # every USART of the F411 can receive by DMA
+    # One owner map for every kind, as g_dma_owner in the backend: SPI1..3 take their streams first,
+    # then the three USART receivers must still find one each. Owners carry the kind, like the C++ key.
+    owner = {}
+    for n in (1, 2, 3):
+        for d in (0, 1):
+            r = take(spi, owner, n, d)
+            assert r, f"SPI{n}"
+            owner[(r[3], r[4])] = ("spi", n, d)
+    for n in (1, 2, 6):
+        r = take(uart, owner, n, 0)
+        assert r, f"USART{n} RX: no free stream"
+        owner[(r[3], r[4])] = ("uart", n, 0)
+    assert len(owner) == 9 and len(set(owner.values())) == 9

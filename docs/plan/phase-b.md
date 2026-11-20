@@ -79,7 +79,12 @@
     programs without SPI unchanged. ESP32 SPI already uses DMA (`SPI_DMA_CH_AUTO`). Checked against RM0383 and
     by a table test; not run on silicon or in an emulator yet (`docs/hw-check.md`). CubeMX mode keeps the HAL
     calls on the CubeMX handle.
-  - [ ] B-08b: UART receive by circular DMA + idle-line detection (high baud rates without byte interrupts).
+  - [x] B-08b (2026-11-20): STM32 UART receive by circular DMA: the ring (`VR_UART_RX_BUFFER`, default 256 B,
+    was 128) is filled with no interrupt at all; `available()` / `read()` take the write position from the
+    stream counter. With no free stream, the RXNE interrupt fills it as before. A table test checks that the
+    three USART receivers still find streams after SPI1..3 took theirs. Idle-line detection is left out: the
+    polled API can always see the write position, so it adds nothing yet; it comes with the first frame-based
+    driver (Modbus RTU) as `Uart::read_frame()`. Cost for a program with UART receive: about 0.4 KB.
   - [ ] B-08c: `vr::AnalogStream` (ESP32 `adc_continuous`, STM32 timer-triggered circular DMA).
 - [ ] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only
   changes the duty of a channel CubeMX configured.

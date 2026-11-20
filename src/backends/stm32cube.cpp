@@ -123,10 +123,21 @@ Err spi_configure(uint8_t n, uint32_t hz, uint8_t mode) {
 }
 
 // --- USART1, 2, 6. The receive ring exists only when a vr::Uart with RX is started, so the
-// log console (TX only) costs no RX buffer. ---
+// log console (TX only) costs no RX buffer. A circular DMA stream fills the ring (no interrupt per
+// byte; the write position is read from the stream's counter); with no free stream, the RXNE
+// interrupt does. Either way the reader must keep up: a full ring loses data (DMA: the oldest). ---
+#ifndef VR_UART_RX_BUFFER
+#define VR_UART_RX_BUFFER 256
+#endif
+static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
 UART_HandleTypeDef g_uart[3];
 uint8_t g_uart_mode[3];  // 0 closed, else UART_MODE_*
-struct Ring { volatile uint8_t buf[128]; volatile uint8_t head, tail; };
+struct Ring {
+  volatile uint8_t buf[VR_UART_RX_BUFFER];
+  volatile uint16_t head, tail;              // head: written by the RXNE interrupt (no DMA)
+  DMA_Stream_TypeDef* dma;                   // circular stream filling buf, or nullptr
+  uint16_t at() const { return dma ? uint16_t(VR_UART_RX_BUFFER - dma->NDTR) % VR_UART_RX_BUFFER : head; }
+};
 Ring* volatile g_ring[3];
 int uart_slot(uint8_t n) { return n == 1 ? 0 : n == 2 ? 1 : n == 6 ? 2 : -1; }
 
@@ -159,7 +170,7 @@ void uart_irq(int s) {
   if (!u || !r) return;
   if (u->SR & (USART_SR_RXNE | USART_SR_ORE)) {
     uint8_t c = uint8_t(u->DR);  // reading DR also clears ORE
-    uint8_t next = uint8_t((r->head + 1) % sizeof r->buf);
+    uint16_t next = uint16_t((r->head + 1) % VR_UART_RX_BUFFER);
     if (next != r->tail) { r->buf[r->head] = c; r->head = next; }  // full: drop the byte
   }
 }
@@ -716,7 +727,8 @@ uint32_t dma_flags(const stm32::DmaRoute& r) {   // TCIF, TEIF, DMEIF of the str
   return ((r.stream < 4 ? d->LISR : d->HISR) >> kDmaShift[r.stream & 3]) & 0x3Du;
 }
 
-void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem, uint16_t n, bool minc) {
+void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem, uint16_t n, bool minc,
+               bool circular = false) {
   DMA_Stream_TypeDef* s = dma_stream(r.dma, r.stream);
   s->CR = 0;
   while (s->CR & DMA_SxCR_EN) {}
@@ -727,7 +739,7 @@ void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem,
   s->NDTR = n;
   s->FCR = 0;   // direct mode, bytes
   s->CR = (uint32_t(r.request) << DMA_SxCR_CHSEL_Pos) | (r.dir ? DMA_SxCR_DIR_0 : 0u) | (minc ? DMA_SxCR_MINC : 0u) |
-          DMA_SxCR_PL_1 | DMA_SxCR_EN;
+          (circular ? DMA_SxCR_CIRC : 0u) | DMA_SxCR_PL_1 | DMA_SxCR_EN;
 }
 
 constexpr size_t kSpiDmaMin = 32;   // shorter transfers: the polled loop is as fast and needs no setup
@@ -835,7 +847,18 @@ Err Uart::begin() {
   int s = uart_slot(bus_.port);
   if (e != Err::Ok || bus_.rx == kNoPin || g_ring[s]) return e;
   static Ring rings[3];
-  g_ring[s] = &rings[s];
+  Ring& r = rings[s];
+  USART_TypeDef* u = g_uart[s].Instance;
+  (void)u->SR;
+  (void)u->DR;   // clears a left-over RXNE / ORE
+  if (const stm32::DmaRoute* d = dma_take(stm32::kDmaUart, bus_.port, 0)) {
+    dma_start(*d, &u->DR, const_cast<uint8_t*>(r.buf), VR_UART_RX_BUFFER, true, true);
+    r.dma = dma_stream(d->dma, d->stream);
+    u->CR3 |= USART_CR3_DMAR;
+    g_ring[s] = &r;
+    return Err::Ok;
+  }
+  g_ring[s] = &r;
   IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : USART6_IRQn;
   HAL_NVIC_SetPriority(irq, 6, 0);
   HAL_NVIC_EnableIRQ(irq);
@@ -852,7 +875,7 @@ size_t Uart::write(const uint8_t* d, size_t n) {
 size_t Uart::available() {
   int s = uart_slot(bus_.port);
   Ring* r = s < 0 ? nullptr : g_ring[s];
-  return r ? (r->head + sizeof r->buf - r->tail) % sizeof r->buf : 0;
+  return r ? (r->at() + VR_UART_RX_BUFFER - r->tail) % VR_UART_RX_BUFFER : 0;
 }
 size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   int s = uart_slot(bus_.port);
@@ -861,9 +884,9 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   uint32_t start = HAL_GetTick();
   size_t k = 0;
   while (k < n) {
-    if (r->tail != r->head) {
+    if (r->tail != r->at()) {
       buf[k++] = r->buf[r->tail];
-      r->tail = uint8_t((r->tail + 1) % sizeof r->buf);
+      r->tail = uint16_t((r->tail + 1) % VR_UART_RX_BUFFER);
     } else if (HAL_GetTick() - start >= timeout_ms) {
       break;
     }

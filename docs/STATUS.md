@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** B-08b — UART receive by DMA + idle detection (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Current task:** B-08c — `vr::AnalogStream` (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -79,6 +79,7 @@
 - B-08a: STM32 DMA route tables from stm32-data; SPI transfers of 32+ bytes by polled DMA, shorter ones by a
   register loop that replaced the HAL SPI calls (SPI programs ~0.8 KB smaller). Not run on silicon yet:
   `docs/hw-check.md` lists it with the other unrun Phase B features.
+- B-08b: STM32 UART receive by circular DMA (no interrupt per byte), 256-byte ring; RXNE interrupt as fallback.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
