@@ -53,7 +53,9 @@ Built for every board and tested on the native backend, but never run on silicon
 of the STM32 code on Renode's STM32F4 model (CI job `renode`): the SPI register loop (8 .. 70 000 bytes),
 UART receive through the RXNE ring and the Timer interrupt pass there. Renode (1.15.3 and 1.17.0) models neither SPI TX
 DMA, UART DMA nor the F4 ADC, so the DMA paths and AnalogIn / AnalogStream still need this table. (Tezgah adds
-an F4 ADC model and PWM measurement: `examples/analog` passes there; AnalogStream and DMA still need the board.)
+an F4 ADC model, PWM measurement and a DMA model: `examples/analog` passes there, and tests/renode with DMA on
+passes 8/8 there (SPI DMA from 32 bytes, the UART receive ring). AnalogStream (timer-triggered ADC) still needs
+the board.)
 Check them in the same session, each with its example, before calling Phase B done:
 
 | Feature | How | Expected |
