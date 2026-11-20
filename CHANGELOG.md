@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::sleep` on STM32F4: `light()` in STOP mode (RTC wake-up timer, any pin), `deep()` in STANDBY (RTC, PA0).
 - `vr::Settings` on STM32F4: a power-loss-safe store in the last two flash sectors; `examples/settings` runs on BlackPill too.
 - `vr::net::sync_time()`, `time_synced()`, `unix_time()`: wall-clock time over SNTP; `examples/net_time` (runs in Tezgah with its SNTP and DNS services).
 - `vr::format` / `vr::log`: length modifiers `h hh l ll j z t` (`%lld`, `%zu`, `%ld`). Before, `%lld` left its argument in place and a later `%s` crashed. +220 B flash on STM32.

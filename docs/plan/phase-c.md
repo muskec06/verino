@@ -121,7 +121,13 @@
     clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` passes its Tezgah scenario with
     a twin since Tezgah S2-01 (QEMU RTC sleep model): light sleep by timer, two deep sleeps, the start counter in
     RTC memory 1, 2, 3, wake-up cause timer. Pin wake-up is not in the simulator yet (Tezgah S2-01b).
-- [ ] **C-20b `vr::sleep` on STM32.** STOP mode with RTC wake-up timer or EXTI pin.
+- [x] **C-20b `vr::sleep` on STM32.** STOP mode with RTC wake-up timer or EXTI pin.
+  - Done 2026-11-20 for STM32F4 (`backends/stm32_sleep.ipp`): `light()` = STOP with the RTC wake-up timer (LSI,
+    0.5 ms steps up to 32 s, then 1 s) and/or a pin edge through EXTI, WFI with interrupts masked (no handler
+    needed), clock tree restored, HAL tick moved on by the RTC time slept; `deep()` = STANDBY (RTC or PA0
+    rising), `reason()` from PWR_CSR SBF. No `VR_KEEP` on F4 parts without backup SRAM (compile error pointing
+    to vr::Settings); not with FreeRTOS (Err::Busy). Checked on Renode (Tezgah `spikes/stm32-sleep`): timer
+    500 ms, two button wake-ups, millis() right within the RTC's 4 ms steps. STANDBY is build-checked only.
 - [x] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
   - Done 2026-11-20: `esp32-c3-devkitm-1` (C3FN4, GPIO11 = VDD_SPI) and `esp32-c6-devkitc-1` (WROOM-1, flash
     24-30) from Espressif's user guides: RGB LED GPIO8, BOOT GPIO9, console and USB pins taken; SPI2 preferred

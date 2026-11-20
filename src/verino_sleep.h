@@ -10,14 +10,13 @@
 // ESP32/S2/S3 (GPIO 0, 2, 4, 12-15, 25-27, 32-39 on ESP32); on C3/C6/H2 a low-power GPIO (C3: 0-5).
 // A wake pin already at wake_level ends the sleep at once: wait for a button's release first.
 // Native: light() moves the simulated clock (a driven wake pin ends it early); deep() records the request
-// (native::deep_sleep_ms) and returns Err::Ok, so a test can check it. STM32: not yet (plan C-20b, STOP mode).
+// (native::deep_sleep_ms) and returns Err::Ok, so a test can check it. STM32F4: light() is STOP mode (RTC
+// wake-up timer from the LSI, any pin through EXTI), deep() is STANDBY (RTC or PA0 rising), no VR_KEEP
+// (backends/stm32_sleep.ipp).
 // Header-only, like verino_net.h: only programs that include it link the sleep code.
 #pragma once
 #include "verino.h"
 
-#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
-#error "vr::sleep is not on STM32 yet (plan C-20b: STOP mode with RTC or EXTI wake-up); ESP32 and native only"
-#endif
 
 namespace verino::sleep {
 enum class Wake : uint8_t { PowerOn, Timer, Pin, Other };   // PowerOn: not from sleep (power, reset, flash)
@@ -92,6 +91,9 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
   esp_deep_sleep_start();
 }
 }  // namespace verino::sleep
+
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#include "backends/stm32_sleep.ipp"
 
 #else   // native
 #define VR_KEEP
