@@ -67,11 +67,19 @@
   then refresh the Tezgah golden image (`spikes/oled`, sha256 changes on purpose).
 - [x] **C-13 `delay_ms` never short.** Change 0008: at least the time asked on ESP32 and STM32 + FreeRTOS;
   `CONFIG_FREERTOS_HZ=1000` in the template and examples. Measured in QEMU before and after.
-- [ ] **C-14 Small FreeRTOS layer (proposal, needs a decision).** `verino_rtos.h`: `Task`, `Queue<T, N>`,
+- [x] **C-14 Small FreeRTOS layer.** `verino_rtos.h`: `Task`, `Queue<T, N>`,
   `Mutex`/`Lock`, `Signal`; ms units, static memory, bounded waits, ISR-safe, native implementation for host
   tests. Reasons and scope: `docs/design/review-2026-11-20-rtos-naming.md`.
-- [ ] **C-15 Naming and time details (proposal).** `Pin::begin()` → `Err`; `Every` without drift; `uptime_us()`;
+  - Done 2026-11-20: `src/verino_rtos.h` (header only; objects created on first use under a critical section,
+    so globals, members and locals work; ISR variants chosen by context; waits at least the time asked,
+    `vr::kForever`). Native: single-threaded, waits move the simulated clock (6 tests); `Task::start()` refuses
+    there. `examples/rtos` rewritten, Tezgah scenario on ESP32 with a W25Q32 model passes with a twin; STM32
+    CubeMX + FreeRTOS build check in `tests/families` (f411_ioc_rtos).
+- [x] **C-15 Naming and time details.** `Pin::begin()` → `Err`; `Every` without drift; `uptime_us()`;
   `vr::log::warn`; the naming rules written into the design (same review).
+  - Done 2026-11-20: `Pin::begin()` returns `Err`; `Every` counts from the due time (no drift, no burst);
+    `log::warn` (`[W]`) on every backend; naming rules in the review. `uptime_us()` dropped: a 64-bit
+    count on STM32 stays right only if read at least once per wrap, which is not worth the API.
 
 ## Not in Verino
 

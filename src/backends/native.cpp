@@ -221,12 +221,12 @@ NoIrq::~NoIrq() {
   }
 }
 
-bool Pin::begin() {
+Err Pin::begin() {
   PinState& p = st().pins[id_];
   p.configured = true;
   p.mode = mode_;
   p.level = mode_ == InputPullup;
-  return true;
+  return Err::Ok;
 }
 void Pin::high() { st().pins[id_].level = true; }
 void Pin::low() { st().pins[id_].level = false; st().last_low = id_; }
@@ -450,6 +450,7 @@ void log_raw(const char* s, size_t n) {   // Arduino layer: Serial, into the log
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog('I', f, ap); va_end(ap); }
+void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog('W', f, ap); va_end(ap); }
 void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog('E', f, ap); va_end(ap); }
 void fatal(const char* f, ...) {
   va_list ap;

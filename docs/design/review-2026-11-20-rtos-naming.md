@@ -86,7 +86,20 @@ Inconsistencies found:
 8. `vr::log` has `info`, `error`, `fatal`; no `warn`. Proposal: add `warn` (the `[W]` level exists in ESP-IDF
    logs that users already read).
 
-## Decisions wanted
+## Outcome (2026-11-20)
 
-- C-14 FreeRTOS layer: go / no go (proposal: go, scope above).
-- `Pin::begin()` → `Err`; `Every` without drift; `uptime_us()`; `log::warn`: small, can be done together.
+- C-14 done as proposed (`src/verino_rtos.h`). Note on `delay_ms`: it was and stays FreeRTOS-based and
+  does not busy-wait: the calling task sleeps and other tasks run. It is blocking for the caller, like
+  Arduino's `delay()`; the fix in 0008 only changed how long it sleeps.
+- C-15 done except `uptime_us()` (dropped, see phase-c.md).
+
+## Naming rules (for the design document)
+
+1. Types CamelCase, acronyms as words (`I2c`, `Spi`); functions, members, fields snake_case.
+2. A number with a unit carries the unit in its name (`_ms`, `_us`, `_mv`, `_hz`, `_c`, `_pct`, `_pa`,
+   `permille`); exceptions: `millis()`, `micros()` (Arduino).
+3. Core `begin()` and bus calls return `Err`; `bool` for "value refused / not started"; drivers' `begin()`
+   returns `bool`, their readings `std::optional`.
+4. Unscoped enumerators only for constructor arguments that read like Arduino (`vr::Output`, `vr::SpiMode0`);
+   everything else `enum class`.
+5. Constants `kName`; private members end in `_`; no `cfg`, `buf`, `tmp`, `val` in public names.

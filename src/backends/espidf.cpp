@@ -122,13 +122,13 @@ namespace { portMUX_TYPE g_irq_mux = portMUX_INITIALIZER_UNLOCKED; }
 NoIrq::NoIrq() : state_(0) { portENTER_CRITICAL_SAFE(&g_irq_mux); }
 NoIrq::~NoIrq() { portEXIT_CRITICAL_SAFE(&g_irq_mux); }
 
-bool Pin::begin() {
+Err Pin::begin() {
   gpio_config_t c{};
   c.pin_bit_mask = 1ull << id_;
   c.mode = mode_ == Output ? GPIO_MODE_INPUT_OUTPUT : GPIO_MODE_INPUT;
   c.pull_up_en = mode_ == InputPullup ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
   c.pull_down_en = mode_ == InputPulldown ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
-  return gpio_config(&c) == ESP_OK;
+  return gpio_config(&c) == ESP_OK ? Err::Ok : Err::Invalid;
 }
 void Pin::high() { g_out[id_ >> 5 & 1] |= 1u << (id_ & 31); gpio_set_level(gpio_num_t(id_), 1); }
 void Pin::low() { g_out[id_ >> 5 & 1] &= ~(1u << (id_ & 31)); gpio_set_level(gpio_num_t(id_), 0); }
@@ -663,6 +663,7 @@ void log_raw(const char* s, size_t n) { fwrite(s, 1, n, stdout); }   // Arduino 
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
+void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
 void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); va_end(ap); }
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); va_end(ap); for (;;) vTaskDelay(1000); }
 }  // namespace log

@@ -104,7 +104,7 @@ void delay_ms(uint32_t ms) {
 }
 void delay_us(uint32_t us) { uint32_t s = micros(); while (micros() - s < us) {} }
 
-bool Pin::begin() { return true; }   // configured by MX_GPIO_Init()
+Err Pin::begin() { return Err::Ok; }   // configured by MX_GPIO_Init()
 void Pin::high() { port(id_)->BSRR = mask(id_); }
 void Pin::low() { port(id_)->BSRR = uint32_t(mask(id_)) << 16; }
 void Pin::toggle() { port(id_)->ODR ^= mask(id_); }
@@ -497,6 +497,7 @@ void log_raw(const char* s, size_t n) {   // Arduino layer: Serial
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
+void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
 void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); va_end(ap); }
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); va_end(ap); for (;;) {} }
 }  // namespace log

@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C: C-01/C-02 done (Tezgah S1 contract), C-13 done (`delay_ms` never short, change 0008); open: C-12 SSD1306 font (to do), C-14 FreeRTOS layer and C-15 naming (proposals, `docs/design/review-2026-11-20-rtos-naming.md`); A-12, B-12, C-04 wait for hardware
+- **Current task:** phase C: C-01/C-02 (Tezgah contract), C-13 (`delay_ms` never short), C-14 (`verino_rtos.h`), C-15 (naming and time details) done; open: C-12 SSD1306 font (to do); A-12, B-12, C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync

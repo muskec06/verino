@@ -66,6 +66,23 @@ static void test_every_is_non_blocking() {
   TEST_ASSERT_FALSE(bool(tick));
 }
 
+static void test_every_does_not_drift() {
+  native::reset();
+  vr::Every tick{100};
+  native::advance_ms(105);           // checked 5 ms late
+  TEST_ASSERT_TRUE(bool(tick));
+  native::advance_ms(97);            // t = 202: the second period ended at 200
+  TEST_ASSERT_TRUE(bool(tick));
+  native::advance_ms(98);            // t = 300: due again (counting from the late check it would be 302)
+  TEST_ASSERT_TRUE(bool(tick));
+}
+
+static void test_log_warn_level() {
+  native::reset();
+  vr::log::warn("low battery %d", 5);
+  TEST_ASSERT_NOT_NULL(strstr(native::log_text(), "[W] low battery 5"));
+}
+
 static void test_every_survives_millis_wrap() {
   native::reset();
   native::set_micros(0xFFFFFFFFu - 50000);  // ~50 ms before the 32-bit micros wrap
@@ -165,6 +182,8 @@ int main() {
   RUN_TEST(test_pin_both_edges);
   RUN_TEST(test_every_is_non_blocking);
   RUN_TEST(test_every_survives_millis_wrap);
+  RUN_TEST(test_every_does_not_drift);
+  RUN_TEST(test_log_warn_level);
   RUN_TEST(test_delay_advances_clock);
   RUN_TEST(test_begin_starts_all_and_names_failures);
   RUN_TEST(test_log_format);

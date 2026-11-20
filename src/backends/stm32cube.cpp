@@ -203,13 +203,13 @@ uint32_t micros() {
 void delay_ms(uint32_t ms) { HAL_Delay(ms); }
 void delay_us(uint32_t us) { uint32_t s = micros(); while (micros() - s < us) {} }
 
-bool Pin::begin() {
+Err Pin::begin() {
   clock_on(id_);
   GPIO_InitTypeDef g{}; g.Pin = mask(id_);
   g.Mode = mode_ == Output ? GPIO_MODE_OUTPUT_PP : GPIO_MODE_INPUT;
   g.Pull = mode_ == InputPullup ? GPIO_PULLUP : mode_ == InputPulldown ? GPIO_PULLDOWN : GPIO_NOPULL;
   HAL_GPIO_Init(port(id_), &g);
-  return true;
+  return Err::Ok;
 }
 void Pin::high() { port(id_)->BSRR = mask(id_); }
 void Pin::low() { port(id_)->BSRR = uint32_t(mask(id_)) << 16; }
@@ -1003,6 +1003,7 @@ void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: S
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
+void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
 void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); va_end(ap); }
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); va_end(ap); for (;;) {} }
 }  // namespace log

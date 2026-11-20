@@ -59,7 +59,7 @@ class Pin {
   Pin(PinId id, PinMode mode) : id_(id), mode_(mode), reg_(&thunk, this) {}
   Pin(const Pin&) = delete;             // registered by address in the AutoBegin list
   Pin& operator=(const Pin&) = delete;
-  bool begin();
+  Err begin();                          // Err::Invalid when the chip refuses the configuration
   void high();
   void low();
   void toggle();
@@ -74,7 +74,7 @@ class Pin {
   void on_rising(decltype(nullptr)) { on_rising(Callback{nullptr}); }
  private:
   void attach(Callback cb, void* ctx, uint8_t edge);
-  static bool thunk(void* p) { return static_cast<Pin*>(p)->begin(); }
+  static bool thunk(void* p) { return static_cast<Pin*>(p)->begin() == Err::Ok; }
   PinId id_;
   PinMode mode_;
   detail::AutoBegin reg_;
@@ -372,10 +372,14 @@ class NoIrq {
 class Every {
  public:
   constexpr explicit Every(uint32_t period_ms) : period_(period_ms), last_(0) {}
+  // Periods are counted from the previous due time, not from the late check, so the average rate is exact
+  // (a check 3 ms late does not move later periods). More than one period behind: start again from now
+  // (no burst of catch-up calls).
   explicit operator bool() {
     uint32_t now = millis();
     if (now - last_ < period_) return false;
-    last_ = now;
+    last_ += period_;
+    if (now - last_ >= period_) last_ = now;
     return true;
   }
  private:
@@ -389,6 +393,7 @@ size_t format(char* out, size_t n, const char* fmt, ...);
 
 namespace log {
 void info(const char* fmt, ...);
+void warn(const char* fmt, ...);
 void error(const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);
 }  // namespace log
