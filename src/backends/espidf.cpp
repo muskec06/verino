@@ -44,7 +44,7 @@ int pin_or_none(PinId p) { return p == kNoPin ? -1 : int(p); }
 struct I2cPort {
   i2c_master_bus_handle_t bus = nullptr;
   uint32_t hz = 400000;
-  struct Dev { uint8_t addr; i2c_master_dev_handle_t h; } dev[8];
+  struct Dev { uint8_t addr; i2c_master_dev_handle_t h; } dev[8] = {};
   uint8_t ndev = 0;
 };
 I2cPort g_i2c[SOC_I2C_NUM];
@@ -68,7 +68,7 @@ i2c_master_dev_handle_t i2c_dev(uint8_t port, uint8_t addr) {
 struct SpiPort {
   bool ready = false;
   detail::BusLock lock;  // CS is a GPIO and a cycle is up to two transactions: tasks take turns
-  struct Dev { uint32_t hz; uint8_t mode; spi_device_handle_t h; } dev[4];
+  struct Dev { uint32_t hz; uint8_t mode; spi_device_handle_t h; } dev[4] = {};   // {}: constant init, so an unused g_spi is dropped
   uint8_t ndev = 0;
   uint64_t cs_ready = 0;
 };
@@ -252,7 +252,7 @@ namespace {
 struct StreamState {
   adc_continuous_handle_t h = nullptr;
   adc_cali_handle_t cali = nullptr;
-  uint16_t ring[VR_ANALOG_STREAM_SAMPLES];
+  uint16_t ring[VR_ANALOG_STREAM_SAMPLES] = {};   // {}: constant init (no constructor run), dropped when unused
   uint16_t head = 0, count = 0;
 };
 StreamState g_stream;

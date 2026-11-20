@@ -90,6 +90,9 @@
   6 native tests against a register-file BME280 with the model's values. Phase B tasks all done.
 - Phase B review (`docs/plan/phase-b-review.md`): pinpicker built (B-11), IO_MUX rule above 40 MHz in the
   solver, `library.json` export fixed (Espressif chip data had been left out). Open: A-12, B-12 (hardware).
+- Size re-run 2026-11-20 (comparison doc update): weather BlackPill 14 444 B (2.7x smaller than Arduino), ESP32
+  157 611 B (51 % of Arduino core 3.x). Found and fixed an ESP32 RAM regression: backend tables had lost constant
+  initialization, so unused `g_spi`/`g_stream` stayed in RAM (-1 144 B). `--max-growth` now checks RAM too.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)
@@ -105,6 +108,7 @@
 | e2e greenhouse, ESP32-S3 (A-08) | — | — | 197 683 B | template flow, no Wi-Fi code yet |
 | Driver examples (A-09), BlackPill / ESP32: bme280, lis3dh, ssd1306 | — | — | 12 440 / 168 775, 12 344 / 168 695, 9 656 / 168 215 B | whole `examples/basic` |
 | ESP32 (esp32dev) | 172 855 B | 173 179 B | 173 339 B | |
+| weather 2026-11-20 (IDF 6.1), BlackPill / ESP32 | — | — | 14 444 / 157 611 B | RAM 1 992 / 14 616 B |
 
 ## Change notes awaiting review
 

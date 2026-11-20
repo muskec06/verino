@@ -45,3 +45,5 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - ESP32: espressif32 8.0.0 (ESP-IDF 6.1) everywhere (change note 0007); builds are 16-18 KB smaller. The pin checker file is now `.pio/verino/<env>/pins.check.yaml`. The size scripts delete generated `sdkconfig.<env>` files first.
 - Size benchmark: `bench/size/` (Verino, Arduino, CubeMX + HAL, ESP-IDF; weather app and blink), `bench/size/run.py`, CI workflow `size.yml` for every release.
 - `vr::I2c::read` and `vr::I2cDevice::read`: a read without a register address first (Sensirion, BH1750, AHT20).
+- Fix: ESP32 backend tables (`g_spi`, `g_i2c`, the analog stream ring) are constant-initialized again, so programs that do not use them drop them (weather on ESP32: RAM 15 760 → 14 616 B).
+- `bench/size/run.py --max-growth` now checks RAM growth as well as flash.

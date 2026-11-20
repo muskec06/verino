@@ -9,7 +9,7 @@ CubeMX + HAL / plain ESP-IDF, built with PlatformIO; flash and RAM in one table.
 
 The Verino app is examples/weather itself, so the table always measures the current code.
 Sizes are PlatformIO's "Flash"/"RAM" lines (text + data, data + bss). --compare prints the change
-against a stored result and, with --max-growth, fails when a Verino entry grew by more than that
+against a stored result and, with --max-growth, fails when a Verino entry's flash or RAM grew by more than that
 many percent. --write-baseline stores the result in bench/size/results.json.
 """
 from __future__ import annotations
@@ -96,11 +96,15 @@ def compare(result: dict, base: dict, max_growth: float | None) -> tuple[str, bo
             continue
         d = e["flash"] - o["flash"]
         pct = 100 * d / o["flash"]
+        dr = e["ram"] - o["ram"]
+        rpct = 100 * dr / o["ram"] if o["ram"] else 0.0
         flag = ""
-        if e["flavour"] == "Verino" and max_growth is not None and pct > max_growth:
-            flag, ok = f"  <- more than {max_growth:g} %", False
+        if e["flavour"] == "Verino" and max_growth is not None:
+            over = [n for n, p in (("flash", pct), ("RAM", rpct)) if p > max_growth]
+            if over:
+                flag, ok = f"  <- {' and '.join(over)} more than {max_growth:g} %", False
         lines.append(f"- {e['program']} / {e['flavour']} / {e['board']}: flash {d:+d} B ({pct:+.1f} %), "
-                     f"RAM {e['ram'] - o['ram']:+d} B{flag}")
+                     f"RAM {dr:+d} B ({rpct:+.1f} %){flag}")
     return "\n".join(lines) + "\n", ok
 
 

@@ -39,11 +39,17 @@ def test_table_columns_and_ratio():
 def test_compare_flags_only_verino_growth():
     new = {"entries": [entry("weather", "Verino", "bp", 15200, 1988), entry("weather", "Arduino", "bp", 45000, 1848)]}
     text, ok = bench.compare(new, RESULT, 5)
-    assert not ok and "+868 B (+6.1 %)" in text and "<- more than 5 %" in text
+    assert not ok and "+868 B (+6.1 %)" in text and "<- flash more than 5 %" in text
     text, ok = bench.compare(new, RESULT, 10)
     assert ok
     text, ok = bench.compare(new, RESULT, None)
     assert ok
+
+
+def test_compare_flags_ram_growth():
+    new = {"entries": [entry("weather", "Verino", "bp", 14332, 2200)]}   # flash same, RAM +10.7 %
+    text, ok = bench.compare(new, RESULT, 5)
+    assert not ok and "RAM +212 B (+10.7 %)" in text and "<- RAM more than 5 %" in text
 
 
 def test_matrix_projects_exist():
