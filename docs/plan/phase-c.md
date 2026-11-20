@@ -109,8 +109,9 @@
 - [x] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
   - Done 2026-11-20 (ESP32, native): `src/verino_sleep.h` (`reason()`, `light()`, `deep()`, `VR_KEEP` for RTC
     memory; ext0 with the RTC pull resistor on ESP32/S2/S3, GPIO wake on C3/C6). Native: light sleep moves the
-    clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` builds; it has no scenario yet:
-    Espressif's QEMU crashes in ESP-IDF's sleep entry (RF registers unmapped), Tezgah S2-01.
+    clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` passes its Tezgah scenario with
+    a twin since Tezgah S2-01 (QEMU RTC sleep model): light sleep by timer, two deep sleeps, the start counter in
+    RTC memory 1, 2, 3, wake-up cause timer. Pin wake-up is not in the simulator yet (Tezgah S2-01b).
 - [ ] **C-20b `vr::sleep` on STM32.** STOP mode with RTC wake-up timer or EXTI pin.
 - [x] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
   - Done 2026-11-20: `esp32-c3-devkitm-1` (C3FN4, GPIO11 = VDD_SPI) and `esp32-c6-devkitc-1` (WROOM-1, flash
