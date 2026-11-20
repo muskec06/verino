@@ -1,0 +1,19 @@
+# at step 4: full scale gives 1000 per mille
+# Analog example on a BlackPill (Renode, Tezgah's STM32F4 ADC model). Build first: pio run -e blackpill_f411ce
+# The pot wiper on PA1 moves; the log shows the raw value, the VREFINT-calibrated millivolts and the LED duty.
+board:
+  name: blackpill-analog
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 6s
+steps:
+  - analog: {PA1: 1.65}
+  - expect: {uart: 'pot: 204[6-9] / 4095  16[45]\d mV  led (499|500) per mille', within: 2s}
+  - at: 2s
+    analog: {PA1: 3.3}
+  - expect: {uart: 'pot: 4095 / 4095  3[23]\d\d mV  led 999 per mille', within: 1s}
+  - at: 3.5s
+    analog: {PA1: 0}
+  - expect: {uart: 'pot: 0 / 4095  0 mV  led 0 per mille', within: 1s}
