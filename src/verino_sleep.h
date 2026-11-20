@@ -1,0 +1,103 @@
+// Verino sleep (opt-in: #include <verino_sleep.h>). Apache-2.0.
+//
+//   if (vr::sleep::reason() == vr::sleep::Wake::Timer) ...       // why this start or the last light sleep ended
+//   vr::sleep::light(5000, pins::BTN, false);                      // up to 5 s, or until BTN is low; RAM and pins kept
+//   vr::sleep::deep(60000, pins::BTN, false);                      // off for 60 s (or until BTN low), then VR_APP again
+//   VR_KEEP uint32_t boots;                                         // survives deep sleep (RTC memory), not power-off
+//
+// light(): the CPU stops, timers and peripherals keep their state; returns how it ended. deep(): RAM is lost
+// except VR_KEEP variables; the chip restarts at VR_APP. A wake pin must be an RTC GPIO for deep sleep on
+// ESP32/S2/S3 (GPIO 0, 2, 4, 12-15, 25-27, 32-39 on ESP32); on C3/C6/H2 a low-power GPIO (C3: 0-5).
+// Native: light() moves the simulated clock (a driven wake pin ends it early); deep() records the request
+// (native::deep_sleep_ms) and returns Err::Ok, so a test can check it. STM32: not yet (plan C-20b, STOP mode).
+// Header-only, like verino_net.h: only programs that include it link the sleep code.
+#pragma once
+#include "verino.h"
+
+#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#error "vr::sleep is not on STM32 yet (plan C-20b: STOP mode with RTC or EXTI wake-up); ESP32 and native only"
+#endif
+
+namespace verino::sleep {
+enum class Wake : uint8_t { PowerOn, Timer, Pin, Other };   // PowerOn: not from sleep (power, reset, flash)
+constexpr uint32_t kNoTimer = 0;                            // ms = 0: no timer wake-up, only the pin
+}  // namespace verino::sleep
+
+#if defined(ESP_PLATFORM)
+#include "esp_attr.h"
+#include "esp_sleep.h"
+#include "driver/gpio.h"
+#include "driver/rtc_io.h"
+#include "soc/soc_caps.h"
+#define VR_KEEP RTC_DATA_ATTR
+
+namespace verino::sleep {
+namespace detail_esp {
+inline Wake from_cause(esp_sleep_wakeup_cause_t c) {
+  switch (c) {
+    case ESP_SLEEP_WAKEUP_TIMER: return Wake::Timer;
+    case ESP_SLEEP_WAKEUP_EXT0:
+    case ESP_SLEEP_WAKEUP_EXT1:
+    case ESP_SLEEP_WAKEUP_GPIO: return Wake::Pin;
+    case ESP_SLEEP_WAKEUP_UNDEFINED: return Wake::PowerOn;
+    default: return Wake::Other;
+  }
+}
+inline void clear() { esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); }
+}  // namespace detail_esp
+
+inline Wake reason() { return detail_esp::from_cause(esp_sleep_get_wakeup_cause()); }
+
+inline Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
+  detail_esp::clear();
+  if (ms == kNoTimer && wake_pin == kNoPin) return Err::Invalid;   // nothing would wake it
+  if (ms) esp_sleep_enable_timer_wakeup(uint64_t(ms) * 1000);
+  if (wake_pin != kNoPin) {
+    if (gpio_wakeup_enable(gpio_num_t(wake_pin), wake_level ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL) != ESP_OK)
+      return Err::Invalid;
+    esp_sleep_enable_gpio_wakeup();
+  }
+  esp_err_t e = esp_light_sleep_start();
+  if (wake_pin != kNoPin) gpio_wakeup_disable(gpio_num_t(wake_pin));
+  return e == ESP_OK ? Err::Ok : Err::Busy;   // Busy: a wake-up was already pending, or Wi-Fi kept it awake
+}
+
+// Does not return on success. Err::Invalid: no wake source, or the pin cannot wake the chip from deep sleep.
+inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
+  detail_esp::clear();
+  if (ms == kNoTimer && wake_pin == kNoPin) return Err::Invalid;
+  if (ms) esp_sleep_enable_timer_wakeup(uint64_t(ms) * 1000);
+  if (wake_pin != kNoPin) {
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+    if (!rtc_gpio_is_valid_gpio(gpio_num_t(wake_pin))) {
+      log::error("sleep: GPIO%u is not an RTC GPIO and cannot wake the chip from deep sleep", unsigned(wake_pin));
+      return Err::Invalid;
+    }
+    esp_sleep_enable_ext0_wakeup(gpio_num_t(wake_pin), wake_level ? 1 : 0);
+    // the digital pull-ups are off in deep sleep: hold the idle level with the RTC pull resistor
+    if (wake_level) { rtc_gpio_pullup_dis(gpio_num_t(wake_pin)); rtc_gpio_pulldown_en(gpio_num_t(wake_pin)); }
+    else { rtc_gpio_pulldown_dis(gpio_num_t(wake_pin)); rtc_gpio_pullup_en(gpio_num_t(wake_pin)); }
+#elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+    if (esp_deep_sleep_enable_gpio_wakeup(1ull << wake_pin, wake_level ? ESP_GPIO_WAKEUP_GPIO_HIGH
+                                                                       : ESP_GPIO_WAKEUP_GPIO_LOW) != ESP_OK) {
+      log::error("sleep: GPIO%u cannot wake the chip from deep sleep", unsigned(wake_pin));
+      return Err::Invalid;
+    }
+#else
+    log::error("sleep: this chip has no pin wake-up from deep sleep in Verino yet");
+    return Err::Invalid;
+#endif
+  }
+  esp_deep_sleep_start();
+}
+}  // namespace verino::sleep
+
+#else   // native
+#define VR_KEEP
+
+namespace verino::sleep {
+Wake reason();
+Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+}  // namespace verino::sleep
+#endif

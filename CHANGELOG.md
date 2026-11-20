@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino_sleep.h`: `vr::sleep::light`, `deep`, `reason` and `VR_KEEP` (ESP32, native); `examples/sleep`.
 - `examples/ota`: over-the-air update with rollback protection, tested end to end in the simulator.
 - Arduino layer: `analogWrite` and `analogWriteResolution` (PWM at 1 kHz through `vr::Pwm`).
 - `verino_settings.h`: `vr::Settings`, values and strings kept across restarts (ESP32 NVS, native in memory); `examples/settings` with a simulation scenario across two restarts.

@@ -82,4 +82,11 @@ void log_quiet(bool quiet);            // stop echoing to stdout
 using FatalHandler = void (*)(const char* message);
 void set_fatal_handler(FatalHandler handler);
 
+// vr::sleep (verino_sleep.h): deep() records here and returns; the wake reason a test wants the next start
+// to see (0 PowerOn, 1 Timer, 2 Pin, 3 Other; reset() sets PowerOn).
+unsigned deep_sleep_count();
+uint32_t deep_sleep_ms();              // of the last deep() call
+PinId deep_sleep_pin();                // kNoPin when none
+void set_wake_reason(uint8_t wake);
+
 }  // namespace verino::native

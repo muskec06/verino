@@ -106,7 +106,12 @@
   Done 2026-11-20, native test.
 - [ ] **C-19b `tone` / `noTone`.** Needs `vr::Pwm::set_hz()` on every backend (a timer's channels share its
   frequency, so a change moves them all; ESP32 LEDC `ledc_set_freq`, STM32 prescaler and ARR).
-- [ ] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
+- [x] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
+  - Done 2026-11-20 (ESP32, native): `src/verino_sleep.h` (`reason()`, `light()`, `deep()`, `VR_KEEP` for RTC
+    memory; ext0 with the RTC pull resistor on ESP32/S2/S3, GPIO wake on C3/C6). Native: light sleep moves the
+    clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` builds; it has no scenario yet:
+    Espressif's QEMU crashes in ESP-IDF's sleep entry (RF registers unmapped), Tezgah S2-01.
+- [ ] **C-20b `vr::sleep` on STM32.** STOP mode with RTC wake-up timer or EXTI pin.
 - [ ] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
 - [ ] **C-22 "Why Verino" page and launch text (at publishing).** From the evidence list in the Arduino-ESP32
   review; measure the open items there first (boot time, RAM with Wi-Fi, drivers at `hardware`).

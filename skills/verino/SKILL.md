@@ -27,7 +27,7 @@ For each device: `verino-drivers` → vendor C driver → PlatformIO/Arduino lib
 
 ## 4. Code and build
 
-Write `src/app.cpp` with `VR_APP()`, Core objects at file scope (they start automatically) and `vr::begin(driver, ...)`. Blocking reads with timeouts by default; `vr::Every` for periodic work; `trigger()`/`ready()` for slow sensors; interrupts only set flags. Use `vr::net` for the network and `<verino_rtos.h>` (`vr::Task`, `vr::Queue`, `vr::Mutex`/`vr::Lock`, `vr::Signal`; times in ms) for tasks; the FreeRTOS API through `handle()` for anything else; `<verino_settings.h>` (`vr::Settings`) for values that must survive a restart.
+Write `src/app.cpp` with `VR_APP()`, Core objects at file scope (they start automatically) and `vr::begin(driver, ...)`. Blocking reads with timeouts by default; `vr::Every` for periodic work; `trigger()`/`ready()` for slow sensors; interrupts only set flags. Use `vr::net` for the network and `<verino_rtos.h>` (`vr::Task`, `vr::Queue`, `vr::Mutex`/`vr::Lock`, `vr::Signal`; times in ms) for tasks; the FreeRTOS API through `handle()` for anything else; `<verino_settings.h>` (`vr::Settings`) for values that must survive a restart; `<verino_sleep.h>` (`vr::sleep::light/deep/reason`, `VR_KEEP`) for battery devices.
 
 ```bash
 pio run -e target  # build (solves pins first on ESP32)

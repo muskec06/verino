@@ -5,6 +5,7 @@
 #include "verino_native.h"
 #include "verino_net.h"
 #include "verino_settings.h"
+#include "verino_sleep.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -48,6 +49,7 @@ struct Txn {
 };
 
 struct State {
+  struct Sleep { uint8_t wake = 0; unsigned deep = 0; uint32_t deep_ms = 0; PinId deep_pin = kNoPin; } sleep;
   std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
   struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr; } net;
   uint32_t us = 0;
@@ -702,4 +704,38 @@ Err settings_erase(void*&, const char* ns, const char* key) {
   return Err::Ok;
 }
 }  // namespace verino::detail
+// vr::sleep on the host: light() moves the clock until the time or the wake pin; deep() is recorded.
+namespace verino::native {
+unsigned deep_sleep_count() { return st().sleep.deep; }
+uint32_t deep_sleep_ms() { return st().sleep.deep_ms; }
+PinId deep_sleep_pin() { return st().sleep.deep_pin; }
+void set_wake_reason(uint8_t wake) { st().sleep.wake = wake; }
+}  // namespace verino::native
+
+namespace verino::sleep {
+Wake reason() { return Wake(st().sleep.wake); }
+Err light(uint32_t ms, PinId wake_pin, bool wake_level) {
+  if (ms == kNoTimer && wake_pin == kNoPin) return Err::Invalid;
+  // without a timer the pin must come within an hour of simulated time
+  for (uint32_t t = 0; ms == kNoTimer ? t < 3600000u : t < ms; ++t) {
+    if (wake_pin != kNoPin && st().pins[wake_pin].level == wake_level) {
+      st().sleep.wake = uint8_t(Wake::Pin);
+      return Err::Ok;
+    }
+    native::advance_ms(1);
+  }
+  if (ms == kNoTimer) return Err::Timeout;
+  st().sleep.wake = uint8_t(Wake::Timer);
+  return Err::Ok;
+}
+Err deep(uint32_t ms, PinId wake_pin, bool) {
+  if (ms == kNoTimer && wake_pin == kNoPin) return Err::Invalid;
+  State::Sleep& s = st().sleep;
+  ++s.deep;
+  s.deep_ms = ms;
+  s.deep_pin = wake_pin;
+  log::info("sleep: deep %u ms (native: recorded, not restarted)", unsigned(ms));
+  return Err::Ok;
+}
+}  // namespace verino::sleep
 #endif
