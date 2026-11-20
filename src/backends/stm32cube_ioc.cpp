@@ -257,25 +257,112 @@ std::optional<uint16_t> AnalogIn::read_raw() { return std::nullopt; }
 std::optional<uint16_t> AnalogIn::read_mv() { return std::nullopt; }
 #endif
 
-// Pwm in CubeMX mode needs the timer handles from tools/ioc.py (task B-10). Until then it refuses.
+#if defined(VR_IOC_TIM_MAX) && defined(HAL_TIM_MODULE_ENABLED)
+// Pwm and Encoder on the timers CubeMX configured (tools/ioc.py: vr_ioc_tim, vr_ioc_tim_pins). CubeMX
+// owns prescaler and period, so a Pwm runs at CubeMX's frequency and only changes the duty; hz() reports
+// that frequency. Pins CubeMX gave another timer function stay with user code.
+namespace {
+const VrIocTimPin* tim_pin(PinId pin, unsigned char mode) {
+  for (unsigned i = 0; i < vr_ioc_tim_pin_count; ++i)
+    if (vr_ioc_tim_pins[i].pin == pin && vr_ioc_tim_pins[i].mode == mode) return &vr_ioc_tim_pins[i];
+  return nullptr;
+}
+TIM_HandleTypeDef* tim_handle(unsigned n) { return n < VR_IOC_TIM_MAX ? vr_ioc_tim[n] : nullptr; }
+constexpr uint32_t tim_channel(unsigned ch) { return (ch - 1u) * 4u; }   // TIM_CHANNEL_1 .. 4 = 0x0 .. 0xC
+}  // namespace
+
 Err Pwm::begin() {
-  log::error("vr::Pwm is not available in CubeMX mode yet; use the HAL timer handle");
+  if (channel_ != 0xFF) return Err::Ok;
+  const VrIocTimPin* p = tim_pin(pin_, 1);
+  TIM_HandleTypeDef* h = p ? tim_handle(p->tim) : nullptr;
+  if (!h || !h->Instance) {
+    log::error("P%c%u is not a PWM channel in the .ioc (TIMx_CHy, PWM Generation)", char('A' + (pin_ >> 4)), pin_ & 15u);
+    return Err::Invalid;
+  }
+  top_ = h->Instance->ARR + 1u;
+  __HAL_TIM_SET_COMPARE(h, tim_channel(p->channel), 0);
+  if (HAL_TIM_PWM_Start(h, tim_channel(p->channel)) != HAL_OK) return Err::Busy;
+  timer_ = p->tim;
+  channel_ = p->channel;
+  unsigned long clk = vr_ioc_tim_clock[p->tim];
+  if (clk) {
+    uint32_t actual = uint32_t(clk / ((h->Instance->PSC + 1ull) * top_));
+    if (actual != hz_)
+      log::info("P%c%u: TIM%u runs at %u Hz as set in CubeMX, not %u Hz", char('A' + (pin_ >> 4)), pin_ & 15u,
+                unsigned(p->tim), unsigned(actual), unsigned(hz_));
+    hz_ = actual;
+  }
+  return Err::Ok;
+}
+bool Pwm::set_duty_permille(uint16_t permille) {
+  TIM_HandleTypeDef* h = channel_ == 0xFF ? nullptr : tim_handle(timer_);
+  if (!h) return false;
+  if (permille > 1000) permille = 1000;
+  __HAL_TIM_SET_COMPARE(h, tim_channel(channel_), uint32_t(uint64_t(top_) * permille / 1000u));
+  return true;
+}
+
+// Encoder: a timer CubeMX set to encoder mode, A on CH1 and B on CH2. The period must be the counter's
+// maximum (65535, or 0xFFFFFFFF on 32-bit timers) so the 32-bit position can be widened from 16 bits.
+Err Encoder::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  const VrIocTimPin* a = tim_pin(a_, 2);
+  const VrIocTimPin* b = tim_pin(b_, 2);
+  TIM_HandleTypeDef* h = a && b && a->tim == b->tim && a->channel == 1 && b->channel == 2 ? tim_handle(a->tim) : nullptr;
+  if (!h || !h->Instance) {
+    log::error("vr::Encoder: set a timer to Encoder Mode in CubeMX with A on its CH1 and B on its CH2");
+    return Err::Invalid;
+  }
+  bool wide = IS_TIM_32B_COUNTER_INSTANCE(h->Instance);
+  if (h->Instance->ARR != (wide ? 0xFFFFFFFFu : 0xFFFFu)) {
+    log::error("vr::Encoder: set TIM%u Counter Period to %s in CubeMX", unsigned(a->tim), wide ? "4294967295" : "65535");
+    return Err::Invalid;
+  }
+  if (HAL_TIM_Encoder_Start(h, TIM_CHANNEL_ALL) != HAL_OK) return Err::Busy;
+  unit_ = a->tim;
+  last_ = h->Instance->CNT;
+  total_ = 0;
+  return Err::Ok;
+}
+int32_t Encoder::position() {
+  TIM_HandleTypeDef* h = unit_ == 0xFF ? nullptr : tim_handle(unit_);
+  if (!h) return 0;
+  uint32_t raw = h->Instance->CNT;
+  if (IS_TIM_32B_COUNTER_INSTANCE(h->Instance)) return int32_t(raw - last_);
+  total_ += int32_t(int16_t(uint16_t(raw - last_)));
+  last_ = raw;
+  return total_;
+}
+void Encoder::reset() {
+  TIM_HandleTypeDef* h = unit_ == 0xFF ? nullptr : tim_handle(unit_);
+  if (!h) return;
+  last_ = h->Instance->CNT;
+  total_ = 0;
+}
+#else
+Err Pwm::begin() {
+  log::error("vr::Pwm needs the timer tables of tools/ioc.py (and HAL_TIM_MODULE_ENABLED): run tools/ioc.py gen again");
   return Err::Invalid;
 }
 bool Pwm::set_duty_permille(uint16_t) { return false; }
-
-// Counter / Encoder in CubeMX mode need the timer handles from tools/ioc.py (task B-10).
-Err Counter::begin() { log::error("vr::Counter is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
-uint32_t Counter::count() { return 0; }
-void Counter::reset() {}
-Err Encoder::begin() { log::error("vr::Encoder is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
+Err Encoder::begin() {
+  log::error("vr::Encoder needs the timer tables of tools/ioc.py (and HAL_TIM_MODULE_ENABLED): run tools/ioc.py gen again");
+  return Err::Invalid;
+}
 int32_t Encoder::position() { return 0; }
 void Encoder::reset() {}
-Err AnalogStream::begin() { log::error("vr::AnalogStream is not available in CubeMX mode yet; use the HAL ADC with DMA"); return Err::Invalid; }
+#endif
+
+// Counter, Timer and AnalogStream configure a timer (and DMA) themselves, which in CubeMX mode is
+// CubeMX's job: they refuse here, and the HAL handles do the work in user code.
+Err Counter::begin() { log::error("vr::Counter is not available in CubeMX mode; use the HAL timer handle"); return Err::Invalid; }
+uint32_t Counter::count() { return 0; }
+void Counter::reset() {}
+Err AnalogStream::begin() { log::error("vr::AnalogStream is not available in CubeMX mode; use the HAL ADC with DMA"); return Err::Invalid; }
 size_t AnalogStream::available() { return 0; }
 size_t AnalogStream::read(uint16_t*, size_t) { return 0; }
 uint16_t AnalogStream::to_mv(uint16_t) const { return 0; }
-Err Timer::begin() { log::error("vr::Timer is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
+Err Timer::begin() { log::error("vr::Timer is not available in CubeMX mode; use a CubeMX timer with its update interrupt"); return Err::Invalid; }
 void Timer::stop() {}
 void Timer::start() {}
 

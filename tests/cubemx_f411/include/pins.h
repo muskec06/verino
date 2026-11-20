@@ -6,6 +6,9 @@
 namespace pins {
 constexpr vr::PinId BTN = 0 * 16 + 0;               // PA0 EXTI falling
 constexpr vr::PinId POT = 0 * 16 + 1;               // PA1 ADCx_IN1 (vr::AnalogIn)
+constexpr vr::PinId ENC_A = 0 * 16 + 6;             // PA6 TIM3_CH1 encoder (vr::Encoder)
+constexpr vr::PinId ENC_B = 0 * 16 + 7;             // PA7 TIM3_CH2 encoder (vr::Encoder)
+constexpr vr::PinId DIM = 1 * 16 + 10;              // PB10 TIM2_CH3 PWM (vr::Pwm)
 constexpr vr::PinId LED = 2 * 16 + 13;              // PC13 output
 constexpr vr::I2cBus I2C1_BUS{1, 1 * 16 + 7, 1 * 16 + 6}; // hi2c1: SDA=PB7, SCL=PB6
 constexpr vr::UartBus USART1_BUS{1, 0 * 16 + 9, 0 * 16 + 10}; // huart1: TX=PA9, RX=PA10

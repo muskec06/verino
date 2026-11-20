@@ -412,3 +412,11 @@ decisions:
       - file: {path: tests/renode/run.sh}
       - grep: {paths: [.github/workflows/ci.yml], pattern: "tests/renode/run.sh"}
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_UART_RX_DMA"}
+  - id: D-045
+    title: "CubeMX mode timers: tools/ioc.py exports the timers the .ioc sets to PWM Generation or Encoder Interface; vr::Pwm only starts the channel and sets the duty at CubeMX's frequency, vr::Encoder starts CubeMX's encoder mode; classes that would configure a timer or DMA themselves (Counter, Timer, AnalogStream) stay refused there"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [tools/ioc.py], pattern: "vr_ioc_tim_pins"}
+      - grep: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "HAL_TIM_Encoder_Start"}
+      - grep: {paths: [tests/test_ioc.py], pattern: "def test_timer_pwm_and_encoder_channels"}

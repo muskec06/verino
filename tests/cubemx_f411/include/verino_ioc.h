@@ -9,6 +9,7 @@
 #define VR_IOC_TIMEBASE_SYSTICK 1      // HAL tick source: SysTick_IRQn
 #define VR_IOC_FREERTOS 0              // bus and log mutexes, delay_ms -> vTaskDelay
 #define VR_IOC_ADC_MAX 2
+#define VR_IOC_TIM_MAX 4                 // timers with PWM or encoder channels in the .ioc
 #define VR_IOC_ADC_FREE_MASK 0x2u   // ADCs vr::AnalogIn may use: single conversion, no scan, no DMA
 #ifdef __cplusplus
 extern "C" {
@@ -19,6 +20,13 @@ extern ADC_HandleTypeDef* const vr_ioc_adc[VR_IOC_ADC_MAX];
 #endif
 extern const VrIocAdcPin vr_ioc_adc_pins[];
 extern const unsigned vr_ioc_adc_pin_count;
+typedef struct { unsigned char pin, tim, channel, mode; } VrIocTimPin;   // mode 1 PWM, 2 encoder
+#if defined(HAL_TIM_MODULE_ENABLED)
+extern TIM_HandleTypeDef* const vr_ioc_tim[VR_IOC_TIM_MAX];
+#endif
+extern const unsigned long vr_ioc_tim_clock[VR_IOC_TIM_MAX];   // timer input clock in Hz, 0 = unknown
+extern const VrIocTimPin vr_ioc_tim_pins[];
+extern const unsigned vr_ioc_tim_pin_count;
 extern I2C_HandleTypeDef* const vr_ioc_i2c[VR_IOC_I2C_MAX];
 #if defined(HAL_SPI_MODULE_ENABLED)
 extern SPI_HandleTypeDef* const vr_ioc_spi[VR_IOC_SPI_MAX];

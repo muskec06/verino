@@ -59,7 +59,8 @@ def tricky(tmp_path):
 
 def test_fixture_pins_and_buses():
     i = ioc.parse(FIXTURE)
-    assert [(p.name, p.label) for p in i.pins if p.label] == [("PA0", "BTN"), ("PA1", "POT"), ("PC13", "LED")]
+    assert [(p.name, p.label) for p in i.pins if p.label] == [("PA0", "BTN"), ("PA1", "POT"), ("PA6", "ENC_A"),
+                                                               ("PA7", "ENC_B"), ("PB10", "DIM"), ("PC13", "LED")]
     adc = i.adcs[1]
     assert adc.handle == "hadc1" and [(p.name, ch) for p, ch in adc.pins] == [("PA1", 1)] and adc.owner == ""
     uart = i.buses[("UART", 1)]
@@ -275,3 +276,49 @@ def test_single_adc_part_uses_hadc(tmp_path):
     f.write_text("Mcu.Family=STM32L1\nMcu.IP0=ADC\nPA1.Signal=ADC_IN1\nPA1.GPIO_Label=POT\n")
     i = ioc.parse(f)
     assert i.adcs[1].handle == "hadc" and "[1] = &hadc" in ioc.render_ioc_c(i, None)
+
+
+TIM_IOC = """Mcu.Family=STM32L4
+RCC.APB1TimFreq_Value=80000000
+RCC.APB2TimFreq_Value=40000000
+PA0.GPIO_Label=FAN
+PA0.Signal=S_TIM2_CH1
+SH.S_TIM2_CH1.0=TIM2_CH1,PWM Generation1 CH1
+TIM2.Channel-PWM\\ Generation1\\ CH1=TIM_CHANNEL_1
+PA8.GPIO_Label=KNOB_A
+PA8.Signal=S_TIM1_CH1
+PA9.GPIO_Label=KNOB_B
+PA9.Signal=S_TIM1_CH2
+SH.S_TIM1_CH1.0=TIM1_CH1,Encoder_Interface
+SH.S_TIM1_CH2.0=TIM1_CH2,Encoder_Interface
+TIM1.EncoderMode=TIM_ENCODERMODE_TI12
+PB6.GPIO_Label=ECHO
+PB6.Signal=S_TIM4_CH1
+SH.S_TIM4_CH1.0=TIM4_CH1,Input_Capture1_from_TI1
+"""
+
+
+def test_timer_pwm_and_encoder_channels(tmp_path):
+    f = tmp_path / "t.ioc"
+    f.write_text(TIM_IOC)
+    i = ioc.parse(f)
+    assert sorted(i.tims) == [1, 2]                                     # TIM4 input capture stays with user code
+    assert [(p.name, ch) for p, ch in i.tims[2].pwm] == [("PA0", 1)] and i.tims[2].clock == 80000000   # APB1
+    assert [(p.name, ch) for p, ch in i.tims[1].encoder] == [("PA8", 1), ("PA9", 2)] and i.tims[1].clock == 40000000
+    h, _ = ioc.render_pins_h(i)
+    assert "// PA0 TIM2_CH1 PWM (vr::Pwm)" in h and "// PA8 TIM1_CH1 encoder (vr::Encoder)" in h
+    assert "ECHO" not in h
+    c = ioc.render_ioc_c(i, None)
+    assert "[1] = &htim1, [2] = &htim2" in c and "[1] = 40000000ul, [2] = 80000000ul" in c
+    assert "{0, 2, 1, 1}, {8, 1, 1, 2}, {9, 1, 2, 2}" in c and "vr_ioc_tim_pin_count = 3;" in c
+    assert "#define VR_IOC_TIM_MAX 3" in ioc.render_ioc_h(i)
+
+
+def test_single_apb_part_and_no_timers(tmp_path):
+    f = tmp_path / "g0.ioc"
+    f.write_text("Mcu.Family=STM32G0\nRCC.APBTimFreq_Value=64000000\nPA6.Signal=S_TIM3_CH1\n"
+                 "SH.S_TIM3_CH1.0=TIM3_CH1,PWM Generation1 CH1\n")
+    assert ioc.parse(f).tims[3].clock == 64000000
+    f.write_text("Mcu.Family=STM32G0\n")
+    i = ioc.parse(f)
+    assert i.tims == {} and "vr_ioc_tim_pins[] = {{0xFF, 0, 0, 0}}" in ioc.render_ioc_c(i, None)

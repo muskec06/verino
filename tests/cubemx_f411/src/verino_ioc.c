@@ -18,4 +18,13 @@ ADC_HandleTypeDef* const vr_ioc_adc[VR_IOC_ADC_MAX] = {[1] = &hadc1};
 const VrIocAdcPin vr_ioc_adc_pins[] = {{1, 1, 1}};
 const unsigned vr_ioc_adc_pin_count = 1;
 
+#if defined(HAL_TIM_MODULE_ENABLED)
+extern TIM_HandleTypeDef htim2;
+extern TIM_HandleTypeDef htim3;
+TIM_HandleTypeDef* const vr_ioc_tim[VR_IOC_TIM_MAX] = {[2] = &htim2, [3] = &htim3};
+#endif
+const unsigned long vr_ioc_tim_clock[VR_IOC_TIM_MAX] = {[2] = 100000000ul, [3] = 100000000ul};
+const VrIocTimPin vr_ioc_tim_pins[] = {{26, 2, 3, 1}, {6, 3, 1, 2}, {7, 3, 2, 2}};
+const unsigned vr_ioc_tim_pin_count = 3;
+
 UART_HandleTypeDef* const vr_ioc_log_uart = &huart1;

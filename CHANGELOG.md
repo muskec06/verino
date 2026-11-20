@@ -28,6 +28,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `vr::Pwm`: duty in per mille; STM32 stand-alone on TIM channels generated from stm32-data (timers shared by frequency), ESP32 on LEDC; native `pwm_duty_permille` / `pwm_hz`.
 - `vr::Counter` (rising, falling or both edges) and `vr::Encoder` (x4 quadrature), 32-bit values: STM32 stand-alone on timers (external clock mode, encoder mode), ESP32 on PCNT; native `pulses` / `quadrature`; `examples/knob`.
 - `vr::Timer`: periodic callback in interrupt context, 1 Hz .. 100 kHz, `stop()` / `start()`; ESP32 gptimer, STM32 stand-alone timer update interrupt; native timers on the simulated clock and `native::advance_us`; `examples/timer`; `vr::hz()`.
+- CubeMX mode: `vr::Pwm` and `vr::Encoder` on the timers the `.ioc` sets to PWM Generation / Encoder Mode (`tools/ioc.py` writes `vr_ioc_tim`, `vr_ioc_tim_clock`, `vr_ioc_tim_pins`).
 - `tests/renode`: STM32 register-level code on Renode's STM32F4 model (SPI loop, UART receive, Timer), CI job `renode`. Build switches `VR_SPI_DMA_MIN` (0xFFFFFFFF: no SPI DMA) and `VR_UART_RX_DMA` (0: RXNE interrupt).
 - `vr::AnalogStream`: continuous ADC sampling into a ring by DMA (STM32 timer-triggered ADC1, ESP32 `adc_continuous`), `available` / `read` / `to_mv`; native `analog_set_wave`; `examples/stream`.
 - STM32 stand-alone UART receive by circular DMA, without interrupts; ring size `VR_UART_RX_BUFFER` (default 256, was 128); RXNE interrupt when no stream is free.

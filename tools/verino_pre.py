@@ -182,7 +182,9 @@ def hal_header(stm, line, board_id, mode):
     ll_adc = series["hal"].replace("_hal.h", "_ll_adc.h")
     out += [f"#define VR_STM32_SERIES_{line[5:7]} 1", f'#define VR_STM32_LINE "{line}"',
             f"#define VR_STM32_I2C_{series['i2c'].upper()} 1", f'#include "{series["hal"]}"',
-            f'#if __has_include("{ll_adc}")', f'#include "{ll_adc}"   // VREFINT_CAL_ADDR / VREFINT_CAL_VREF', "#endif"]
+            f'#if __has_include("{ll_adc}")', "#pragma GCC diagnostic push",
+            '#pragma GCC diagnostic ignored "-Wunused-parameter"   // L1 LL_ADC_DMA_GetRegAddr, vendor code',
+            f'#include "{ll_adc}"   // VREFINT_CAL_ADDR / VREFINT_CAL_VREF', "#pragma GCC diagnostic pop", "#endif"]
     if mode == "ioc":
         return "\n".join(out) + "\n"
     if not sa:

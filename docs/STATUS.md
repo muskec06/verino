@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** B-10 — CubeMX timers (then B-09 Arduino compatibility) (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Current task:** B-09 — Arduino compatibility layer (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -84,6 +84,8 @@
   simulated clock); `examples/stream` 10 576 B BlackPill, 150 287 B ESP32. B-08 done.
 - Renode: `tests/renode` (CI job `renode`) runs the STM32 SPI register loop, UART RXNE receive and Timer on
   Renode 1.15.3's STM32F4 model, 8/8; DMA and ADC are not modeled there. Switches `VR_SPI_DMA_MIN`, `VR_UART_RX_DMA`.
+- B-10: CubeMX mode `vr::Pwm` (duty on a CubeMX PWM channel, CubeMX's frequency) and `vr::Encoder` (CubeMX
+  encoder mode) from the timer tables `tools/ioc.py` now writes.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

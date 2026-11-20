@@ -26,6 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PIN_RE = re.compile(r"^P([A-K])(\d{1,2})(?![0-9])")
 PERIPH_RE = re.compile(r"^(I2C|SPI|USART|UART)(\d+)_(SDA|SCL|SCK|MOSI|MISO|TX|RX)$")
+TIM_RE = re.compile(r"^(?:S_)?TIM(\d+)_CH(\d)$")   # S_TIM2_CH3: a timer channel pin
+APB2_TIMERS = {1, 8, 9, 10, 11, 15, 16, 17, 20}    # on APB2 where a part has two APBs (F, L, G4, H, WB)
 ADC_RE = re.compile(r"^ADC(\d*|x)_IN(\d+)$")   # ADC1_IN5; ADC_IN5 (L1); ADCx_IN5 (F1/F4: any ADC)
 CMSIS_NAMES = re.compile(r"^(GPIO[A-K]|I2C\d|SPI\d|U?S?ART\d|TIM\d+|ADC\d?|DMA\d|EXTI|RCC|PWR|FLASH|RTC|IWDG|WWDG|CRC|DAC\d?|CAN\d?|USB|SYSCFG|NVIC|SCB|DWT|SysTick)$")
 CALL = "vr_app_main();  /* Verino: runs the application, does not return (tools/ioc.py) */"
@@ -67,6 +69,18 @@ class Adc:
 
 
 @dataclass
+class Tim:
+    num: int
+    clock: int = 0                                 # timer input clock from the .ioc's RCC values, 0 = unknown
+    pwm: list = field(default_factory=list)        # (Pin, channel) set to PWM generation
+    encoder: list = field(default_factory=list)    # (Pin, channel) of the encoder interface (CH1, CH2)
+
+    @property
+    def handle(self) -> str:
+        return f"htim{self.num}"
+
+
+@dataclass
 class Ioc:
     path: Path
     props: dict
@@ -77,6 +91,7 @@ class Ioc:
     freertos: bool = False
     default_task: tuple = ("StartDefaultTask", 0)   # (entry function, stack in words; 0 = unknown)
     adcs: dict = field(default_factory=dict)         # num -> Adc
+    tims: dict = field(default_factory=dict)         # num -> Tim (PWM or encoder channels only)
 
     def get(self, key, default=""):
         return self.props.get(key, default)
@@ -194,7 +209,25 @@ def parse(path: Path) -> Ioc:
         if q in dma_rx or (q == "ADC" and "ADC1" in dma_rx):
             why.append("DMA")
         adc.owner = ", ".join(why)
-    return Ioc(path, props, pins, buses, exti_irq, warnings, freertos, task, adcs)
+    tims: dict = {}
+    for p in pins:
+        m = TIM_RE.match(p.signal)
+        if not m:
+            continue
+        n, ch = int(m.group(1)), int(m.group(2))
+        use = props.get(f"SH.{p.signal if p.signal.startswith('S_') else 'S_' + p.signal}.0", "")
+        pwm = f"TIM{n}.Channel-PWM Generation{ch} CH{ch}" in props or "PWM Generation" in use
+        enc = "Encoder_Interface" in use or (f"TIM{n}.EncoderMode" in props and ch in (1, 2))
+        if not (pwm or enc):
+            continue   # input capture, output compare, ...: user code
+        t = tims.setdefault(n, Tim(n))
+        (t.pwm if pwm else t.encoder).append((p, ch))
+    two_apb = any(k.startswith("RCC.APB2TimFreq_Value") for k in props)
+    for t in tims.values():
+        key = ("RCC.APB2TimFreq_Value" if t.num in APB2_TIMERS else "RCC.APB1TimFreq_Value") if two_apb else "RCC.APBTimFreq_Value"
+        v = props.get(key, "")
+        t.clock = int(float(v)) if re.fullmatch(r"\d+(\.\d+)?", v) else 0
+    return Ioc(path, props, pins, buses, exti_irq, warnings, freertos, task, adcs, tims)
 
 
 def uart_irq_ports(irq_name: str) -> list[int]:
@@ -232,7 +265,8 @@ def render_pins_h(ioc: Ioc) -> tuple[str, list[str]]:
     seen = {}
     for p in ioc.pins:
         adc = ADC_RE.match(p.signal)
-        if not p.label or not (p.signal.startswith("GPIO_") or p.signal.startswith("GPXTI") or adc):
+        tim = next((t for t in ioc.tims.values() if any(q is p for q, _ in t.pwm + t.encoder)), None)
+        if not p.label or not (p.signal.startswith("GPIO_") or p.signal.startswith("GPXTI") or adc or tim):
             continue
         name = ident(p.label)
         if CMSIS_NAMES.match(name):
@@ -246,6 +280,9 @@ def render_pins_h(ioc: Ioc) -> tuple[str, list[str]]:
         if adc:
             a = next(a for a in ioc.adcs.values() if any(q is p for q, _ in a.pins))
             kind = p.signal + (" (vr::AnalogIn)" if not a.owner else f"; {a.peripheral}: {a.owner} in user code, not for vr::AnalogIn")
+        if tim:
+            ch = next(c for q, c in tim.pwm + tim.encoder if q is p)
+            kind = f"TIM{tim.num}_CH{ch} " + ("PWM (vr::Pwm)" if any(q is p for q, _ in tim.pwm) else "encoder (vr::Encoder)")
         if p.signal.startswith("GPXTI"):
             edge = ioc.get(f"{p.key}.GPIO_ModeDefaultEXTI", "")
             kind = "EXTI" + (" falling" if "FALLING" in edge else " rising" if "RISING" in edge else "")
@@ -283,6 +320,10 @@ def table_max(ioc: Ioc, kind: str) -> int:
     return max(nums) + 1 if nums else 1
 
 
+def tim_max(ioc: Ioc) -> int:
+    return max(ioc.tims) + 1 if ioc.tims else 1
+
+
 def render_ioc_h(ioc: Ioc) -> str:
     rx_mask = sum(1 << b.num for (k, _), b in ioc.buses.items() if k == "UART" and uart_rx_ok(b))
     exti_mask = 0
@@ -302,6 +343,7 @@ def render_ioc_h(ioc: Ioc) -> str:
         f"#define VR_IOC_TIMEBASE_SYSTICK {1 if ioc.timebase_systick else 0}      // HAL tick source: {tb}",
         f"#define VR_IOC_FREERTOS {1 if ioc.freertos else 0}              // bus and log mutexes, delay_ms -> vTaskDelay",
         f"#define VR_IOC_ADC_MAX {adc_max(ioc)}",
+        f"#define VR_IOC_TIM_MAX {tim_max(ioc)}                 // timers with PWM or encoder channels in the .ioc",
         f"#define VR_IOC_ADC_FREE_MASK 0x{sum(1 << a.num for a in ioc.adcs.values() if not a.owner):X}u   // ADCs vr::AnalogIn may use: single conversion, no scan, no DMA",
         "#ifdef __cplusplus",
         'extern "C" {',
@@ -312,6 +354,13 @@ def render_ioc_h(ioc: Ioc) -> str:
         "#endif",
         "extern const VrIocAdcPin vr_ioc_adc_pins[];",
         "extern const unsigned vr_ioc_adc_pin_count;",
+        "typedef struct { unsigned char pin, tim, channel, mode; } VrIocTimPin;   // mode 1 PWM, 2 encoder",
+        "#if defined(HAL_TIM_MODULE_ENABLED)",
+        "extern TIM_HandleTypeDef* const vr_ioc_tim[VR_IOC_TIM_MAX];",
+        "#endif",
+        "extern const unsigned long vr_ioc_tim_clock[VR_IOC_TIM_MAX];   // timer input clock in Hz, 0 = unknown",
+        "extern const VrIocTimPin vr_ioc_tim_pins[];",
+        "extern const unsigned vr_ioc_tim_pin_count;",
         "extern I2C_HandleTypeDef* const vr_ioc_i2c[VR_IOC_I2C_MAX];",
         "#if defined(HAL_SPI_MODULE_ENABLED)",
         "extern SPI_HandleTypeDef* const vr_ioc_spi[VR_IOC_SPI_MAX];",
@@ -350,6 +399,18 @@ def render_ioc_c(ioc: Ioc, log_uart: int | None) -> str:
     rows = [f"{{{p.pid}, {a.num}, {ch}}}" for a in adcs for p, ch in a.pins]
     out.append(f"const VrIocAdcPin vr_ioc_adc_pins[] = {{{', '.join(rows) or '{0xFF, 0, 0}'}}};")
     out.append(f"const unsigned vr_ioc_adc_pin_count = {len(rows)};")
+    out.append("")
+    tims = [ioc.tims[n] for n in sorted(ioc.tims)]
+    out.append("#if defined(HAL_TIM_MODULE_ENABLED)")
+    out += [f"extern TIM_HandleTypeDef {t.handle};" for t in tims]
+    init = ", ".join(f"[{t.num}] = &{t.handle}" for t in tims) or "0"
+    out += [f"TIM_HandleTypeDef* const vr_ioc_tim[VR_IOC_TIM_MAX] = {{{init}}};", "#endif"]
+    clocks = ", ".join(f"[{t.num}] = {t.clock}ul" for t in tims if t.clock) or "0"
+    out.append(f"const unsigned long vr_ioc_tim_clock[VR_IOC_TIM_MAX] = {{{clocks}}};")
+    rows = [f"{{{p.pid}, {t.num}, {ch}, 1}}" for t in tims for p, ch in t.pwm]
+    rows += [f"{{{p.pid}, {t.num}, {ch}, 2}}" for t in tims for p, ch in t.encoder]
+    out.append(f"const VrIocTimPin vr_ioc_tim_pins[] = {{{', '.join(rows) or '{0xFF, 0, 0, 0}'}}};")
+    out.append(f"const unsigned vr_ioc_tim_pin_count = {len(rows)};")
     out.append("")
     if log_uart is not None and ("UART", log_uart) in ioc.buses:
         out.append(f"UART_HandleTypeDef* const vr_ioc_log_uart = &huart{log_uart};")

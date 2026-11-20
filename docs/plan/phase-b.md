@@ -92,8 +92,18 @@
     the chip's rates (ESP32 20 kHz .. 2 MHz), eFuse calibration for `to_mv()`. Native: samples at their own times
     on the simulated clock, `analog_set_wave()`; 5 host tests. `examples/stream`: 20 kHz, per-second count and
     min / max / mean; 10 576 B (BlackPill), 150 287 B (ESP32). Cost when unused: +16 .. 72 B. Not run on silicon.
-- [ ] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only
+- [x] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only
   changes the duty of a channel CubeMX configured.
+  - Done 2026-11-20: `ioc.py` finds timer pins (`S_TIMx_CHy`) set to PWM Generation or Encoder Interface (others,
+    such as input capture, stay with user code) and writes `vr_ioc_tim`, `vr_ioc_tim_clock` (timer clock from the
+    .ioc's `RCC.APBxTimFreq_Value`, APB2 for TIM1/8/9/10/11/15/16/17/20 on two-APB parts) and `vr_ioc_tim_pins`;
+    labelled pins appear in `pins.h` as `(vr::Pwm)` / `(vr::Encoder)`. `Pwm` starts the channel, sets the duty
+    from ARR and reports CubeMX's frequency in `hz()` (one info line when the requested one differs). `Encoder`
+    starts encoder mode, needs A on CH1 and B on CH2 and the full counter period (it explains the CubeMX setting
+    otherwise), widens 16-bit counters. `Counter`, `Timer`, `AnalogStream` and DAC stay refused in CubeMX mode:
+    they would configure a timer or DMA, which is CubeMX's job there. Fixture: TIM2 CH3 PWM (DIM) and TIM3
+    encoder (ENC_A / ENC_B) in `tests/cubemx_f411`; families fixture with timer tables for G0 / L4 / L1 / F411.
+    The L1 LL ADC header warning (`-Wunused-parameter`, vendor code) is silenced around its include.
 - [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
 
 - [x] **Renode run (2026-11-20, maintainer's go-ahead).** `tests/renode`: firmware + script for Renode 1.15.3's
