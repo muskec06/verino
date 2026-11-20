@@ -8,6 +8,7 @@
 // light(): the CPU stops, timers and peripherals keep their state; returns how it ended. deep(): RAM is lost
 // except VR_KEEP variables; the chip restarts at VR_APP. A wake pin must be an RTC GPIO for deep sleep on
 // ESP32/S2/S3 (GPIO 0, 2, 4, 12-15, 25-27, 32-39 on ESP32); on C3/C6/H2 a low-power GPIO (C3: 0-5).
+// A wake pin already at wake_level ends the sleep at once: wait for a button's release first.
 // Native: light() moves the simulated clock (a driven wake pin ends it early); deep() records the request
 // (native::deep_sleep_ms) and returns Err::Ok, so a test can check it. STM32: not yet (plan C-20b, STOP mode).
 // Header-only, like verino_net.h: only programs that include it link the sleep code.

@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `examples/sleep` waits for the button to be released before deep sleep (a held wake pin wakes the chip at once) and has a second simulator scenario: the button ends the light sleep (GPIO wake-up) and the deep sleep (EXT0).
 - CubeMX mode checked on STM32G0 and STM32L1 in the simulator (Tezgah `spikes/families`): console, `vr::Every`, Pin interrupts through the HAL EXTI callbacks.
 - STM32 DMA paths (SPI from 32 bytes, UART receive ring) checked for the first time, on Tezgah's DMA model: tests/renode with DMA on passes 8/8 there.
 - `examples/analog` runs in the simulator on BlackPill (Tezgah's STM32F4 ADC model; LED and servo PWM measured on the pins).
