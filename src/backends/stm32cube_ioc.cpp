@@ -296,12 +296,37 @@ Err Pwm::begin() {
   }
   return Err::Ok;
 }
+namespace {
+uint16_t g_pwm_permille[VR_IOC_TIM_MAX][5];
+void tim_duty(unsigned n, unsigned ch) {
+  TIM_HandleTypeDef* h = tim_handle(n);
+  __HAL_TIM_SET_COMPARE(h, tim_channel(ch), uint32_t(uint64_t(h->Instance->ARR + 1u) * g_pwm_permille[n][ch] / 1000u));
+}
+}  // namespace
 bool Pwm::set_duty_permille(uint16_t permille) {
   TIM_HandleTypeDef* h = channel_ == 0xFF ? nullptr : tim_handle(timer_);
   if (!h) return false;
-  if (permille > 1000) permille = 1000;
-  __HAL_TIM_SET_COMPARE(h, tim_channel(channel_), uint32_t(uint64_t(top_) * permille / 1000u));
+  g_pwm_permille[timer_][channel_] = permille > 1000 ? 1000 : permille;
+  tim_duty(timer_, channel_);
   return true;
+}
+// Changes the prescaler and period CubeMX set (the timer clock comes from tools/ioc.py); every PWM channel
+// of that timer keeps its duty.
+Err Pwm::set_hz(uint32_t hz) {
+  TIM_HandleTypeDef* h = channel_ == 0xFF ? nullptr : tim_handle(timer_);
+  unsigned long clk = h ? vr_ioc_tim_clock[timer_] : 0;
+  if (!h || !clk || hz == 0) return Err::Invalid;
+  uint32_t ticks = uint32_t(clk / hz);
+  bool wide = IS_TIM_32B_COUNTER_INSTANCE(h->Instance);
+  uint32_t psc = wide ? 0 : (ticks - 1) / 65536u;
+  if (ticks < 2 || psc > 0xFFFF) return Err::Invalid;
+  __HAL_TIM_SET_PRESCALER(h, psc);
+  __HAL_TIM_SET_AUTORELOAD(h, ticks / (psc + 1) - 1);
+  for (unsigned ch = 1; ch <= 4; ++ch) tim_duty(timer_, ch);
+  h->Instance->EGR = TIM_EGR_UG;
+  top_ = h->Instance->ARR + 1u;
+  hz_ = uint32_t(clk / ((psc + 1ull) * top_));
+  return Err::Ok;
 }
 
 // Encoder: a timer CubeMX set to encoder mode, A on CH1 and B on CH2. The period must be the counter's
@@ -347,6 +372,7 @@ Err Pwm::begin() {
   return Err::Invalid;
 }
 bool Pwm::set_duty_permille(uint16_t) { return false; }
+Err Pwm::set_hz(uint32_t) { return Err::Invalid; }
 Err Encoder::begin() {
   log::error("vr::Encoder needs the timer tables of tools/ioc.py (and HAL_TIM_MODULE_ENABLED): run tools/ioc.py gen again");
   return Err::Invalid;

@@ -42,11 +42,26 @@ static void test_zero_hz_is_invalid() {
   TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(p.begin()));
 }
 
+static void test_set_hz_moves_the_timer() {
+  vr::Pwm a{1, 1000}, b{2, 1000}, other{3, 50};
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(a.set_hz(440)));   // before begin()
+  for (vr::Pwm* p : {&a, &b, &other}) p->begin();
+  b.set_duty_permille(300);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(a.set_hz(440)));
+  TEST_ASSERT_EQUAL_UINT32(440, a.hz());
+  TEST_ASSERT_EQUAL_UINT32(440, native::pwm_hz(1));
+  TEST_ASSERT_EQUAL_UINT32(440, native::pwm_hz(2));   // same timer: moves too, duty kept
+  TEST_ASSERT_EQUAL_UINT16(300, native::pwm_duty_permille(2));
+  TEST_ASSERT_EQUAL_UINT32(50, native::pwm_hz(3));    // another timer: unchanged
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(a.set_hz(0)));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_duty_and_clamp);
   RUN_TEST(test_same_frequency_shares_a_timer);
   RUN_TEST(test_out_of_timers);
   RUN_TEST(test_zero_hz_is_invalid);
+  RUN_TEST(test_set_hz_moves_the_timer);
   return UNITY_END();
 }

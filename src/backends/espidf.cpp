@@ -362,6 +362,15 @@ namespace {
 struct LedcTimer { uint32_t hz = 0; uint8_t bits = 0; };
 LedcTimer g_ledc[LEDC_TIMER_MAX];
 uint8_t g_ledc_channels = 0;
+struct LedcChannel { uint8_t timer; uint16_t permille; };
+LedcChannel g_ledc_ch[LEDC_CHANNEL_MAX];
+
+bool ledc_duty(uint8_t ch) {
+  uint32_t top = 1u << g_ledc[g_ledc_ch[ch].timer].bits;
+  uint32_t duty = uint32_t((uint64_t(top) * g_ledc_ch[ch].permille + 500) / 1000);   // top = 100 %: LEDC allows it
+  return ledc_set_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(ch), duty) == ESP_OK &&
+         ledc_update_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(ch)) == ESP_OK;
+}
 }  // namespace
 
 Err Pwm::begin() {
@@ -404,16 +413,37 @@ Err Pwm::begin() {
   if (ledc_channel_config(&cc) != ESP_OK) return Err::Invalid;
   timer_ = uint8_t(t);
   channel_ = g_ledc_channels++;
+  g_ledc_ch[channel_] = {timer_, 0};
   top_ = 1u << g_ledc[t].bits;
   return Err::Ok;
 }
 
 bool Pwm::set_duty_permille(uint16_t permille) {
   if (channel_ == 0xFF) return false;
-  if (permille > 1000) permille = 1000;
-  uint32_t duty = uint32_t((uint64_t(top_) * permille + 500) / 1000);   // top_ = 100 %: LEDC allows it
-  return ledc_set_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(channel_), duty) == ESP_OK &&
-         ledc_update_duty(LEDC_LOW_SPEED_MODE, ledc_channel_t(channel_)) == ESP_OK;
+  g_ledc_ch[channel_].permille = permille > 1000 ? 1000 : permille;
+  return ledc_duty(channel_);
+}
+
+// A new frequency may need another duty resolution (80 MHz / hz counts at most): the timer is set up again
+// and every channel on it gets its duty back in the new counts.
+Err Pwm::set_hz(uint32_t hz) {
+  if (channel_ == 0xFF || hz == 0) return Err::Invalid;
+  uint32_t bits = ledc_find_suitable_duty_resolution(80000000u, hz);
+  if (bits > 14) bits = 14;
+  if (bits == 0) return Err::Invalid;
+  ledc_timer_config_t tc{};
+  tc.speed_mode = LEDC_LOW_SPEED_MODE;
+  tc.duty_resolution = ledc_timer_bit_t(bits);
+  tc.timer_num = ledc_timer_t(timer_);
+  tc.freq_hz = hz;
+  tc.clk_cfg = LEDC_AUTO_CLK;
+  if (ledc_timer_config(&tc) != ESP_OK) return Err::Invalid;
+  g_ledc[timer_] = {hz, uint8_t(bits)};
+  for (uint8_t c = 0; c < g_ledc_channels; ++c)
+    if (g_ledc_ch[c].timer == timer_) ledc_duty(c);
+  top_ = 1u << bits;
+  hz_ = hz;
+  return Err::Ok;
 }
 
 // Counter / Encoder on PCNT. The driver adds the hardware overflows itself (accum_count with watch

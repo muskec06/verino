@@ -26,6 +26,7 @@ struct PinState {
   bool analog = false, analog_busy = false;   // AnalogIn::begin() ran; reads fail
   uint32_t pwm_hz = 0;
   uint16_t pwm_permille = 0;
+  int8_t pwm_timer = -1;
   int16_t dac = -1;                  // AnalogOut value, -1 before begin()
   int8_t counter = -1;               // index of the Counter / Encoder slot fed by this pin
   uint8_t counter_edges = 0;         // Counter: bit 0 rising, bit 1 falling
@@ -322,6 +323,7 @@ Err Pwm::begin() {
       top_ = 1000;
       s.pins[pin_].pwm_hz = hz_;
       s.pins[pin_].pwm_permille = 0;
+      s.pins[pin_].pwm_timer = int8_t(t);
       return Err::Ok;
     }
   }
@@ -333,6 +335,16 @@ bool Pwm::set_duty_permille(uint16_t permille) {
   if (timer_ == 0xFF) return false;
   st().pins[pin_].pwm_permille = permille > 1000 ? 1000 : permille;
   return true;
+}
+
+Err Pwm::set_hz(uint32_t hz) {
+  if (timer_ == 0xFF || hz == 0) return Err::Invalid;
+  State& s = st();
+  s.timer_hz[timer_] = hz;
+  for (auto& p : s.pins)
+    if (p.pwm_timer == int8_t(timer_)) p.pwm_hz = hz;
+  hz_ = hz;
+  return Err::Ok;
 }
 
 // Counter / Encoder: a slot in State::counts fed by drive(); reads take the low 32 bits like the

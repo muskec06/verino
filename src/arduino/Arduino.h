@@ -6,7 +6,7 @@
 // The app chooses the buses:  vr::I2c i2c{pins::I2C_MAIN};  VR_ARDUINO_WIRE(i2c);
 //                             vr::Spi spi{pins::SPI_MAIN};  VR_ARDUINO_SPI(spi);
 // Serial writes to the Verino log console. Pin numbers are Verino PinIds: GPIO numbers on ESP32,
-// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, tone, EEPROM; a library
+// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, EEPROM; a library
 // that needs them stops at compile time.
 #pragma once
 #include "../verino.h"   // relative: libraries that include <Arduino.h> do not see Verino's path
@@ -86,9 +86,10 @@ inline long map(long x, long in_min, long in_max, long out_min, long out_max) {
 void pinMode(uint8_t pin, uint8_t mode);
 void digitalWrite(uint8_t pin, uint8_t value);
 int digitalRead(uint8_t pin);
-inline void delay(unsigned long ms) { vr::delay_ms(uint32_t(ms)); }
+void vr_arduino_tone_poll();
+inline void delay(unsigned long ms) { vr_arduino_tone_poll(); vr::delay_ms(uint32_t(ms)); vr_arduino_tone_poll(); }
 inline void delayMicroseconds(unsigned int us) { vr::delay_us(us); }
-inline unsigned long millis() { return vr::millis(); }
+inline unsigned long millis() { vr_arduino_tone_poll(); return vr::millis(); }
 inline unsigned long micros() { return vr::micros(); }
 // noInterrupts() holds interrupts off (vr::NoIrq: on ESP32 also the other core) until interrupts(); not
 // nested, as in Arduino. yield() lets other FreeRTOS tasks of the same priority run.
@@ -105,6 +106,10 @@ void attachInterrupt(uint8_t pin, void (*isr)(), int mode);
 // analogWrite: PWM at 1 kHz through a vr::Pwm per pin (as Arduino-ESP32: 8 bit unless changed).
 void analogWrite(uint8_t pin, int value);
 void analogWriteResolution(uint8_t bits);   // 1..16
+// tone: a 50 % square wave at frequency Hz on the pin (its PWM timer moves to that frequency); duration in ms
+// (0: until noTone) ends at the next delay(), yield() or millis() after it ran out.
+void tone(uint8_t pin, unsigned int frequency, unsigned long duration = 0);
+void noTone(uint8_t pin);
 void detachInterrupt(uint8_t pin);
 
 // Port registers for libraries with a fast-pin path (Adafruit BusIO on ARM). STM32: the GPIO port's

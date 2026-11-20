@@ -113,8 +113,13 @@
   (crash). Cost +220 B flash on STM32 (button example 7772 -> 7992 B).
 - [x] **C-19 `analogWrite` in the Arduino layer** through a `vr::Pwm` pool (1 kHz, 8 bit, `analogWriteResolution`).
   Done 2026-11-20, native test.
-- [ ] **C-19b `tone` / `noTone`.** Needs `vr::Pwm::set_hz()` on every backend (a timer's channels share its
+- [x] **C-19b `tone` / `noTone`.** Needs `vr::Pwm::set_hz()` on every backend (a timer's channels share its
   frequency, so a change moves them all; ESP32 LEDC `ledc_set_freq`, STM32 prescaler and ARR).
+  - Done 2026-11-21: `vr::Pwm::set_hz()` on native, ESP32 (LEDC timer set up again with the resolution the new
+    frequency allows, every channel's duty re-applied), STM32 stand-alone and CubeMX mode (PSC/ARR, CCRs
+    rescaled, update event). Duty is kept per channel in permille. Arduino layer: `tone(pin, hz[, ms])`,
+    `noTone`; a duration ends at the next delay/yield/millis. Native tests; Renode (Tezgah `spikes/pwm-hz`):
+    1 kHz -> 440 Hz with both channels of TIM2 moving and keeping 25 % / 75 %, then a 2 kHz tone.
 - [x] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
   - Done 2026-11-20 (ESP32, native): `src/verino_sleep.h` (`reason()`, `light()`, `deep()`, `VR_KEEP` for RTC
     memory; ext0 with the RTC pull resistor on ESP32/S2/S3, GPIO wake on C3/C6). Native: light sleep moves the

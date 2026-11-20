@@ -136,6 +136,10 @@ class Pwm {
   Pwm& operator=(const Pwm&) = delete;
   Err begin();                                   // starts at duty 0
   bool set_duty_permille(uint16_t permille);     // values above 1000 count as 1000
+  // Moves the frequency of this Pwm's timer, duty kept. Every Pwm on the same timer moves with it (they share
+  // its period: ESP32 LEDC timer, STM32 TIMx), each keeping its own duty. Err::Invalid: 0 Hz, out of range, or
+  // before begin().
+  Err set_hz(uint32_t hz);
   uint32_t hz() const { return hz_; }
  private:
   static bool thunk(void* p) { return static_cast<Pwm*>(p)->begin() == Err::Ok; }

@@ -55,10 +55,27 @@ static void test_analog_write() {
   analogWriteResolution(8);
 }
 
+static void test_tone() {
+  tone(12, 440);
+  TEST_ASSERT_EQUAL_UINT32(440, native::pwm_hz(12));
+  TEST_ASSERT_EQUAL_UINT16(500, native::pwm_duty_permille(12));
+  noTone(12);
+  TEST_ASSERT_EQUAL_UINT16(0, native::pwm_duty_permille(12));
+  tone(12, 880, 100);   // ends at the next delay/millis after 100 ms
+  TEST_ASSERT_EQUAL_UINT32(880, native::pwm_hz(12));
+  delay(50);
+  TEST_ASSERT_EQUAL_UINT16(500, native::pwm_duty_permille(12));
+  delay(60);
+  TEST_ASSERT_EQUAL_UINT16(0, native::pwm_duty_permille(12));
+  tone(12, 0);          // 0 Hz: silence, as Arduino
+  TEST_ASSERT_EQUAL_UINT16(0, native::pwm_duty_permille(12));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_attach_interrupt_modes);
   RUN_TEST(test_no_interrupts_holds_edges_back);
   RUN_TEST(test_analog_write);
+  RUN_TEST(test_tone);
   return UNITY_END();
 }

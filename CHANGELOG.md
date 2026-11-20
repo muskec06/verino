@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::Pwm::set_hz()`: change a PWM timer's frequency at run time (channels on that timer move together, each keeps its duty). Arduino layer: `tone()` / `noTone()`.
 - `vr::sleep` on STM32F4: `light()` in STOP mode (RTC wake-up timer, any pin), `deep()` in STANDBY (RTC, PA0).
 - `vr::Settings` on STM32F4: a power-loss-safe store in the last two flash sectors; `examples/settings` runs on BlackPill too.
 - `vr::net::sync_time()`, `time_synced()`, `unix_time()`: wall-clock time over SNTP; `examples/net_time` (runs in Tezgah with its SNTP and DNS services).

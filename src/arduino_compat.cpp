@@ -78,6 +78,7 @@ void interrupts() {
   reinterpret_cast<vr::NoIrq*>(g_noirq_store)->~NoIrq();
 }
 void yield() {
+  vr_arduino_tone_poll();
 #if defined(ESP_PLATFORM)
   vr::delay_ms(0);   // taskYIELD
 #endif
@@ -125,6 +126,39 @@ void analogWrite(uint8_t pin, int value) {
   }
   uint32_t v = value < 0 ? 0 : uint32_t(value) > g_pwm_max ? g_pwm_max : uint32_t(value);
   p->set_duty_permille(uint16_t((v * 1000 + g_pwm_max / 2) / g_pwm_max));
+}
+
+// --- tone: a square wave (50 %) from the same Pwm pool; set_hz moves the pin's timer. A duration ends at the
+// next delay(), yield() or millis() after it ran out (the layer has no timer of its own), like a polled
+// Arduino core. Other Pwm pins on the same timer change frequency with it (shared period).
+namespace {
+vr::Pwm* pwm_for(uint8_t pin) {
+  for (unsigned i = 0; i < g_pwm_count; ++i)
+    if (g_pwm_pin[i] == pin) return reinterpret_cast<vr::Pwm*>(g_pwm_store[i]);
+  return nullptr;
+}
+uint8_t g_tone_pin = 0xFF;
+uint32_t g_tone_end = 0;   // millis() when the tone stops; 0: plays until noTone
+}  // namespace
+void tone(uint8_t pin, unsigned int frequency, unsigned long duration) {
+  if (frequency == 0) { noTone(pin); return; }
+  if (!pwm_for(pin)) analogWrite(pin, 0);   // takes a pool slot and starts the channel
+  vr::Pwm* p = pwm_for(pin);
+  if (!p || p->set_hz(frequency) != vr::Err::Ok) {
+    vr::log::error("Arduino layer: tone(%u, %u Hz) not possible on this pin", unsigned(pin), frequency);
+    return;
+  }
+  p->set_duty_permille(500);
+  g_tone_pin = pin;
+  g_tone_end = duration ? (vr::millis() + uint32_t(duration)) | 1u : 0;   // | 1: never 0 when set
+}
+void noTone(uint8_t pin) {
+  vr::Pwm* p = pwm_for(pin);
+  if (p) p->set_duty_permille(0);
+  if (pin == g_tone_pin) { g_tone_pin = 0xFF; g_tone_end = 0; }
+}
+void vr_arduino_tone_poll() {
+  if (g_tone_end && int32_t(vr::millis() - g_tone_end) >= 0) noTone(g_tone_pin);
 }
 
 volatile uint32_t* vr_arduino_port_out(uint8_t port) {

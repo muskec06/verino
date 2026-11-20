@@ -340,7 +340,7 @@ std::optional<uint16_t> AnalogIn::read_mv() {
 // --- PWM on TIM channels (kind 5 of the generated table). PWM mode 1, up-counting; prescaler and
 // period from the timer clock: twice PCLK when that APB is divided (RM0383 6.2), APB from kTimBus.
 namespace {
-struct TimState { TIM_HandleTypeDef h; uint32_t hz; uint8_t counting; };   // counting: a Counter, Encoder or Timer owns it
+struct TimState { TIM_HandleTypeDef h; uint32_t hz; uint8_t counting; uint16_t permille[5]; };   // counting: a Counter, Encoder or Timer owns it
 TimState g_tim[12];   // index: timer number
 
 TIM_TypeDef* tim_instance(uint8_t n) {
@@ -470,12 +470,40 @@ Err Pwm::begin() {
   return Err::Busy;
 }
 
+namespace {
+void tim_duty(uint8_t n, uint8_t slot) {   // CCR from the channel's permille and the timer's current period
+  uint32_t top = g_tim[n].h.Init.Period + 1;
+  uint32_t ccr = uint32_t((uint64_t(top) * g_tim[n].permille[slot] + 500) / 1000);   // top = always high (CCR > ARR)
+  __HAL_TIM_SET_COMPARE(&g_tim[n].h, uint32_t(slot - 1) * 4u, ccr);
+}
+}  // namespace
+
 bool Pwm::set_duty_permille(uint16_t permille) {
   if (timer_ == 0xFF) return false;
-  if (permille > 1000) permille = 1000;
-  uint32_t ccr = uint32_t((uint64_t(top_) * permille + 500) / 1000);   // top_ = always high (CCR > ARR)
-  __HAL_TIM_SET_COMPARE(&g_tim[timer_].h, uint32_t(channel_ - 1) * 4u, ccr);
+  g_tim[timer_].permille[channel_] = permille > 1000 ? 1000 : permille;
+  tim_duty(timer_, channel_);
   return true;
+}
+
+// New prescaler and period for the timer (applied at the next update event, ARR preload on); every PWM
+// channel on it gets its duty back in the new counts.
+Err Pwm::set_hz(uint32_t hz) {
+  if (timer_ == 0xFF || hz == 0) return Err::Invalid;
+  TimState& t = g_tim[timer_];
+  uint32_t ticks = tim_clock_hz(timer_) / hz;
+  if (ticks < 2) return Err::Invalid;
+  uint32_t psc = (ticks - 1) / 65536u;
+  if (psc > 0xFFFF) return Err::Invalid;
+  t.h.Init.Prescaler = psc;
+  t.h.Init.Period = ticks / (psc + 1) - 1;
+  __HAL_TIM_SET_PRESCALER(&t.h, psc);
+  __HAL_TIM_SET_AUTORELOAD(&t.h, t.h.Init.Period);
+  for (uint8_t slot = 1; slot <= 4; ++slot) tim_duty(timer_, slot);
+  t.h.Instance->EGR = TIM_EGR_UG;   // load prescaler and period now, not after the old period ends
+  t.hz = hz;
+  top_ = t.h.Init.Period + 1;
+  hz_ = hz;
+  return Err::Ok;
 }
 
 // --- Counter / Encoder on timers. 32-bit TIM2/TIM5 first; on 16-bit timers the difference of two
