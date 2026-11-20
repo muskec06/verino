@@ -5,6 +5,7 @@ write TEST_REPORT.md; then, on the maintainer's word, raise the drivers to the `
     python tools/hwcheck.py run examples/weather -e esp32dev [--port /dev/ttyUSB0] [--trace]
     python tools/hwcheck.py check examples/weather saved.log -e blackpill_f411ce     (no board)
     python tools/hwcheck.py promote hwcheck-out/esp32dev/report.json --drivers ../verino-drivers --confirm
+    python tools/hwcheck.py sim examples/weather report.json [more.json] --driver bme280 --drivers ../verino-drivers
 
 run: `pio run -t upload`, then the serial port (115200) for hwcheck.yaml `seconds`; prompts such as
 "press the button" appear when the first reading arrived. --trace builds with -DVR_I2C_TRACE and saves
@@ -219,6 +220,53 @@ def promote(report: Path, drivers_repo: Path, confirm: bool) -> list[str]:
     return done
 
 
+# ------------------------------------------------------------------ simulator level (Tezgah)
+
+def promote_sim(project: Path, reports: list[Path], drivers_repo: Path, only: list[str]) -> list[str]:
+    """Raise the drivers named in <project>/hwcheck.yaml to `sim` from Tezgah report.json files (format 1).
+    Every report must have passed with no failed step and name its engine. No confirmation is asked:
+    the simulator run is the evidence, and `sim` is below `hardware`."""
+    spec = load_spec(project)
+    known = spec.get("drivers", [])
+    unknown = [d for d in only if d not in known]
+    if not only or unknown:
+        raise SystemExit("hwcheck: name the drivers the scenario exercises with --driver, from "
+                         f"{project.name}/hwcheck.yaml ({', '.join(known) or 'none'})"
+                         + (f"; not listed: {', '.join(unknown)}" if unknown else ""))
+    drivers = only
+    entries = []
+    for f in reports:
+        rep = json.loads(f.read_text())
+        if rep.get("format") != 1 or "tezgah" not in rep:
+            raise SystemExit(f"hwcheck: {f} is not a Tezgah report (format 1)")
+        bad = [x["step"] for x in rep.get("steps", []) if x["result"] == "fail"]
+        if rep.get("result") != "pass" or bad or not rep.get("engine"):
+            raise SystemExit(f"hwcheck: {f} did not pass cleanly (result {rep.get('result')}"
+                             f"{', failed: ' + '; '.join(bad) if bad else ''}); nothing promoted")
+        entries.append({"engine": rep["engine"].split(",")[0].strip(), "board": rep.get("board"),
+                        "scenario": Path(rep["scenario"]).name, "tezgah": rep["tezgah"],
+                        "models": rep.get("models", {}), "example": spec.get("name", project.name),
+                        "verino": git_commit(), "date": time.strftime("%Y-%m-%d")})
+    if not entries:
+        raise SystemExit("hwcheck: give at least one report")
+    done = []
+    for d in drivers:
+        f = drivers_repo / "drivers" / d / "library.json"
+        m = json.loads(f.read_text())
+        v = m["verino"]
+        order = ["ported", "build", "sim", "hardware", "rig"]
+        if order.index(v.get("level", "ported")) < order.index("sim"):
+            v["level"] = "sim"
+        have = v.setdefault("sim", [])
+        for e in entries:
+            if not any({k: x.get(k) for k in ("engine", "board", "scenario", "tezgah")} ==
+                       {k: e[k] for k in ("engine", "board", "scenario", "tezgah")} for x in have):
+                have.append(e)
+        f.write_text(json.dumps(m, indent=2) + "\n")
+        done.append(d)
+    return done
+
+
 # ------------------------------------------------------------------ CLI
 
 def main(argv=None) -> int:
@@ -235,8 +283,15 @@ def main(argv=None) -> int:
     c.add_argument("--out")
     p = sub.add_parser("promote")
     p.add_argument("report"); p.add_argument("--drivers", required=True); p.add_argument("--confirm", action="store_true")
+    q = sub.add_parser("sim", help="raise drivers to the sim level from Tezgah report.json files")
+    q.add_argument("project"); q.add_argument("reports", nargs="+"); q.add_argument("--drivers", required=True)
+    q.add_argument("--driver", action="append", default=[], help="a driver the scenario exercises (repeat)")
     a = ap.parse_args(argv)
 
+    if a.cmd == "sim":
+        done = promote_sim(Path(a.project).resolve(), [Path(x) for x in a.reports], Path(a.drivers), a.driver)
+        print(f"hwcheck: sim level for {', '.join(done)}; now run tools/drivers.py index {a.drivers}")
+        return 0
     if a.cmd == "promote":
         done = promote(Path(a.report), Path(a.drivers), a.confirm)
         print(f"hwcheck: hardware level for {', '.join(done)}; now run tools/drivers.py index {a.drivers}")

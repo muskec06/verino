@@ -64,3 +64,17 @@ Check them in the same session, each with its example, before calling Phase B do
 | `vr::AnalogStream` (B-08c) | `examples/stream`, pot on SIGNAL; then a 50 Hz signal (or touch the pin) | 20000 samples/s each second; min = max ± noise on the pot, spread on the signal |
 | STM32 UART receive by DMA (B-08b) | `examples/buses` (its `vr::Uart` with RX; TX wired to RX, or a USB-serial adapter), 115200 and 921600 baud, a few KB sent | every byte arrives in order while the program reads at least once per ring (256 B) |
 | STM32 SPI (register loop + DMA, B-08) | `examples/buses` with MOSI wired to MISO; a transfer of 32+ bytes takes the DMA path | read data equals written data at 1, 8 and 21 MHz; no timeout |
+
+## Simulator level (`sim`)
+
+A passing Tezgah run raises drivers to `sim` without a board:
+
+```bash
+python tools/pins.py sim-board verino.yaml --out sim/board.yaml     # or: pio run -t sim-board
+tezgah run sim/scenario.yaml                                         # board: board.yaml
+python tools/hwcheck.py sim examples/weather .tezgah/scenario/report.json --driver bme280 --drivers ../verino-drivers
+python tools/drivers.py index ../verino-drivers
+```
+
+`sim` never replaces `hardware`: it records engine, Tezgah and model versions under `verino.sim`, and a driver already
+at `hardware` or `rig` keeps its level.

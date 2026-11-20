@@ -6,11 +6,17 @@
 
 ## Tasks
 
-- [ ] **C-01 `sim` level contract.** Verino reads Tezgah's `report.json` (result, steps, engine and model
+- [x] **C-01 `sim` level contract.** Verino reads Tezgah's `report.json` (result, steps, engine and model
   versions); `tools/hwcheck.py` gains a `--sim` path that promotes a driver to `sim` when its scenario
   passes. Waits for Tezgah S1 (formats fixed); a fake report in the tests until then.
-- [ ] **C-02 Board file export.** `pio run -t sim-board` writes Tezgah's `board.yaml` from `verino.yaml` and
+  - Done 2026-11-20: `hwcheck.py sim <project> report.json... --driver <name> --drivers <repo>` (report format 1,
+    pass with no failed step, engine named; only the drivers named with `--driver` and listed in hwcheck.yaml;
+    never lowers `hardware`; entries under `verino.sim`). Checked with a real Tezgah report (QEMU, ESP32, BME280).
+- [x] **C-02 Board file export.** `pio run -t sim-board` writes Tezgah's `board.yaml` from `verino.yaml` and
   the solved pins (chip, parts, buses, addresses).
+  - Done 2026-11-20: `pio run -t sim-board` (ESP32 envs) writes `sim/board.yaml` through `tools/pins.py sim-board`;
+    esp32 only (QEMU machine), I2C parts wired to the solved port, SPI parts left as a comment (need a chip select).
+    A Tezgah scenario takes it with `board: sim/board.yaml`; part names are the brief's device names.
 - [ ] **C-03 Driver scenarios.** Each driver example in verino-drivers gets a scenario next to it
   (BME280, SSD1306, LIS3DH first); nightly CI job once Tezgah S2 exists.
 - [ ] **C-04 Hardware rig (HIL).** One board per family on a USB hub, `tools/hwcheck.py` runs the A-12 kit

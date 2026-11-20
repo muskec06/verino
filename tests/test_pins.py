@@ -281,3 +281,23 @@ def test_spi_above_40_mhz_takes_io_mux_pins():
     with pytest.raises(SystemExit, match="not usable for spi_clk"):
         solve("esp32dev", locked)
     assert solve("esp32dev", [dict(slow[0], gpio=4), slow[1]])["sck"].gpio == 4   # 20 MHz: any pin
+
+
+def test_sim_board_for_tezgah(tmp_path):
+    import yaml
+    brief = {"project": "wx", "board": "esp32dev",
+             "devices": [{"name": "env", "driver": "bme280", "bus": "i2c", "address": 0x76},
+                         {"name": "adc", "driver": "mcp3008", "bus": "spi"}],
+             "pins": [{"name": "i2c_sda", "role": "i2c_sda"}, {"name": "i2c_scl", "role": "i2c_scl"}]}
+    f = tmp_path / "verino.yaml"
+    f.write_text(yaml.safe_dump(brief))
+    assert pins.main(["sim-board", str(f), "--out", str(tmp_path / "sim" / "board.yaml")]) == 0
+    text = (tmp_path / "sim" / "board.yaml").read_text()
+    b = yaml.safe_load(text)
+    assert b["engine"] == "qemu" and b["machine"] == "esp32"
+    assert b["parts"] == [{"name": "env", "model": "bme280", "bus": "i2c0", "address": 0x76}]
+    assert "not wired: adc (spi)" in text
+    brief["board"] = "esp32-s3-devkitc-1"
+    f.write_text(yaml.safe_dump(brief))
+    with pytest.raises(SystemExit, match="simulates esp32"):
+        pins.main(["sim-board", str(f), "--out", str(tmp_path / "x.yaml")])

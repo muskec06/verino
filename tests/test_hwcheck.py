@@ -78,3 +78,45 @@ def test_unconfirmed_manual_check_fails_and_blocks_promote(tmp_path):
     assert not rep["passed"] and "- [ ] The LED blinks" in (tmp_path / "TEST_REPORT.md").read_text()
     with pytest.raises(SystemExit, match="did not pass"):
         hwcheck.promote(tmp_path / "report.json", tmp_path, True)
+
+
+def _tezgah_report(tmp_path, name="r.json", **kw):
+    rep = {"tezgah": "0.0.1", "format": 1, "scenario": "spikes/bme280/scenario.yaml", "result": "pass",
+           "engine": "Renode, version 1.15.3", "board": "blackpill-bme280", "models": {"bme280": "1"},
+           "steps": [{"n": 1, "step": "uart", "result": "pass"}], "time_virtual_s": 1, "time_wall_s": 1}
+    rep.update(kw)
+    f = tmp_path / name
+    f.write_text(json.dumps(rep))
+    return f
+
+
+def _repo(tmp_path, level="build"):
+    repo = tmp_path / "drivers"
+    for d in ("bme280", "ssd1306"):
+        (repo / "drivers" / d).mkdir(parents=True)
+        (repo / "drivers" / d / "library.json").write_text(json.dumps({"name": d, "verino": {"level": level}}))
+    return repo
+
+
+def test_sim_promotes_from_tezgah_report(tmp_path):
+    repo, proj = _repo(tmp_path), Path(__file__).resolve().parents[1] / "examples" / "weather"
+    r = _tezgah_report(tmp_path)
+    assert hwcheck.promote_sim(proj, [r], repo, ["bme280"]) == ["bme280"]
+    hwcheck.promote_sim(proj, [r], repo, ["bme280"])   # twice: one entry
+    v = json.loads((repo / "drivers" / "bme280" / "library.json").read_text())["verino"]
+    assert v["level"] == "sim" and len(v["sim"]) == 1 and v["sim"][0]["engine"] == "Renode"
+    assert json.loads((repo / "drivers" / "ssd1306" / "library.json").read_text())["verino"]["level"] == "build"
+    for only in ([], ["lis3dh"]):
+        with pytest.raises(SystemExit, match="--driver"):
+            hwcheck.promote_sim(proj, [r], repo, only)
+
+
+def test_sim_never_lowers_hardware_and_refuses_failures(tmp_path):
+    proj = Path(__file__).resolve().parents[1] / "examples" / "weather"
+    repo = _repo(tmp_path, "hardware")
+    hwcheck.promote_sim(proj, [_tezgah_report(tmp_path)], repo, ["bme280"])
+    assert json.loads((repo / "drivers" / "bme280" / "library.json").read_text())["verino"]["level"] == "hardware"
+    for i, kw in enumerate(({"result": "fail"}, {"engine": None}, {"format": 2},
+                            {"steps": [{"n": 1, "step": "uart", "result": "fail"}]})):
+        with pytest.raises(SystemExit):
+            hwcheck.promote_sim(proj, [_tezgah_report(tmp_path, **kw)], _repo(tmp_path / f"x{i}"), ["bme280"])

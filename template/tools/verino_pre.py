@@ -155,6 +155,20 @@ def solve_pins(env, force=False):
     print(f"verino: wrote include/pins.h; check it with: espins-cli check {check}")
 
 
+def sim_board(env):
+    """pio run -t sim-board: verino.yaml -> sim/board.yaml, the board file of a Tezgah scenario."""
+    project = Path(env.subst("$PROJECT_DIR"))
+    root = find_verino(env, "tools/pins.py")
+    if not (project / "verino.yaml").is_file() or not root:
+        print("verino: ERROR sim-board needs verino.yaml and the Verino library (pio pkg install)")
+        env.Exit(1)
+    r = subprocess.run([sys.executable, str(root / "tools" / "pins.py"), "sim-board", str(project / "verino.yaml"),
+                        "--out", str(project / "sim" / "board.yaml")], capture_output=True, text=True)
+    sys.stdout.write(r.stdout + r.stderr)
+    if r.returncode:
+        env.Exit(1)
+
+
 def drivers(env, fetch=False):
     """verino.yaml `drivers:` -> lib/<name>/. fetch=True copies them (pio run -t drivers); otherwise
     a listed driver missing from lib/ stops the build with the command that fixes it."""
@@ -258,6 +272,9 @@ elif "espidf" in frameworks:
         env.AddCustomTarget(  # noqa: F821
             "pinpicker", None, lambda *args, **kwargs: pinpicker(env),  # noqa: F821
             title="Verino pinpicker", description="Pick pins by hand in a local web page (saves verino.yaml)")
+        env.AddCustomTarget(  # noqa: F821
+            "sim-board", None, lambda *args, **kwargs: sim_board(env),  # noqa: F821
+            title="Verino sim-board", description="Write sim/board.yaml (Tezgah board) from verino.yaml")
 
 if str(env.GetProjectOption("custom_verino_arduino", "no")).strip().lower() in ("yes", "true", "on", "1"):  # noqa: F821
     root = find_verino(env, "src/arduino/Arduino.h")  # noqa: F821
