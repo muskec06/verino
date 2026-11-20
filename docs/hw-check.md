@@ -58,5 +58,6 @@ Check them in the same session, each with its example, before calling Phase B do
 | `vr::Counter` / `vr::Encoder` | `examples/knob` | knob steps change the LED in 20 steps; pulses per second match the source |
 | `vr::Timer` | `examples/timer` | LED blinks at 1 Hz (2 Hz toggles); ticks and millis stay within 1 per second |
 | `vr::AnalogOut` | `examples/dac` (ESP32) | ramp in 100 mV steps on a multimeter; 1 Hz sine on a scope |
+| `vr::AnalogStream` (B-08c) | `examples/stream`, pot on SIGNAL; then a 50 Hz signal (or touch the pin) | 20000 samples/s each second; min = max ± noise on the pot, spread on the signal |
 | STM32 UART receive by DMA (B-08b) | `examples/buses` (its `vr::Uart` with RX; TX wired to RX, or a USB-serial adapter), 115200 and 921600 baud, a few KB sent | every byte arrives in order while the program reads at least once per ring (256 B) |
 | STM32 SPI (register loop + DMA, B-08) | `examples/buses` with MOSI wired to MISO; a transfer of 32+ bytes takes the DMA path | read data equals written data at 1, 8 and 21 MHz; no timeout |

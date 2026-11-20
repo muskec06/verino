@@ -395,3 +395,12 @@ decisions:
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "USART_CR3_DMAR"}
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_UART_RX_BUFFER"}
       - grep: {paths: [tests/test_caps.py], pattern: "def test_uart_receive_routes_fit_beside_spi"}
+  - id: D-043
+    title: "vr::AnalogStream: one continuous stream into a ring by DMA, read without waiting, oldest lost when late; it owns the ADC while it runs; STM32 timer TRGO triggers ADC1 with circular 16-bit DMA and no interrupt, ESP32 adc_continuous on ADC1"
+    since: "0.4"
+    phase: B
+    checks:
+      - grep: {paths: [src/verino.h], pattern: "class AnalogStream"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "ADC_CR2_DDS"}
+      - grep: {paths: [src/backends/espidf.cpp], pattern: "adc_continuous_new_handle"}
+      - file: {path: tests/native/test/test_analog_stream/test_main.cpp}

@@ -271,6 +271,10 @@ void Counter::reset() {}
 Err Encoder::begin() { log::error("vr::Encoder is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
 int32_t Encoder::position() { return 0; }
 void Encoder::reset() {}
+Err AnalogStream::begin() { log::error("vr::AnalogStream is not available in CubeMX mode yet; use the HAL ADC with DMA"); return Err::Invalid; }
+size_t AnalogStream::available() { return 0; }
+size_t AnalogStream::read(uint16_t*, size_t) { return 0; }
+uint16_t AnalogStream::to_mv(uint16_t) const { return 0; }
 Err Timer::begin() { log::error("vr::Timer is not available in CubeMX mode yet; use the HAL timer handle"); return Err::Invalid; }
 void Timer::stop() {}
 void Timer::start() {}

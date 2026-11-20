@@ -28,6 +28,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `vr::Pwm`: duty in per mille; STM32 stand-alone on TIM channels generated from stm32-data (timers shared by frequency), ESP32 on LEDC; native `pwm_duty_permille` / `pwm_hz`.
 - `vr::Counter` (rising, falling or both edges) and `vr::Encoder` (x4 quadrature), 32-bit values: STM32 stand-alone on timers (external clock mode, encoder mode), ESP32 on PCNT; native `pulses` / `quadrature`; `examples/knob`.
 - `vr::Timer`: periodic callback in interrupt context, 1 Hz .. 100 kHz, `stop()` / `start()`; ESP32 gptimer, STM32 stand-alone timer update interrupt; native timers on the simulated clock and `native::advance_us`; `examples/timer`; `vr::hz()`.
+- `vr::AnalogStream`: continuous ADC sampling into a ring by DMA (STM32 timer-triggered ADC1, ESP32 `adc_continuous`), `available` / `read` / `to_mv`; native `analog_set_wave`; `examples/stream`.
 - STM32 stand-alone UART receive by circular DMA, without interrupts; ring size `VR_UART_RX_BUFFER` (default 256, was 128); RXNE interrupt when no stream is free.
 - STM32 stand-alone SPI: transfers of 32+ bytes by DMA (polled, streams from the generated `kDmaSpi` routes), shorter ones by a register loop instead of the HAL SPI calls; SPI programs about 0.8 KB smaller.
 - Capability tables `chipdata/caps/<chip>.json` (`tools/update_caps.py`, ESP-IDF `soc_caps.h` + stm32-data). Pin solver roles `pwm` (`hz:`), `dac`, `counter`, `encoder_a` / `encoder_b`, checked against the chip's LEDC, PCNT and DAC counts; pwm pins note their LEDC timer.

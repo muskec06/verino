@@ -25,7 +25,10 @@ void drive(PinId id, bool level);      // set an input level; fires on_falling/o
 // Simulated ADC: every pin has an input, 12 bit, full scale 3300 mV (VDDA). read_raw() returns
 // round(mv * 4095 / 3300), read_mv() the voltage set here, cut at 3300 mV.
 void analog_set_mv(PinId id, uint16_t mv);
-void analog_unavailable(PinId id, bool busy);   // reads fail, like ESP32 ADC2 while Wi-Fi uses it
+void analog_unavailable(PinId id, bool busy);
+// AnalogStream samples: the voltage at each sample's own time (us on the simulated clock); nullptr goes
+// back to analog_set_mv.
+void analog_set_wave(PinId id, uint16_t (*mv_at)(uint64_t us));   // reads fail, like ESP32 ADC2 while Wi-Fi uses it
 
 // Simulated PWM: 8 timers with 4 channels each; channels on one timer share the frequency.
 uint16_t pwm_duty_permille(PinId id);   // last duty set on the pin (0 before begin())

@@ -152,3 +152,12 @@ def test_uart_receive_routes_fit_beside_spi():
         assert r, f"USART{n} RX: no free stream"
         owner[(r[3], r[4])] = ("uart", n, 0)
     assert len(owner) == 9 and len(set(owner.values())) == 9
+
+
+def test_adc1_stream_route_and_trigger_timers():
+    adc = dma_table("kDmaAdc")
+    assert {(r[3], r[4], r[5]) for r in adc if r[1] == 1} == {(2, 0, 0), (2, 4, 0)}   # RM0383: ADC1 on DMA2 S0/S4 ch0
+    src = STM32.read_text()
+    timers = {t["num"] for t in CAPS["stm32f411re"]["timers"]}
+    # ADC1 regular trigger: TIM3 TRGO is EXTSEL 8, TIM2 TRGO is EXTSEL 6 (RM0383, ADC_CR2).
+    assert "tim_take(3) ? 3 : tim_take(2) ? 2 : 0" in src and "t == 3 ? 8 : 6" in src and {2, 3} <= timers

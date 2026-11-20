@@ -268,6 +268,7 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
 namespace {
 ADC_HandleTypeDef g_adc;
 bool g_adc_ready = false;
+bool g_adc_streaming = false;   // an AnalogStream owns ADC1: one-shot conversions are refused
 
 bool adc_init() {
   if (g_adc_ready) return true;
@@ -289,6 +290,7 @@ bool adc_init() {
 }
 
 std::optional<uint16_t> adc_convert(uint32_t channel) {
+  if (g_adc_streaming) return std::nullopt;
   ADC_ChannelConfTypeDef c{};
   c.Channel = channel;
   c.Rank = 1;
@@ -728,7 +730,7 @@ uint32_t dma_flags(const stm32::DmaRoute& r) {   // TCIF, TEIF, DMEIF of the str
 }
 
 void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem, uint16_t n, bool minc,
-               bool circular = false) {
+               bool circular = false, bool halfword = false) {
   DMA_Stream_TypeDef* s = dma_stream(r.dma, r.stream);
   s->CR = 0;
   while (s->CR & DMA_SxCR_EN) {}
@@ -739,7 +741,8 @@ void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem,
   s->NDTR = n;
   s->FCR = 0;   // direct mode, bytes
   s->CR = (uint32_t(r.request) << DMA_SxCR_CHSEL_Pos) | (r.dir ? DMA_SxCR_DIR_0 : 0u) | (minc ? DMA_SxCR_MINC : 0u) |
-          (circular ? DMA_SxCR_CIRC : 0u) | DMA_SxCR_PL_1 | DMA_SxCR_EN;
+          (circular ? DMA_SxCR_CIRC : 0u) | (halfword ? DMA_SxCR_MSIZE_0 | DMA_SxCR_PSIZE_0 : 0u) | DMA_SxCR_PL_1 |
+          DMA_SxCR_EN;
 }
 
 constexpr size_t kSpiDmaMin = 32;   // shorter transfers: the polled loop is as fast and needs no setup
@@ -802,6 +805,96 @@ Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t*
   return e;
 }
 }  // namespace
+
+// --- AnalogStream: ADC1 converts on the TRGO (update event) of TIM3 or TIM2, a circular DMA stream
+// moves the 12-bit results into the ring; the write position comes from the stream counter, so no
+// interrupt runs. The sampling time is the longest of 480 .. 3 cycles that fits 80 % of a period
+// (ADCCLK 25 MHz, conversion = sampling + 12 cycles). VREFINT is measured once at begin() for to_mv().
+#ifndef VR_ANALOG_STREAM_SAMPLES
+#define VR_ANALOG_STREAM_SAMPLES 256
+#endif
+static_assert(VR_ANALOG_STREAM_SAMPLES >= 16 && VR_ANALOG_STREAM_SAMPLES <= 65535, "VR_ANALOG_STREAM_SAMPLES: 16 .. 65535");
+namespace {
+uint16_t g_stream_ring[VR_ANALOG_STREAM_SAMPLES];
+DMA_Stream_TypeDef* g_stream_dma = nullptr;
+uint16_t g_stream_vref = 0;   // VREFINT raw at begin()
+
+uint16_t stream_at() { return uint16_t((VR_ANALOG_STREAM_SAMPLES - g_stream_dma->NDTR) % VR_ANALOG_STREAM_SAMPLES); }
+}  // namespace
+
+Err AnalogStream::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 1000000) return Err::Invalid;
+  if (g_stream_dma) return Err::Busy;
+  const stm32::Af* in = nullptr;
+  for (const stm32::Af& a : stm32::kAdcIn)
+    if (a.num == 1 && a.pin == pin_) in = &a;
+  if (!in) {
+    log::error("P%c%u has no ADC input", char('A' + (pin_ >> 4)), pin_ & 15u);
+    return Err::Invalid;
+  }
+  clock_on(pin_);
+  GPIO_InitTypeDef g{};
+  g.Pin = mask(pin_);
+  g.Mode = GPIO_MODE_ANALOG;
+  HAL_GPIO_Init(port(pin_), &g);
+  if (!adc_init()) return Err::Busy;
+  auto ref = adc_convert(ADC_CHANNEL_VREFINT);
+  // Trigger timer: TRGO of TIM3 (EXTSEL 8) or TIM2 (EXTSEL 6), whichever is free.
+  uint8_t t = tim_take(3) ? 3 : tim_take(2) ? 2 : 0;
+  if (!t) { log::error("AnalogStream: TIM2 and TIM3 are both in use"); return Err::Busy; }
+  const stm32::DmaRoute* d = dma_take(stm32::kDmaAdc, 1, 0);
+  if (!d) { log::error("AnalogStream: no free DMA stream for ADC1"); return Err::Busy; }
+  static const struct { uint16_t cycles; uint32_t code; } kSample[] = {
+      {480, ADC_SAMPLETIME_480CYCLES}, {144, ADC_SAMPLETIME_144CYCLES}, {112, ADC_SAMPLETIME_112CYCLES},
+      {84, ADC_SAMPLETIME_84CYCLES},   {56, ADC_SAMPLETIME_56CYCLES},   {28, ADC_SAMPLETIME_28CYCLES},
+      {15, ADC_SAMPLETIME_15CYCLES},   {3, ADC_SAMPLETIME_3CYCLES}};
+  uint32_t adcclk = HAL_RCC_GetPCLK2Freq() / 4, code = ADC_SAMPLETIME_3CYCLES;
+  for (const auto& k : kSample)
+    if (uint64_t(k.cycles + 12u) * hz_ * 10u <= uint64_t(adcclk) * 8u) { code = k.code; break; }
+  ADC_ChannelConfTypeDef cc{};
+  cc.Channel = in->slot;
+  cc.Rank = 1;
+  cc.SamplingTime = code;
+  if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
+  g_stream_vref = ref.value_or(0);
+  g_adc_streaming = true;
+  dma_start(*d, &ADC1->DR, g_stream_ring, VR_ANALOG_STREAM_SAMPLES, true, true, true);
+  g_stream_dma = dma_stream(d->dma, d->stream);
+  ADC1->CR2 = (ADC1->CR2 & ~(ADC_CR2_EXTEN | ADC_CR2_EXTSEL | ADC_CR2_CONT)) | ADC_CR2_DMA | ADC_CR2_DDS |
+              ADC_CR2_EXTEN_0 | (uint32_t(t == 3 ? 8 : 6) << ADC_CR2_EXTSEL_Pos) | ADC_CR2_ADON;
+  for (volatile uint32_t spin = SystemCoreClock / 1000000u; spin; spin = spin - 1) {}   // t_STAB (3 us): ~5 us here
+  TimState& ts = g_tim[t];
+  uint32_t ticks = tim_clock_hz(t) / hz_;
+  uint32_t psc = (ticks - 1) / 65536u;
+  ts.h.Init.Prescaler = psc;
+  ts.h.Init.Period = ticks / (psc + 1) - 1;
+  if (HAL_TIM_Base_Init(&ts.h) != HAL_OK) return Err::Invalid;
+  ts.h.Instance->CR2 = (ts.h.Instance->CR2 & ~TIM_CR2_MMS) | TIM_CR2_MMS_1;   // TRGO = update event
+  ts.h.Instance->CR1 |= TIM_CR1_CEN;
+  tail_ = 0;
+  channel_ = uint8_t(in->slot);
+  return Err::Ok;
+}
+size_t AnalogStream::available() {
+  if (channel_ == 0xFF) return 0;
+  return (stream_at() + VR_ANALOG_STREAM_SAMPLES - tail_) % VR_ANALOG_STREAM_SAMPLES;
+}
+size_t AnalogStream::read(uint16_t* raw, size_t n) {
+  size_t k = 0;
+  if (channel_ == 0xFF) return 0;
+  for (uint16_t at = stream_at(); k < n && tail_ != at; ++k) {
+    raw[k] = g_stream_ring[tail_];
+    tail_ = uint16_t((tail_ + 1) % VR_ANALOG_STREAM_SAMPLES);
+  }
+  return k;
+}
+// Same formula as AnalogIn::read_mv(), with VREFINT measured at begin().
+uint16_t AnalogStream::to_mv(uint16_t raw) const {
+  if (!g_stream_vref) return uint16_t((uint32_t(raw) * 3300u + 2047u) / 4095u);
+  uint32_t cal = *reinterpret_cast<const volatile uint16_t*>(uintptr_t(VR_VREFINT_CAL_ADDR));
+  return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * raw) / (uint64_t(g_stream_vref) * 4095u));
+}
 
 Err Spi::begin() {
   uint8_t n = bus_.port;

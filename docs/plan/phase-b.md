@@ -69,7 +69,7 @@
     handlers, ESP32 PCNT / gptimer slot arrays, the DAC message) must match the tables; caught on purpose-made
     mistakes. STM32 has no pin solver yet (pins come from `.ioc` or hand-written `pins.h`): its shared-timer
     choice stays in the backend at run time until the pinpicker task.
-- [ ] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +
+- [x] **B-08 DMA in Core.** STM32 DMA stream table from stm32-data; large SPI transfers; `vr::AnalogStream`; UART DMA +
   idle detection. Three steps:
   - [x] B-08a (2026-11-20): DMA routes generated from stm32-data (`kDmaI2c/Spi/Uart/Adc`, one table per kind);
     streams taken per peripheral and direction on first use, least-shared free candidate first. SPI transfers of
@@ -85,7 +85,13 @@
     three USART receivers still find streams after SPI1..3 took theirs. Idle-line detection is left out: the
     polled API can always see the write position, so it adds nothing yet; it comes with the first frame-based
     driver (Modbus RTU) as `Uart::read_frame()`. Cost for a program with UART receive: about 0.4 KB.
-  - [ ] B-08c: `vr::AnalogStream` (ESP32 `adc_continuous`, STM32 timer-triggered circular DMA).
+  - [x] B-08c (2026-11-20): `vr::AnalogStream{pin, hz}`: `available()`, `read()` (oldest first, never waits),
+    `to_mv()`; ring `VR_ANALOG_STREAM_SAMPLES` (256); one stream, which owns the ADC while it runs (AnalogIn reads
+    on it fail). STM32: TRGO of TIM3 / TIM2 triggers ADC1, circular 16-bit DMA, no interrupt, longest sampling time
+    that fits 80 % of the period, VREFINT measured at `begin()`; 1 Hz .. 1 MHz. ESP32: `adc_continuous` on ADC1 at
+    the chip's rates (ESP32 20 kHz .. 2 MHz), eFuse calibration for `to_mv()`. Native: samples at their own times
+    on the simulated clock, `analog_set_wave()`; 5 host tests. `examples/stream`: 20 kHz, per-second count and
+    min / max / mean; 10 576 B (BlackPill), 150 287 B (ESP32). Cost when unused: +16 .. 72 B. Not run on silicon.
 - [ ] **B-10 CubeMX timers.** `tools/ioc.py` exports TIM handles and PWM channels; `Pwm` in CubeMX mode only
   changes the duty of a channel CubeMX configured.
 - [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.

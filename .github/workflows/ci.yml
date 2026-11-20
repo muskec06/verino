@@ -100,6 +100,9 @@ jobs:
           - {project: examples/timer, env: esp32dev}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}
+          - {project: examples/stream, env: blackpill_f411ce}
+          - {project: examples/stream, env: nucleo_f411re}
+          - {project: examples/stream, env: esp32dev}
           - {project: examples/buses, env: blackpill_f411ce}
           - {project: examples/buses, env: esp32dev}
           - {project: tests/cubemx_f411, env: blackpill_f411ce_ioc}   # CubeMX mode backend

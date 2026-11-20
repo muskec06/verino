@@ -88,6 +88,32 @@ class AnalogIn {
   detail::AutoBegin reg_;
 };
 
+// Continuous sampling of one analog pin at a fixed rate, moved into a ring by DMA: no CPU work per
+// sample. read() hands out the oldest samples first and never waits; when the program reads too late,
+// the oldest are lost, so read at least once per VR_ANALOG_STREAM_SAMPLES (default 256) / hz seconds.
+// One stream at a time, and while it runs it owns the ADC: AnalogIn reads on that ADC fail (STM32 ADC1,
+// ESP32 ADC1). Rates: STM32 1 Hz .. 1 MHz (a timer triggers ADC1; the sampling time is the longest that
+// fits); ESP32 adc_continuous within the chip's range (ESP32 20 kHz .. 2 MHz, S3 / C3 611 Hz .. 83 kHz),
+// ADC1 pins only. Raw values are 12 bit; to_mv() converts with the same calibration as AnalogIn.
+class AnalogStream {
+ public:
+  AnalogStream(PinId pin, uint32_t hz) : pin_(pin), hz_(hz), reg_(&thunk, this) {}
+  AnalogStream(const AnalogStream&) = delete;
+  AnalogStream& operator=(const AnalogStream&) = delete;
+  Err begin();
+  size_t available();                     // samples waiting
+  size_t read(uint16_t* raw, size_t n);   // up to n samples, oldest first, without waiting
+  uint16_t to_mv(uint16_t raw) const;
+  uint32_t hz() const { return hz_; }
+ private:
+  static bool thunk(void* p) { return static_cast<AnalogStream*>(p)->begin() == Err::Ok; }
+  PinId pin_;
+  uint32_t hz_;
+  uint16_t tail_ = 0;                     // next sample to hand out (ring index)
+  uint8_t channel_ = 0xFF;                // backend's ADC channel after begin()
+  detail::AutoBegin reg_;
+};
+
 // PWM output. Channels on one timer share its frequency: a second Pwm with another frequency takes
 // another timer the pin connects to, or fails at begin() with a log line. Duty in per mille (0 = always
 // low, 1000 = always high); resolution: STM32 up to 16 bit, ESP32 LEDC up to 14 bit (fewer at high

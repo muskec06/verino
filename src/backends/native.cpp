@@ -26,6 +26,7 @@ struct PinState {
   int8_t counter = -1;               // index of the Counter / Encoder slot fed by this pin
   uint8_t counter_edges = 0;         // Counter: bit 0 rising, bit 1 falling
   uint16_t mv = 0;
+  uint16_t (*wave)(uint64_t us) = nullptr;   // analog_set_wave: the voltage at each sample's time
   Pin::Callback fall = nullptr, rise = nullptr;
   void* fall_ctx = nullptr;
   void* rise_ctx = nullptr;
@@ -63,6 +64,7 @@ struct State {
   struct Tim { uint32_t hz; Timer::Callback cb; void* ctx; uint64_t t0, k; bool running, pending; };
   std::vector<Tim> timers;       // vr::Timer: tick k fires at t0 + k * 1e6 / hz (rounded)
   bool in_isr = false;
+  struct Stream { bool on; PinId pin; uint32_t hz; uint64_t t0, taken; } stream{};   // vr::AnalogStream
   struct Pending { Pin::Callback cb; void* ctx; int timer = -1; };
   std::vector<Pending> pending;  // edges that arrived while a NoIrq was held
 };
@@ -231,7 +233,7 @@ Err AnalogIn::begin() {
 
 std::optional<uint16_t> AnalogIn::read_mv() {
   const PinState& p = st().pins[pin_];
-  if (!p.analog || p.analog_busy) return std::nullopt;
+  if (!p.analog || p.analog_busy || st().stream.on) return std::nullopt;   // a stream owns the ADC
   return p.mv > 3300 ? uint16_t(3300) : p.mv;
 }
 
@@ -240,6 +242,51 @@ std::optional<uint16_t> AnalogIn::read_raw() {
   if (!mv) return std::nullopt;
   return uint16_t((uint32_t(*mv) * 4095u + 1650u) / 3300u);
 }
+
+// AnalogStream: sample k (k = 1, 2, ...) is taken at t0 + floor(k * 1e6 / hz) on the simulated clock,
+// from analog_set_wave() if given, else the pin's voltage; a ring of VR_ANALOG_STREAM_SAMPLES drops the
+// oldest when the program reads too late.
+#ifndef VR_ANALOG_STREAM_SAMPLES
+#define VR_ANALOG_STREAM_SAMPLES 256
+#endif
+namespace {
+uint64_t stream_produced() {   // samples taken since begin(): k with floor(k * 1e6 / hz) <= now - t0
+  const State& s = st();
+  return ((s.clock - s.stream.t0 + 1) * s.stream.hz - 1) / 1000000u;
+}
+uint16_t stream_sample(uint64_t k) {
+  const State& s = st();
+  const PinState& p = s.pins[s.stream.pin];
+  uint32_t mv = p.wave ? p.wave(s.stream.t0 + k * 1000000u / s.stream.hz) : p.mv;
+  if (mv > 3300) mv = 3300;
+  return uint16_t((mv * 4095u + 1650u) / 3300u);
+}
+}  // namespace
+
+Err AnalogStream::begin() {
+  State& s = st();
+  if (channel_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 1000000) return Err::Invalid;
+  if (s.stream.on) return Err::Busy;
+  s.stream = {true, pin_, hz_, s.clock, 0};
+  s.pins[pin_].analog = true;
+  channel_ = 0;
+  return Err::Ok;
+}
+size_t AnalogStream::available() {
+  State& s = st();
+  if (channel_ == 0xFF) return 0;
+  uint64_t produced = stream_produced();
+  if (produced - s.stream.taken > VR_ANALOG_STREAM_SAMPLES) s.stream.taken = produced - VR_ANALOG_STREAM_SAMPLES;
+  return size_t(produced - s.stream.taken);
+}
+size_t AnalogStream::read(uint16_t* raw, size_t n) {
+  size_t k = available();
+  if (k > n) k = n;
+  for (size_t i = 0; i < k; ++i) raw[i] = stream_sample(++st().stream.taken);
+  return k;
+}
+uint16_t AnalogStream::to_mv(uint16_t raw) const { return uint16_t((uint32_t(raw) * 3300u + 2047u) / 4095u); }
 
 // PWM: the first timer that runs at hz_ and has a free channel, else an unused timer. top_ = 1000 counts.
 Err Pwm::begin() {
@@ -414,6 +461,7 @@ bool pin_configured(PinId id) { return st().pins[id].configured; }
 PinMode pin_mode(PinId id) { return st().pins[id].mode; }
 bool pin_level(PinId id) { return st().pins[id].level; }
 void analog_set_mv(PinId id, uint16_t mv) { st().pins[id].mv = mv; }
+void analog_set_wave(PinId id, uint16_t (*mv_at)(uint64_t us)) { st().pins[id].wave = mv_at; }
 void analog_unavailable(PinId id, bool busy) { st().pins[id].analog_busy = busy; }
 uint16_t pwm_duty_permille(PinId id) { return st().pins[id].pwm_permille; }
 uint32_t pwm_hz(PinId id) { return st().pins[id].pwm_hz; }
