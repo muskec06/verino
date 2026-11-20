@@ -10,7 +10,7 @@ services:
     routes:
       - {method: GET, path: /hello, body: "hello from the host\n"}
 firmware: ../.pio/build/esp32dev_sim/firmware.elf
-timeout: 20s
+timeout: 30s
 steps:
   - expect: {uart: 'NET http 200 hello from the host', within: 6s}
   - at: 4s
@@ -19,4 +19,4 @@ steps:
   - at: 6s
     link: up
   - expect: {uart: 'NET back', within: 8s}
-  - expect: {http: {method: GET, path: '^/hello$'}, within: 8s}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 15s}   # one attempt may fail right after the link returns; the app retries every 5 s

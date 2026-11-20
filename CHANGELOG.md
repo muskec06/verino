@@ -54,3 +54,4 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `vr::net` reports a link drop at once (not after ESP-IDF's 120 s IP-lost timer); `examples/net_mqtt` with a Tezgah scenario.
 - `vr::format`: `%.*s` (precision from the arguments).
 - Fix: `vr::format` `%.Ns` read one byte past data that has no NUL within N bytes.
+- `examples/button` with Tezgah scenarios for BlackPill and ESP32; the network link-loss scenario allows one retry period.

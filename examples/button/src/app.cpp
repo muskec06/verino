@@ -1,0 +1,29 @@
+// Button example: each press (falling edge, on an interrupt) toggles the LED and logs the count.
+#include <verino.h>
+
+namespace {
+#if defined(ESP_PLATFORM)
+constexpr vr::PinId kLed = 2, kBtn = 0;              // GPIO2, GPIO0 (BOOT button on most boards)
+#else
+constexpr vr::PinId kLed = 2 * 16 + 13, kBtn = 0;    // PC13 (on-board LED, active low), PA0 (KEY)
+#endif
+vr::Pin led{kLed, vr::Output};
+vr::Pin btn{kBtn, vr::InputPullup};
+volatile unsigned g_presses = 0;
+}  // namespace
+
+VR_APP() {
+  btn.on_falling([] { g_presses = g_presses + 1; });
+  unsigned seen = 0;
+  bool on = false;
+  vr::log::info("BTN ready");
+  for (;;) {
+    if (g_presses != seen) {
+      seen = g_presses;
+      on = !on;
+      led.write(on);
+      vr::log::info("BTN press %u led %s", seen, on ? "on" : "off");
+    }
+    vr::delay_ms(5);
+  }
+}

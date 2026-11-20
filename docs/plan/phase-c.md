@@ -47,6 +47,12 @@
     showed `vr::format` lacked `%.*s` (added); its test found under ASan that `%.Ns` read one byte past
     data without a NUL (fixed: the limit is checked before the byte). Weather +28 B (BlackPill
     14 476 B), +48 B (ESP32 157 671 B).
+- [x] **C-11 Button example with simulation scenarios.** `examples/button`: a press (falling edge,
+  interrupt) toggles the LED; BlackPill (PA0/PC13) and ESP32 (GPIO0/GPIO2).
+  - Done 2026-11-20: Tezgah scenarios for both boards check the LED edges, that a release does not count,
+    and the log; twins fail at step 9. Runs with Tezgah's `checks/verino_examples.py` together with the
+    network examples. Renode note: EXTI routing (SYSCFG EXTICR) is not modelled, so a button on a port
+    other than A gets no interrupt there; PA0 works.
 - [ ] **C-09 Network items in the hardware check.** A-12 kit: join a real access point, HTTP GET, access
   point off and on (reconnect), Wi-Fi with ADC2 (known conflict). Needs hardware.
 

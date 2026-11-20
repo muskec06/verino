@@ -1,0 +1,25 @@
+# Negative twin: counts the release as a press; must fail at step 9.
+# Button example on a BlackPill (Renode). Build first: pio run -e blackpill_f411ce
+# A press (falling edge) toggles the LED; a release (rising edge) must not count.
+board:
+  name: blackpill-button
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PA0: 1}                     # released: the pull-up holds the line high
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {PA0: 0}                     # press
+  - expect: {pin: {name: PC13, edge: rising}, within: 500ms}
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - at: 1.5s
+    drive: {PA0: 1}                     # release: no new press
+  - at: 2s
+    drive: {PA0: 0}                     # second press
+  - expect: {pin: {name: PC13, edge: falling}, within: 500ms}
+  - expect: {uart: 'BTN press 3', within: 500ms, new: false}   # wrong on purpose: must fail
+  - at: 3s
+    expect: {pin: {name: PC13, level: 0}}
