@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C: C-01/02, C-13, C-14, C-15, C-23 done; Arduino-ESP32 review (`docs/design/review-2026-11-20-arduino-esp32.md`) added C-16..C-22, next C-16 `vr::Settings`; open C-12 SSD1306 font; A-12, B-12, C-04 wait for hardware
+- **Current task:** phase C: C-01/02, C-13..C-16, C-23 done (C-16 on ESP32 and native; STM32 is C-16b); next C-17 RGB LED driver; open C-12 SSD1306 font; A-12, B-12, C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync

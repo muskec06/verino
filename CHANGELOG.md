@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino_settings.h`: `vr::Settings`, values and strings kept across restarts (ESP32 NVS, native in memory); `examples/settings` with a simulation scenario across two restarts.
 - Arduino layer: `noInterrupts()`/`interrupts()` now hold interrupts off (they did nothing), `yield()` yields on ESP32, `attachInterrupt`/`detachInterrupt` added. Templates: serial monitor speed and the ESP32 exception decoder.
 - `verino_rtos.h`: `vr::Task`, `vr::Queue<T, N>`, `vr::Mutex`/`vr::Lock`, `vr::Signal` over FreeRTOS (ESP32, STM32 CubeMX with FreeRTOS) and the native backend; ms units, static memory, ISR-safe sends. `examples/rtos` uses it.
 - `vr::Pin::begin()` returns `Err` (was `bool`); `vr::Every` no longer drifts when checked late; `vr::log::warn`.

@@ -4,12 +4,14 @@
 #include "verino.h"
 #include "verino_native.h"
 #include "verino_net.h"
+#include "verino_settings.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
 #include <cstring>
 #include <new>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -46,6 +48,7 @@ struct Txn {
 };
 
 struct State {
+  std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
   struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr; } net;
   uint32_t us = 0;
   PinState pins[256];
@@ -469,7 +472,7 @@ void fatal(const char* f, ...) {
 namespace detail { void system_init() {} }
 
 namespace native {
-void reset() {
+void reset() {   // also erases vr::Settings (a fresh flash)
   State& s = st();
   native::FatalHandler h = s.fatal;
   bool quiet = s.quiet;
@@ -673,4 +676,30 @@ void on_change(ChangeCallback cb, void* ctx) {
 }
 }  // namespace net
 }  // namespace verino
+
+// vr::Settings on the host: records in State (native::reset() erases them, like a fresh flash).
+namespace verino::detail {
+Err settings_put(void*&, const char* ns, const char* key, uint8_t kind, const void* data, size_t n) {
+  const uint8_t* b = static_cast<const uint8_t*>(data);
+  st().settings[std::string(ns) + "/" + key] = {kind, std::vector<uint8_t>(b, b + n)};
+  return Err::Ok;
+}
+size_t settings_read(void*&, const char* ns, const char* key, uint8_t kind, void* out, size_t cap) {
+  auto it = st().settings.find(std::string(ns) + "/" + key);
+  if (it == st().settings.end() || it->second.first != kind) return 0;
+  const std::vector<uint8_t>& v = it->second.second;
+  if (out && v.size() <= cap) memcpy(out, v.data(), v.size());
+  return v.size();
+}
+Err settings_erase(void*&, const char* ns, const char* key) {
+  auto& m = st().settings;
+  if (key) {
+    m.erase(std::string(ns) + "/" + key);
+  } else {
+    std::string prefix = std::string(ns) + "/";
+    for (auto it = m.begin(); it != m.end();) it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : m.erase(it);
+  }
+  return Err::Ok;
+}
+}  // namespace verino::detail
 #endif

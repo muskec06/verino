@@ -80,8 +80,15 @@
   - Done 2026-11-20: `Pin::begin()` returns `Err`; `Every` counts from the due time (no drift, no burst);
     `log::warn` (`[W]`) on every backend; naming rules in the review. `uptime_us()` dropped: a 64-bit
     count on STM32 stays right only if read at least once per wrap, which is not worth the API.
-- [ ] **C-16 `vr::Settings`.** Key-value store for calibration and settings: ESP32 NVS, native in memory, STM32
+- [x] **C-16 `vr::Settings`.** Key-value store for calibration and settings: ESP32 NVS, native in memory, STM32
   later on a flash page. From the Arduino-ESP32 review (`docs/design/review-2026-11-20-arduino-esp32.md`).
+  - Done 2026-11-20 (ESP32, native): `src/verino_settings.h`, header-only like `verino_net.h` (only programs that
+    include it link NVS). Any trivially copyable value or struct (`set`/`get<T>` → `std::optional`), strings
+    (`set_str`/`get_str`), `has`, `erase`, `erase_all`; names 1..15 characters; every set committed. Native: 6
+    tests. `examples/settings` restarts itself twice in QEMU and its Tezgah scenario sees the boot counter go
+    1, 2, 3 (real NVS code across restarts), with a twin. STM32 (flash page store) still open: C-16b.
+- [ ] **C-16b `vr::Settings` on STM32.** A small log-structured store in the last flash sector(s), power-loss
+  safe; F411 sectors are large (128 KB), so the design needs the sector map per family.
 - [ ] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
 - [ ] **C-18 OTA and time.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
   serves the image; SNTP time after `vr::net::begin`.

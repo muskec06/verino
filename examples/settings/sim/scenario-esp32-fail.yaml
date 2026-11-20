@@ -1,0 +1,14 @@
+# at step 2: after a restart the counter is 2, not 1 again
+# Settings example on an ESP32 (QEMU): the boot counter in NVS goes 1, 2, 3 across two restarts.
+# Build first: pio run (in examples/settings).
+board:
+  name: esp32-settings
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SETTINGS boot 1 name greenhouse-1 offset -0\.40 gain 1\.02', within: 3s}
+  - expect: {uart: 'SETTINGS boot 1 name greenhouse-1', within: 3s}
+  - expect: {uart: 'SETTINGS boot 3 name greenhouse-1 offset -0\.40', within: 3s}
+  - expect: {uart: 'SETTINGS done', within: 1s, new: false}
