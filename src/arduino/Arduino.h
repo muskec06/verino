@@ -6,8 +6,8 @@
 // The app chooses the buses:  vr::I2c i2c{pins::I2C_MAIN};  VR_ARDUINO_WIRE(i2c);
 //                             vr::Spi spi{pins::SPI_MAIN};  VR_ARDUINO_SPI(spi);
 // Serial writes to the Verino log console. Pin numbers are Verino PinIds: GPIO numbers on ESP32,
-// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, attachInterrupt,
-// analogWrite, tone, EEPROM; a library that needs them stops at compile time.
+// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, analogWrite, tone,
+// EEPROM; a library that needs them stops at compile time.
 #pragma once
 #include "../verino.h"   // relative: libraries that include <Arduino.h> do not see Verino's path
 #include <math.h>
@@ -90,9 +90,19 @@ inline void delay(unsigned long ms) { vr::delay_ms(uint32_t(ms)); }
 inline void delayMicroseconds(unsigned int us) { vr::delay_us(us); }
 inline unsigned long millis() { return vr::millis(); }
 inline unsigned long micros() { return vr::micros(); }
-inline void yield() {}
-inline void interrupts() {}
-inline void noInterrupts() {}
+// noInterrupts() holds interrupts off (vr::NoIrq: on ESP32 also the other core) until interrupts(); not
+// nested, as in Arduino. yield() lets other FreeRTOS tasks of the same priority run.
+void yield();
+void interrupts();
+void noInterrupts();
+
+// attachInterrupt(digitalPinToInterrupt(pin), isr, FALLING | RISING | CHANGE) through the pin's vr::Pin.
+#define RISING 0x01
+#define FALLING 0x02
+#define CHANGE 0x03
+#define digitalPinToInterrupt(p) (p)
+void attachInterrupt(uint8_t pin, void (*isr)(), int mode);
+void detachInterrupt(uint8_t pin);
 
 // Port registers for libraries with a fast-pin path (Adafruit BusIO on ARM). STM32: the GPIO port's
 // ODR / IDR; elsewhere a dummy register, which those libraries do not use.

@@ -62,6 +62,39 @@ int digitalRead(uint8_t pin) {
   return p && p->read() ? HIGH : LOW;
 }
 
+// --- Interrupts
+namespace {
+alignas(vr::NoIrq) unsigned char g_noirq_store[sizeof(vr::NoIrq)];
+bool g_irq_off = false;
+}  // namespace
+void noInterrupts() {
+  if (g_irq_off) return;
+  ::new (static_cast<void*>(g_noirq_store)) vr::NoIrq();
+  g_irq_off = true;
+}
+void interrupts() {
+  if (!g_irq_off) return;
+  g_irq_off = false;
+  reinterpret_cast<vr::NoIrq*>(g_noirq_store)->~NoIrq();
+}
+void yield() {
+#if defined(ESP_PLATFORM)
+  vr::delay_ms(0);   // taskYIELD
+#endif
+}
+void attachInterrupt(uint8_t pin, void (*isr)(), int mode) {
+  vr::Pin* p = pin_of(pin, true, INPUT);
+  if (!p) return;
+  p->on_falling(mode & FALLING ? isr : nullptr);
+  p->on_rising(mode & RISING ? isr : nullptr);
+}
+void detachInterrupt(uint8_t pin) {
+  vr::Pin* p = pin_of(pin, false, INPUT);
+  if (!p) return;
+  p->on_falling(nullptr);
+  p->on_rising(nullptr);
+}
+
 volatile uint32_t* vr_arduino_port_out(uint8_t port) {
 #if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
   return &reinterpret_cast<GPIO_TypeDef*>(GPIOA_BASE + 0x400u * port)->ODR;

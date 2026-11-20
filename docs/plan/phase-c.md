@@ -80,6 +80,19 @@
   - Done 2026-11-20: `Pin::begin()` returns `Err`; `Every` counts from the due time (no drift, no burst);
     `log::warn` (`[W]`) on every backend; naming rules in the review. `uptime_us()` dropped: a 64-bit
     count on STM32 stays right only if read at least once per wrap, which is not worth the API.
+- [ ] **C-16 `vr::Settings`.** Key-value store for calibration and settings: ESP32 NVS, native in memory, STM32
+  later on a flash page. From the Arduino-ESP32 review (`docs/design/review-2026-11-20-arduino-esp32.md`).
+- [ ] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
+- [ ] **C-18 OTA and time.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
+  serves the image; SNTP time after `vr::net::begin`.
+- [ ] **C-19 `analogWrite` and `tone` in the Arduino layer** through a `vr::Pwm` pool.
+- [ ] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
+- [ ] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
+- [ ] **C-22 "Why Verino" page and launch text (at publishing).** From the evidence list in the Arduino-ESP32
+  review; measure the open items there first (boot time, RAM with Wi-Fi, drivers at `hardware`).
+- [x] **C-23 Arduino layer fixes.** `noInterrupts`/`interrupts` and `yield` were empty (a library guarding shared
+  data was silently unguarded); `attachInterrupt`/`detachInterrupt` added; exception decoder and monitor speed in
+  the templates. Native test `test_arduino_core`.
 
 ## Not in Verino
 
