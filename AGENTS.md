@@ -6,11 +6,11 @@ Verino is a light Arduino-like C++17 layer (`vr::`) over ESP-IDF and STM32Cube, 
 
 - Design (Turkish, source of truth): https://claude.ai/artifact/MTzAqJrb5UnRPUPDbjmZUe
 - Decisions, executable: `docs/design/decisions.yaml` · check: `python tools/design_check.py`
-- Current plan: `docs/plan/phase-a.md` · status: `docs/STATUS.md` · process: `docs/design-sync.md`
+- Current plan: `docs/plan/phase-c.md` · status: `docs/STATUS.md` · process: `docs/design-sync.md`
 
 ## Start of every session
 
-1. Read `docs/STATUS.md` and `docs/plan/phase-a.md`; take the current or next unticked task.
+1. Read `docs/STATUS.md` and `docs/plan/phase-c.md`; take the current or next unticked task.
 2. Run `python tools/design_check.py`. A `fail` that is not listed under "Risks" in `STATUS.md` is the first thing to fix or to explain in a change note.
 3. If `docs/DESIGN_VERSION` changed since the last session, run the `design-sync` skill first.
 

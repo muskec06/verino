@@ -3,8 +3,8 @@
 <!-- Rewritten by the coding session at the end of every session (/handoff). Keep under ~80 lines. -->
 
 - **Design version:** 0.4
-- **Phase:** A — Core flow on two chips
-- **Current task:** phase C detailed design (gate B review: docs/plan/phase-b-review.md; A-12 and B-12 wait for hardware) (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Phase:** C — sim level (via Tezgah), rig, loose ends
+- **Current task:** phase C (docs/plan/phase-c.md, D-049): emulator work moved to the Tezgah repository (../tezgah, S0 started); next Verino task C-05 (parameterless interrupt lambda); A-12, B-12 and C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -93,6 +93,9 @@
 - Size re-run 2026-11-20 (comparison doc update): weather BlackPill 14 444 B (2.7x smaller than Arduino), ESP32
   157 611 B (51 % of Arduino core 3.x). Found and fixed an ESP32 RAM regression: backend tables had lost constant
   initialization, so unused `g_spi`/`g_stream` stayed in RAM (-1 144 B). `--max-growth` now checks RAM too.
+- Phase C planned (D-049): emulator, device models and scenario runner go to a separate product repository
+  (Tezgah, codename), designed in its `docs/design.md` with lessons from this repository; Verino keeps the `sim`
+  level (reads `report.json`), the rig and `tests/renode`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

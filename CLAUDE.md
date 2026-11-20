@@ -3,7 +3,7 @@
 # Notes for Claude Code
 
 - `AGENTS.md` (imported above) is the root instruction file; it wins over anything here.
-- Start of session: `docs/STATUS.md` → `docs/plan/phase-a.md` → `python tools/design_check.py`. If `docs/DESIGN_VERSION` changed since the last `docs: design sync` commit you know of, use the `design-sync` skill before coding.
+- Start of session: `docs/STATUS.md` → `docs/plan/phase-c.md` → `python tools/design_check.py`. If `docs/DESIGN_VERSION` changed since the last `docs: design sync` commit you know of, use the `design-sync` skill before coding.
 - Work autonomously inside the current task. Do not enter plan mode to ask for approval; write the plan into your first message and start.
 - Porting or writing a driver: use the `port-driver` skill.
 - ESP32 build, flash and crash work: use the user's `esp-platformio` skill if it is installed.

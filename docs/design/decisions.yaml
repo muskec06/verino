@@ -444,3 +444,10 @@ decisions:
     phase: B
     checks:
       - file: {path: tests/test_library_export.py}
+  - id: D-049
+    title: "Phase C split: the emulator and device models move to a separate product repository (Tezgah, codename); Verino keeps the sim verification level, reads only the CLI's JSON report, and keeps the hardware rig and tests/renode"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: docs/plan/phase-c.md}
+      - grep: {paths: [docs/plan/phase-c.md], pattern: "report.json"}
