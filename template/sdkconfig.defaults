@@ -1,2 +1,4 @@
 # Verino defaults (design v0.4): -Og is the ESP-IDF default, Verino builds for size.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# 1 ms tick, as Arduino-ESP32: vr::delay_ms(n) then waits n .. n+1 ms (100 Hz: n .. n+10 ms)
+CONFIG_FREERTOS_HZ=1000

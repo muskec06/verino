@@ -92,9 +92,11 @@ uint32_t micros() { return HAL_GetTick() * 1000u; }  // Cortex-M0/M0+ without Sy
 #endif
 void delay_ms(uint32_t ms) {
 #if VR_RTOS
-  if (detail::rtos_running()) {          // let other tasks run instead of HAL_Delay's busy wait
-    TickType_t t = pdMS_TO_TICKS(ms);
-    vTaskDelay(t ? t : 1);
+  if (detail::rtos_running()) {   // let other tasks run instead of HAL_Delay's busy wait; at least ms, as on ESP32
+    const uint32_t start = HAL_GetTick(), want = ms + 1;   // + 1: the first HAL tick may come at once (as HAL_Delay)
+    constexpr uint32_t tick_ms = 1000u / configTICK_RATE_HZ ? 1000u / configTICK_RATE_HZ : 1u;
+    for (uint32_t done; (done = HAL_GetTick() - start) < want;)
+      vTaskDelay(TickType_t((want - done + tick_ms - 1) / tick_ms));
     return;
   }
 #endif

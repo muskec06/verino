@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- Fixed: `vr::delay_ms` could return early on ESP32 (100 Hz tick: `delay_ms(8)` after 0.8 ms); it now waits at least the time asked, also on STM32 with FreeRTOS. ESP32 templates and examples use a 1 ms tick.
 - Simulator contract with Tezgah: `tools/hwcheck.py sim` raises drivers to the `sim` level from a Tezgah report; `pio run -t sim-board` / `tools/pins.py sim-board` write Tezgah's board file (ESP32).
 
 - Repository rebuilt for design v0.4: Core prototype (`src/`), project pre-script, ESP32 pin solver with Espressif esp-gpio-tool data, design check, project template, `verino` skill, weather example for BlackPill F411 and ESP32-DevKitC.

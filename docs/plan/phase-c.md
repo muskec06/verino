@@ -61,6 +61,17 @@
     other than A gets no interrupt there; PA0 works.
 - [ ] **C-09 Network items in the hardware check.** A-12 kit: join a real access point, HTTP GET, access
   point off and on (reconnect), Wi-Fi with ADC2 (known conflict). Needs hardware.
+- [ ] **C-12 SSD1306 font defect (verino-drivers, to do).** `drivers/ssd1306/src/font5x8.h` was generated from
+  PIL's default font and loses the right column of many glyphs (seen in Tezgah's OLED picture, S1-05). Regenerate
+  from a 5x8 font whose licence fits Apache-2.0 (or draw it), check every glyph against a reference picture,
+  then refresh the Tezgah golden image (`spikes/oled`, sha256 changes on purpose).
+- [x] **C-13 `delay_ms` never short.** Change 0008: at least the time asked on ESP32 and STM32 + FreeRTOS;
+  `CONFIG_FREERTOS_HZ=1000` in the template and examples. Measured in QEMU before and after.
+- [ ] **C-14 Small FreeRTOS layer (proposal, needs a decision).** `verino_rtos.h`: `Task`, `Queue<T, N>`,
+  `Mutex`/`Lock`, `Signal`; ms units, static memory, bounded waits, ISR-safe, native implementation for host
+  tests. Reasons and scope: `docs/design/review-2026-11-20-rtos-naming.md`.
+- [ ] **C-15 Naming and time details (proposal).** `Pin::begin()` → `Err`; `Every` without drift; `uptime_us()`;
+  `vr::log::warn`; the naming rules written into the design (same review).
 
 ## Not in Verino
 

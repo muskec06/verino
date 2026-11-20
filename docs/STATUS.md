@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C (docs/plan/phase-c.md, D-049): emulator work moved to the Tezgah repository (../tezgah; S0 done 2026-11-20: STM32 on Renode and ESP32 on patched QEMU pass the same scenario); C-05..C-08, C-10, C-11 done (`vr::net`, D-050; MQTT example; %.*s and a %.Ns over-read fixed); next Verino task C-01 (sim report contract: Tezgah's formats are fixed now); A-12, B-12 and C-04 wait for hardware
+- **Current task:** phase C: C-01/C-02 done (Tezgah S1 contract), C-13 done (`delay_ms` never short, change 0008); open: C-12 SSD1306 font (to do), C-14 FreeRTOS layer and C-15 naming (proposals, `docs/design/review-2026-11-20-rtos-naming.md`); A-12, B-12, C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync

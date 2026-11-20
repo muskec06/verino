@@ -102,7 +102,20 @@ void vlog(const char* tag, const char* fmt, va_list ap) {
 
 uint32_t millis() { return uint32_t(esp_timer_get_time() / 1000); }
 uint32_t micros() { return uint32_t(esp_timer_get_time()); }
-void delay_ms(uint32_t ms) { vTaskDelay(ms >= portTICK_PERIOD_MS ? pdMS_TO_TICKS(ms) : 1); }
+// At least ms, at most one tick more. vTaskDelay(n) ends at the n-th tick interrupt, and the first one can
+// come at once: with the default 100 Hz tick, vTaskDelay(1) waited 0.8 .. 10 ms and pdMS_TO_TICKS(8) is 0
+// (measured in QEMU: delay_ms(8) returned after 0.8 ms, delay_ms(80) after 70.8 ms). So sleep whole ticks
+// against a deadline until it has passed. delay_ms(0) only yields to tasks of the same priority.
+void delay_ms(uint32_t ms) {
+  if (ms == 0) {
+    taskYIELD();
+    return;
+  }
+  constexpr int64_t tick_us = 1000000 / configTICK_RATE_HZ;
+  const int64_t end = esp_timer_get_time() + int64_t(ms) * 1000;
+  for (int64_t left; (left = end - esp_timer_get_time()) > 0;)
+    vTaskDelay(TickType_t((left + tick_us - 1) / tick_us));
+}
 void delay_us(uint32_t us) { ets_delay_us(us); }
 
 namespace { portMUX_TYPE g_irq_mux = portMUX_INITIALIZER_UNLOCKED; }
