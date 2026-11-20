@@ -429,3 +429,18 @@ decisions:
       - grep: {paths: [src/arduino_compat.cpp], pattern: "#if defined\\(VR_ARDUINO_COMPAT\\)"}
       - grep: {paths: [tools/verino_pre.py], pattern: "custom_verino_arduino"}
       - file: {path: tests/native/test/test_arduino_bme280/test_main.cpp}
+  - id: D-047
+    title: "pinpicker: a local standard-library page over the same solver; manual choices are gpio: locks in verino.yaml, checked by pins.solve on every change, so the page holds no rules"
+    since: "0.4"
+    phase: B
+    checks:
+      - file: {path: tools/pinpicker.py}
+      - file: {path: tools/pinpicker.html}
+      - grep: {paths: [tools/verino_pre.py], pattern: "\"pinpicker\""}
+      - file: {path: tests/test_pinpicker.py}
+  - id: D-048
+    title: "The library export carries every file the tools read at build time (chipdata included); a test keeps it so"
+    since: "0.4"
+    phase: B
+    checks:
+      - file: {path: tests/test_library_export.py}

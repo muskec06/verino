@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** A — Core flow on two chips
-- **Current task:** phase B review (all B tasks done; A-12 hardware check still deferred) (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
+- **Current task:** phase C detailed design (gate B review: docs/plan/phase-b-review.md; A-12 and B-12 wait for hardware) (phase B opened 2026-11-19; A-12 deferred by the maintainer, kit ready)
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -88,6 +88,8 @@
   encoder mode) from the timer tables `tools/ioc.py` now writes.
 - B-09: Arduino layer (`custom_verino_arduino = yes`); Adafruit BME280 unchanged on BlackPill, Nucleo and ESP32,
   6 native tests against a register-file BME280 with the model's values. Phase B tasks all done.
+- Phase B review (`docs/plan/phase-b-review.md`): pinpicker built (B-11), IO_MUX rule above 40 MHz in the
+  solver, `library.json` export fixed (Espressif chip data had been left out). Open: A-12, B-12 (hardware).
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

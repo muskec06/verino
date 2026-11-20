@@ -105,6 +105,16 @@ def find_families(env):
     return FALLBACK, "built-in copy"
 
 
+def pinpicker(env):
+    """`pio run -t pinpicker`: tools/pinpicker.py of the library on the project's verino.yaml."""
+    root = find_verino(env, "tools/pinpicker.py")
+    brief = Path(env.subst("$PROJECT_DIR")) / "verino.yaml"
+    if not root or not brief.is_file():
+        print("verino: pinpicker needs the Verino library and a verino.yaml")
+        env.Exit(1)
+    subprocess.run([sys.executable, str(root / "tools" / "pinpicker.py"), str(brief)], check=False)
+
+
 def solve_pins(env, force=False):
     """ESP32, custom_verino_pins = auto: verino.yaml -> include/pins.h (+ the esp-gpio-tool check
     file in .pio/verino/<env>/) whenever the brief is newer than pins.h or the check file is missing.
@@ -241,6 +251,9 @@ elif "espidf" in frameworks:
         env.AddCustomTarget(  # noqa: F821
             "pins", None, lambda *args, **kwargs: solve_pins(env, force=True),  # noqa: F821
             title="Verino pins", description="Solve pins from verino.yaml into include/pins.h")
+        env.AddCustomTarget(  # noqa: F821
+            "pinpicker", None, lambda *args, **kwargs: pinpicker(env),  # noqa: F821
+            title="Verino pinpicker", description="Pick pins by hand in a local web page (saves verino.yaml)")
 
 if str(env.GetProjectOption("custom_verino_arduino", "no")).strip().lower() in ("yes", "true", "on", "1"):  # noqa: F821
     root = find_verino(env, "src/arduino/Arduino.h")  # noqa: F821

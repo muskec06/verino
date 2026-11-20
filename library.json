@@ -24,8 +24,7 @@
       "tests",
       "docs",
       ".github",
-      ".claude",
-      "chipdata/espressif/*.yaml"
+      ".claude"
     ]
   }
 }

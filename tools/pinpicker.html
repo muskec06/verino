@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verino pinpicker</title>
+<style>
+  :root { --bg:#f7f7f5; --panel:#fff; --ink:#1d1d1b; --mute:#6b6b66; --line:#e2e2dd; --accent:#2f6fde;
+          --strap:#f6c75a; --inonly:#9aa3ad; --adc1:#56b07a; --adc2:#b8dfc5; --dac:#b48ef0; --res:#e8e8e3; --err:#c8433b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  header .grow { flex: 1; }
+  button, select { font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .entry { padding: 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .entry:hover { background: #f1f4fb; }
+  .entry.sel { border-color: var(--accent); background: #eef3fd; }
+  .entry .top { display: flex; justify-content: space-between; gap: 8px; }
+  .entry .role { color: var(--mute); font-size: 12px; }
+  .entry .pin { font-weight: 600; }
+  .entry .pin.auto { font-weight: 400; font-style: italic; color: var(--mute); }
+  .entry .note { color: #8a5a00; font-size: 12px; margin-top: 2px; }
+  .entry .clear { font-size: 12px; color: var(--accent); margin-left: 6px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .gpio { border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; cursor: pointer; background: #fff; position: relative; }
+  .gpio .n { font-weight: 600; }
+  .gpio .tags { font-size: 11px; color: var(--mute); }
+  .gpio .who { font-size: 12px; margin-top: 2px; }
+  .gpio.reserved { background: var(--res); color: var(--mute); cursor: not-allowed; }
+  .gpio .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 6px 0 0 6px; }
+  .gpio.used { outline: 2px solid var(--accent); }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; color: var(--mute); font-size: 12px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; background: var(--c); vertical-align: -1px; }
+  #status { padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; }
+  #status.ok { background: #e7f4ea; } #status.bad { background: #fbe9e7; color: var(--err); }
+  .hint { color: var(--mute); font-size: 12px; margin: 6px 0 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Verino pinpicker</h1>
+  <span id="project"></span>
+  <label>Board <select id="board"></select></label>
+  <span class="grow"></span>
+  <button id="auto" title="Remove every lock: the solver chooses all pins">Unlock all</button>
+  <button id="save" class="primary">Save to verino.yaml</button>
+</header>
+<main>
+  <section class="panel">
+    <div class="hint">Click a pin entry, then a GPIO to lock it there. Unlocked entries show the solver's choice (in italics).</div>
+    <div id="entries"></div>
+  </section>
+  <section class="panel">
+    <div id="status"></div>
+    <div class="legend">
+      <span style="--c:var(--strap)">strapping</span><span style="--c:var(--inonly)">input only</span>
+      <span style="--c:var(--adc1)">ADC1</span><span style="--c:var(--adc2)">ADC2 (not with Wi-Fi)</span>
+      <span style="--c:var(--dac)">DAC</span><span style="--c:var(--res)">reserved</span>
+    </div>
+    <div id="grid"></div>
+  </section>
+</main>
+<script>
+// All rules live in tools/pins.py: the page only shows what /api/check answers.
+let st = null, locks = {}, sel = null, result = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+async function load(board) {
+  const r = await fetch("/api/state" + (board ? "?board=" + encodeURIComponent(board) : ""));
+  st = await r.json();
+  locks = Object.assign({}, st.locks);
+  result = st.result;
+  $("project").textContent = st.project + " · " + st.chip + (st.wifi ? " · Wi-Fi on" : "");
+  $("board").innerHTML = st.boards.map((b) => `<option ${b === st.board ? "selected" : ""}>${esc(b)}</option>`).join("");
+  render();
+}
+
+async function recheck() {
+  const r = await fetch("/api/check", {method: "POST", body: JSON.stringify({board: st.board, locks})});
+  result = await r.json();
+  render();
+}
+
+function color(g) {
+  if (g.reserved) return "var(--res)";
+  if (g.strapping) return "var(--strap)";
+  if (g.input_only) return "var(--inonly)";
+  if (g.dac) return "var(--dac)";
+  if (g.adc.includes(1)) return "var(--adc1)";
+  if (g.adc.length) return "var(--adc2)";
+  return "transparent";
+}
+
+function render() {
+  const byName = {}, byGpio = {};
+  if (result && result.ok) for (const p of result.pins) { byName[p.name] = p; byGpio[p.gpio] = p; }
+  $("status").className = result && result.ok ? "ok" : "bad";
+  $("status").textContent = result && result.ok ? "All pins valid." : (result ? result.error : "");
+  $("entries").innerHTML = st.entries.map((e) => {
+    const p = byName[e.name], locked = locks[e.name] !== undefined && locks[e.name] !== null;
+    const pin = p ? `GPIO${p.gpio}` : (locked ? `GPIO${locks[e.name]}` : "–");
+    const extra = [e.bus ? "bus " + e.bus : "", e.hz ? e.hz + " Hz" : ""].filter(Boolean).join(", ");
+    return `<div class="entry ${sel === e.name ? "sel" : ""}" data-name="${esc(e.name)}">
+      <div class="top"><span>${esc(e.name)} <span class="role">${esc(e.role)}${extra ? " · " + esc(extra) : ""}</span></span>
+      <span><span class="pin ${locked ? "" : "auto"}">${pin}</span>${locked ? `<a class="clear" data-clear="${esc(e.name)}">unlock</a>` : ""}</span></div>
+      ${p ? p.notes.map((n) => `<div class="note">${esc(n)}</div>`).join("") : ""}
+      ${p && p.detail ? `<div class="note">${esc(p.detail)}</div>` : ""}
+    </div>`;
+  }).join("");
+  $("grid").innerHTML = st.gpios.map((g) => {
+    const who = byGpio[g.gpio];
+    const tags = [g.strapping ? "strap" : "", g.input_only ? "in only" : "", g.adc.map((u) => "ADC" + u).join(" "),
+                  g.dac ? "DAC" : "", g.default_for.length ? "board: " + g.default_for.join(", ") : "", g.reserved].filter(Boolean).join(" · ");
+    return `<div class="gpio ${g.reserved ? "reserved" : ""} ${who ? "used" : ""}" data-gpio="${g.gpio}" title="${esc(g.functions.join(", "))}">
+      <div class="bar" style="background:${color(g)}"></div>
+      <div class="n">GPIO${g.gpio}</div><div class="tags">${esc(tags)}</div>
+      ${who ? `<div class="who">${esc(who.name)}</div>` : ""}</div>`;
+  }).join("");
+}
+
+document.addEventListener("click", async (ev) => {
+  const clear = ev.target.closest("[data-clear]");
+  if (clear) { delete locks[clear.dataset.clear]; await recheck(); return; }
+  const entry = ev.target.closest(".entry");
+  if (entry) { sel = entry.dataset.name; render(); return; }
+  const gpio = ev.target.closest(".gpio");
+  if (gpio && sel && !gpio.classList.contains("reserved")) {
+    const n = Number(gpio.dataset.gpio);
+    for (const k of Object.keys(locks)) if (locks[k] === n && k !== sel) delete locks[k];   // one entry per pin
+    locks[sel] = n;
+    await recheck();
+  }
+});
+$("board").addEventListener("change", (ev) => load(ev.target.value));
+$("auto").addEventListener("click", async () => { locks = {}; await recheck(); });
+$("save").addEventListener("click", async () => {
+  const r = await fetch("/api/save", {method: "POST", body: JSON.stringify({board: st.board, locks})});
+  const out = await r.json();
+  if (out.ok) document.body.innerHTML = `<main><section class="panel">Saved to ${esc(out.saved)}. The next build writes include/pins.h. You can close this page.</section></main>`;
+  else { result = out; render(); }
+});
+load();
+</script>
+</body>
+</html>

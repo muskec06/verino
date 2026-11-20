@@ -118,6 +118,13 @@
     script, Serial formatting. `examples/arduino_bme280`: 20 472 B (BlackPill), 175 603 B (ESP32). Programs
     without the layer: unchanged (weather 14 444 B); SPI users +52 B for the CS check.
 
+- [x] **B-11 pinpicker** (found missing in the phase B review; design scope 4). `tools/pinpicker.py` + one HTML
+  page, standard library only, 127.0.0.1: GPIOs coloured by capability (strapping, input only, ADC1 / ADC2 with
+  Wi-Fi, DAC, reserved), the brief's pins on the left, click to lock a pin; every change runs `pins.solve` with
+  the locks as `gpio:` (the page has no rules of its own); Save writes `gpio:` into `verino.yaml` (flow-style
+  entries edited in place, comments kept) and the next build regenerates `pins.h`. `pio run -t pinpicker`.
+  5 tests incl. an HTTP round trip. With it: the design's 40 MHz SPI rule in the solver (IO_MUX pins above).
+- [ ] **B-12 harvest at `hardware` level** (design scope 4: 10+ drivers). Blocked on A-12; 21 drivers at `build`.
 - [x] **Renode run (2026-11-20, maintainer's go-ahead).** `tests/renode`: firmware + script for Renode 1.15.3's
   STM32F4 model with an SPI loopback on SPI2; CI job `renode`. 8/8: SPI register loop at 8, 31, 32, 300 and
   70 000 bytes (in place) and write-then-read, UART receive line through the RXNE ring, Timer interrupt at a

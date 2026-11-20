@@ -268,3 +268,16 @@ def test_adc_wifi_rule_comes_from_the_capability_table():
         solve("esp32dev", many, wifi=True)
     r = solve("esp32dev", many, wifi=False)
     assert any(a.function.startswith("ADC2") and "Wi-Fi" in a.notes[-1] for a in r.values())
+
+
+def test_spi_above_40_mhz_takes_io_mux_pins():
+    slow = [{"name": "sck", "role": "spi_clk", "bus": "lcd", "hz": 20_000_000}, {"name": "mosi", "role": "spi_mosi", "bus": "lcd"}]
+    fast = [dict(d, hz=80_000_000) for d in slow]
+    r = solve("esp32dev", fast)
+    b = pins.load_board("esp32dev")
+    assert all(r[n].function in b.gpio[r[n].gpio]["functions"] for n in ("sck", "mosi"))   # IO_MUX functions
+    assert all("GPIO matrix" not in " ".join(r[n].notes) for n in ("sck", "mosi"))
+    locked = [dict(fast[0], gpio=4), fast[1]]   # GPIO4 is not an SPI IO_MUX pin
+    with pytest.raises(SystemExit, match="not usable for spi_clk"):
+        solve("esp32dev", locked)
+    assert solve("esp32dev", [dict(slow[0], gpio=4), slow[1]])["sck"].gpio == 4   # 20 MHz: any pin
