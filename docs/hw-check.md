@@ -55,7 +55,8 @@ UART receive through the RXNE ring and the Timer interrupt pass there. Renode (1
 DMA, UART DMA nor the F4 ADC, so the DMA paths and AnalogIn / AnalogStream still need this table. (Tezgah adds
 an F4 ADC model, PWM measurement and a DMA model: `examples/analog` passes there, and tests/renode with DMA on
 passes 8/8 there (SPI DMA from 32 bytes, the UART receive ring). AnalogStream (timer-triggered ADC) still needs
-the board.)
+the board. CubeMX mode on STM32G0 (Nucleo-G071RB) and STM32L1 (L152 Discovery) runs there too: console,
+`vr::Every` timing and Pin interrupts through the EXTI callbacks, Tezgah `spikes/families`.)
 Check them in the same session, each with its example, before calling Phase B done:
 
 | Feature | How | Expected |
