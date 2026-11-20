@@ -49,3 +49,4 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `bench/size/run.py --max-growth` now checks RAM growth as well as flash.
 - Phase C plan (`docs/plan/phase-c.md`, D-049): simulation moves to a separate repository; Verino keeps the `sim` level contract and the hardware rig.
 - `vr::Pin::on_falling` / `on_rising` and `vr::Timer` accept callbacks without a context: `btn.on_falling([] { pressed = true; })`.
+- `custom_verino_lto = yes` (STM32): link-time optimisation, weather on the BlackPill 14 448 -> 12 136 B. Off by default.

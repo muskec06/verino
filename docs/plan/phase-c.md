@@ -19,7 +19,13 @@
   - Done 2026-11-20: `Pin::on_falling/on_rising` and `Timer` take `[] { ... }`; the function pointer rides in the
     context slot (no heap); `nullptr` stays unambiguous, a null plain callback is refused like a null one.
     Cost of the thunk: weather +4 B on BlackPill (14 448 B), +12 B on ESP32 (157 623 B); examples use the new form.
-- [ ] **C-06 `custom_verino_lto`.** Implement and measure, or remove the claim from the design.
+- [x] **C-06 `custom_verino_lto`.** Implement and measure, or remove the claim from the design.
+  - Done 2026-11-20: `custom_verino_lto = yes` (stm32cube only) adds `-flto` to every compile and repeats
+    `-Os -ffunction-sections -fdata-sections` on the link line. Without the link-line flags LTO made the
+    firmware 17 % bigger (code is generated at link time, so `--gc-sections` had one big section). Weather on
+    the BlackPill 14 448 -> 12 136 B (-16 %); `tests/renode` 12 140 -> 10 972 B and 8/8 on the LTO ELF;
+    the Tezgah BME280 scenario passes on an LTO build (12 552 -> 9 952 B). Opt-in until A-12 checks it on
+    hardware; ESP-IDF ignores it with a message.
 
 ## Not in Verino
 

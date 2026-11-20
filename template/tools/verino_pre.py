@@ -14,6 +14,10 @@
 # Arduino layer (every framework): custom_verino_arduino = yes adds src/arduino of the library to the
 #   include path and defines ARDUINO=10819 and VR_ARDUINO_COMPAT, so Arduino libraries build unchanged
 #   (registry libraries also need lib_compat_mode = off: they declare the arduino framework).
+# Link-time optimisation (STM32 only): custom_verino_lto = yes compiles everything with -flto and repeats
+#   -Os -ffunction-sections -fdata-sections on the link line (with LTO, code is generated at link time;
+#   without them --gc-sections has nothing to drop and the firmware grows: +17 % measured). Weather on the
+#   BlackPill: 14 448 -> 12 136 B (-16 %). ESP-IDF builds its components itself, so the option is ignored there.
 # Drivers (every framework): `drivers:` in verino.yaml must be in lib/; `pio run -t drivers`
 #   copies them from verino-drivers (tools/drivers.py sync from the library).
 # Toolchain pinning (GCC 12.3 for STM32) cannot happen here; it lives in platformio.ini.
@@ -262,6 +266,14 @@ if str(env.GetProjectOption("custom_verino_arduino", "no")).strip().lower() in (
         env.Exit(1)  # noqa: F821
     env.Append(CPPPATH=[str(root / "src" / "arduino")], CPPDEFINES=[("ARDUINO", 10819), "VR_ARDUINO_COMPAT"])  # noqa: F821
     print("verino: Arduino layer on (src/arduino, ARDUINO=10819)")
+
+if str(env.GetProjectOption("custom_verino_lto", "no")).strip().lower() in ("yes", "true", "on", "1"):  # noqa: F821
+    if "stm32cube" in frameworks:
+        env.Append(CCFLAGS=["-flto"],  # noqa: F821
+                   LINKFLAGS=["-flto", "-Os", "-ffunction-sections", "-fdata-sections"])
+        print("verino: link-time optimisation on (-flto)")
+    else:
+        print("verino: custom_verino_lto is for stm32cube only; ignored for " + ", ".join(frameworks))
 
 from SCons.Script import COMMAND_LINE_TARGETS  # noqa: E402
 
