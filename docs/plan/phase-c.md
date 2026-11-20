@@ -101,7 +101,11 @@
     (`board_build.partitions`; PlatformIO ignores the sdkconfig choice). Tezgah serves the image
     (`file:` route, Tezgah S1-12); the scenario passes with a twin. Hardware build: Wi-Fi, HTTPS with the
     certificate bundle, 780 KB in a 1 MB slot. No new Verino API: ESP-IDF's OTA API is already one call.
-- [ ] **C-18b SNTP time.** `vr::net` helper for SNTP; testing needs a UDP service in Tezgah (guestfwd is TCP only).
+- [x] **C-18b SNTP time.** `vr::net::sync_time(server, timeout_ms)`, `time_synced()`, `unix_time()` (ESP-IDF
+  `esp_netif_sntp`; native: `native::net_sntp_time`). Done 2026-11-20: `examples/net_time` passes in Tezgah with its
+  `dns` and `sntp` UDP services (S2-02), native test. On the way: `vr::format` gained the length modifiers (h hh l ll
+  j z t): `%lld` printed "%lld" and left the 64-bit argument in place, so the next `%s` read it as a pointer
+  (crash). Cost +220 B flash on STM32 (button example 7772 -> 7992 B).
 - [x] **C-19 `analogWrite` in the Arduino layer** through a `vr::Pwm` pool (1 kHz, 8 bit, `analogWriteResolution`).
   Done 2026-11-20, native test.
 - [ ] **C-19b `tone` / `noTone`.** Needs `vr::Pwm::set_hz()` on every backend (a timer's channels share its

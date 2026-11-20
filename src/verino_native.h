@@ -33,6 +33,9 @@ void analog_set_wave(PinId id, uint16_t (*mv_at)(uint64_t us));   // reads fail,
 // Simulated network (vr::net, verino_net.h): the link is up by default; taking it down drops the address
 // (on_change(false)), raising it gives it back. Like an access point that goes away and comes back.
 void net_link(bool up);
+// Simulated SNTP server for vr::net::sync_time(): the Unix time it answers at the moment of this call; it runs
+// on with the simulated clock. 0 (default): no server answers (sync_time() returns Timeout).
+void net_sntp_time(int64_t unix_s);
 
 // Simulated PWM: 8 timers with 4 channels each; channels on one timer share the frequency.
 uint16_t pwm_duty_permille(PinId id);   // last duty set on the pin (0 before begin())

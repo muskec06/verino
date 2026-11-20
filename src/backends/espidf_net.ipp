@@ -9,6 +9,8 @@
 
 #include "esp_event.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
+#include <sys/time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #if defined(CONFIG_ETH_USE_OPENETH)
@@ -131,6 +133,35 @@ inline const char* link() { return detail_esp::kLink; }
 inline void on_change(ChangeCallback cb, void* ctx) {
   detail_esp::g_ctx = ctx;
   detail_esp::g_cb = cb;
+}
+
+namespace detail_esp {
+inline bool g_sntp_started = false;
+}
+
+inline Err sync_time(const char* server, uint32_t timeout_ms) {
+  if (!detail_esp::g_up) return Err::Invalid;
+  if (!detail_esp::g_sntp_started) {
+    esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(server);
+    if (esp_netif_sntp_init(&cfg) != ESP_OK) return Err::Invalid;
+    detail_esp::g_sntp_started = true;
+  }
+  if (time_synced()) return Err::Ok;
+  if (esp_netif_sntp_sync_wait(pdMS_TO_TICKS(timeout_ms)) != ESP_OK) {
+    log::warn("net: no SNTP answer from %s after %u ms (still trying)", server, unsigned(timeout_ms));
+    return Err::Timeout;
+  }
+  log::info("net: time %lld from %s", static_cast<long long>(unix_time()), server);
+  return Err::Ok;
+}
+
+inline bool time_synced() { return detail_esp::g_sntp_started && unix_time() > 0; }
+
+inline int64_t unix_time() {
+  if (!detail_esp::g_sntp_started) return 0;
+  timeval tv{};
+  gettimeofday(&tv, nullptr);
+  return tv.tv_sec > 1600000000 ? tv.tv_sec : 0;   // before 2020: not set yet (the clock starts at 1970)
 }
 
 }  // namespace verino::net

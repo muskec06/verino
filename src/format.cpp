@@ -1,6 +1,8 @@
 // vr::format: a small printf subset without heap or newlib printf. Apache-2.0.
 // Supported: %d %i %u %x %X %c %s %% and %.Nf (N <= 6, default 2, float precision), %.Ns and %.*s, with
-// optional width and zero padding ("%5d", "%02x", "%08.3f"). Returns the length the full
+// optional width and zero padding ("%5d", "%02x", "%08.3f"), and the length modifiers h hh l ll j z t on the
+// integer conversions ("%lld" takes a 64-bit argument; without the modifier an int64_t would shift every
+// argument after it). Returns the length the full
 // output would have, like snprintf; the buffer is always terminated when n > 0.
 // Size matters here (measured on STM32F4, see docs/STATUS.md): every conversion renders into
 // one small buffer, then a single step pads and copies it.
@@ -9,9 +11,15 @@
 namespace verino {
 namespace {
 // Appends v in the given base to t at k (most significant digit first); returns the end index.
-int put_uint(char* t, int k, uint32_t v, unsigned base, char a) {
-  char r[10];
+int put_uint(char* t, int k, uint64_t v64, unsigned base, char a) {
+  char r[22];
   int m = 0;
+  while (v64 >> 32) {   // 64-bit values only: the division helper is linked by the HALs anyway
+    unsigned d = unsigned(v64 % base);
+    r[m++] = char(d < 10 ? '0' + d : a + d - 10);
+    v64 /= base;
+  }
+  uint32_t v = uint32_t(v64);
   do {
     unsigned d = v % base;
     r[m++] = char(d < 10 ? '0' + d : a + d - 10);
@@ -43,6 +51,12 @@ size_t vformat(char* buf, size_t n, const char* f, va_list ap) {
       prec = 0;
       while (*++f >= '0' && *f <= '9') prec = prec * 10 + (*f - '0');
     }
+    int size = 4;   // bytes of an integer argument: int, or long / long long / size_t by modifier
+    while (*f == 'h') ++f;
+    if (*f == 'l' && f[1] == 'l') { size = 8; f += 2; }
+    else if (*f == 'l') { size = int(sizeof(long)); ++f; }
+    else if (*f == 'j') { size = 8; ++f; }
+    else if (*f == 'z' || *f == 't') { size = int(sizeof(size_t)); ++f; }
     char t[24];
     const char* s = t;
     int len = 0;
@@ -53,8 +67,15 @@ size_t vformat(char* buf, size_t n, const char* f, va_list ap) {
       case 'u':
       case 'x':
       case 'X': {
-        uint32_t v = va_arg(ap, unsigned);
-        if ((*f == 'd' || *f == 'i') && int32_t(v) < 0) { neg = true; v = 0u - v; }  // no INT_MIN overflow
+        bool sgn = *f == 'd' || *f == 'i';
+        uint64_t v;
+        if (size == 8) {
+          v = va_arg(ap, unsigned long long);
+          if (sgn && int64_t(v) < 0) { neg = true; v = 0u - v; }
+        } else {
+          v = va_arg(ap, unsigned);
+          if (sgn && int32_t(v) < 0) { neg = true; v = uint32_t(0u - uint32_t(v)); }  // no INT_MIN overflow
+        }
         len = put_uint(t, 0, v, *f == 'x' || *f == 'X' ? 16 : 10, *f == 'X' ? 'A' : 'a');
         break;
       }

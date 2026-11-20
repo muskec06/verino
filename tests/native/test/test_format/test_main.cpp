@@ -25,6 +25,15 @@ static void test_integers() {
   EXPECT("deadbeef DEADBEEF", "%x %X", 0xDEADBEEFu, 0xDEADBEEFu);  // high bit set, unsigned
 }
 
+static void test_length_modifiers() {
+  EXPECT("1795165200 -5 x", "%lld %lld %s", 1795165200LL, -5LL, "x");   // the argument after stays in place
+  EXPECT("18446744073709551615", "%llu", ULLONG_MAX);
+  EXPECT("-9223372036854775808", "%lld", LLONG_MIN);
+  EXPECT("ffffffffff", "%llx", 0xFFFFFFFFFFULL);
+  EXPECT("7 8 9 3 y", "%ld %zu %hd %hhu %s", 7L, size_t(8), short(9), (unsigned char)3, "y");
+  EXPECT("123456789012", "%jd", intmax_t(123456789012));
+}
+
 static void test_width_and_padding() {
   EXPECT("   42", "%5d", 42);
   EXPECT("00042", "%05d", 42);
@@ -106,6 +115,7 @@ int main() {
   RUN_TEST(test_width_and_padding);
   RUN_TEST(test_text);
   RUN_TEST(test_unknown_and_lone_percent);
+  RUN_TEST(test_length_modifiers);
   RUN_TEST(test_floats);
   RUN_TEST(test_float_rounding);
   RUN_TEST(test_float_special);

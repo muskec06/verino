@@ -1,0 +1,17 @@
+# Tezgah scenario for the simulation build (pio run -e esp32dev_sim): the runner answers DNS for
+# pool.ntp.org and SNTP with 09:00:00 UTC at the start of the run, running on with virtual time.
+board:
+  name: esp32-net-time
+  engine: qemu
+  machine: esp32
+  network: user
+services:
+  dns: {names: [pool.ntp.org]}
+  sntp: {time: "2026-11-20T09:00:00Z"}
+firmware: ../.pio/build/esp32dev_sim/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: "net: up 10\\.0\\.2\\.15", within: 8s}
+  - expect: {uart: "net: time 17951652\\d\\d from pool\\.ntp\\.org", within: 6s}
+  - expect: {uart: "TIME 2026-11-20 09:00:0\\d UTC", within: 1s, new: false}
+  - expect: {uart: "TIME 2026-11-20 09:00:(0[2-9]|1[0-9]) UTC", within: 3s}

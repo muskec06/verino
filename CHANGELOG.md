@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::net::sync_time()`, `time_synced()`, `unix_time()`: wall-clock time over SNTP; `examples/net_time` (runs in Tezgah with its SNTP and DNS services).
+- `vr::format` / `vr::log`: length modifiers `h hh l ll j z t` (`%lld`, `%zu`, `%ld`). Before, `%lld` left its argument in place and a later `%s` crashed. +220 B flash on STM32.
 - `examples/sleep` waits for the button to be released before deep sleep (a held wake pin wakes the chip at once) and has a second simulator scenario: the button ends the light sleep (GPIO wake-up) and the deep sleep (EXT0).
 - CubeMX mode checked on STM32G0 and STM32L1 in the simulator (Tezgah `spikes/families`): console, `vr::Every`, Pin interrupts through the HAL EXTI callbacks.
 - STM32 DMA paths (SPI from 32 bytes, UART receive ring) checked for the first time, on Tezgah's DMA model: tests/renode with DMA on passes 8/8 there.

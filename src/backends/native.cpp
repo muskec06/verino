@@ -51,7 +51,8 @@ struct Txn {
 struct State {
   struct Sleep { uint8_t wake = 0; unsigned deep = 0; uint32_t deep_ms = 0; PinId deep_pin = kNoPin; } sleep;
   std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
-  struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr; } net;
+  struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr;
+               int64_t sntp_s = 0; uint64_t sntp_at_us = 0; bool synced = false; } net;
   uint32_t us = 0;
   PinState pins[256];
   PinId last_low = kNoPin;
@@ -655,6 +656,10 @@ void net_link(bool up) {
     if (n.cb) n.cb(now, n.ctx);
   }
 }
+void net_sntp_time(int64_t unix_s) {
+  st().net.sntp_s = unix_s;
+  st().net.sntp_at_us = st().us;
+}
 }  // namespace native
 
 // vr::net on the host: a simulated link (native::net_link), address 127.0.0.1. begin() does not wait:
@@ -675,6 +680,21 @@ const char* link() { return "native (sim)"; }
 void on_change(ChangeCallback cb, void* ctx) {
   st().net.ctx = ctx;
   st().net.cb = cb;
+}
+// SNTP on the host: answers at once when the test set a server time (native::net_sntp_time), else Timeout
+// without waiting (the simulated clock does not move).
+Err sync_time(const char* server, uint32_t) {
+  State::Net& n = st().net;
+  if (!n.up) return Err::Invalid;
+  if (n.sntp_s == 0) return Err::Timeout;
+  n.synced = true;
+  log::info("net: time %lld from %s", static_cast<long long>(unix_time()), server);
+  return Err::Ok;
+}
+bool time_synced() { return st().net.synced; }
+int64_t unix_time() {
+  const State::Net& n = st().net;
+  return n.synced ? n.sntp_s + int64_t((st().us - n.sntp_at_us) / 1000000) : 0;
 }
 }  // namespace net
 }  // namespace verino
