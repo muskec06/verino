@@ -48,3 +48,4 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Fix: ESP32 backend tables (`g_spi`, `g_i2c`, the analog stream ring) are constant-initialized again, so programs that do not use them drop them (weather on ESP32: RAM 15 760 → 14 616 B).
 - `bench/size/run.py --max-growth` now checks RAM growth as well as flash.
 - Phase C plan (`docs/plan/phase-c.md`, D-049): simulation moves to a separate repository; Verino keeps the `sim` level contract and the hardware rig.
+- `vr::Pin::on_falling` / `on_rising` and `vr::Timer` accept callbacks without a context: `btn.on_falling([] { pressed = true; })`.

@@ -13,7 +13,7 @@ constexpr uint8_t kSine[64] = {
     128, 115, 103, 90,  79,  67,  57,  47,  37,  29,  21,  15,  10,  5,   2,   1,
     0,   1,   2,   5,   10,  15,  21,  29,  37,  47,  57,  67,  79,  90,  103, 115};
 volatile uint8_t step = 0;
-vr::Timer sine{vr::hz(64), [](void*) {
+vr::Timer sine{vr::hz(64), [] {
   wave.write_raw(kSine[step]);
   step = uint8_t((step + 1) & 63);
 }};

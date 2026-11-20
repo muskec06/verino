@@ -15,7 +15,10 @@
   (BME280, SSD1306, LIS3DH first); nightly CI job once Tezgah S2 exists.
 - [ ] **C-04 Hardware rig (HIL).** One board per family on a USB hub, `tools/hwcheck.py` runs the A-12 kit
   unattended; results feed Tezgah's model parity. Needs hardware and the maintainer.
-- [ ] **C-05 Interrupt callbacks without a parameter.** `on_falling([] { ... })` next to the `void*` form.
+- [x] **C-05 Interrupt callbacks without a parameter.** `on_falling([] { ... })` next to the `void*` form.
+  - Done 2026-11-20: `Pin::on_falling/on_rising` and `Timer` take `[] { ... }`; the function pointer rides in the
+    context slot (no heap); `nullptr` stays unambiguous, a null plain callback is refused like a null one.
+    Cost of the thunk: weather +4 B on BlackPill (14 448 B), +12 B on ESP32 (157 623 B); examples use the new form.
 - [ ] **C-06 `custom_verino_lto`.** Implement and measure, or remove the claim from the design.
 
 ## Not in Verino

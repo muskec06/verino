@@ -106,7 +106,7 @@ static void test_pin_both_edges() {
   native::reset();
   btn.begin();
   falls = rises = 0;
-  btn.on_falling([](void*) { ++falls; });
+  btn.on_falling([] { ++falls; });          // the form without a context
   btn.on_rising([](void*) { ++rises; });
   native::drive(13, false);
   native::drive(13, true);

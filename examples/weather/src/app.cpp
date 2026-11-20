@@ -26,7 +26,7 @@ VR_APP() {
   if (!vr::begin(oled, env)) vr::log::fatal("drivers missing");
 
   // Interrupt: the handler only sets a flag; the work happens in the loop.
-  btn.on_falling([](void*) { pressed = true; });
+  btn.on_falling([] { pressed = true; });
 
   vr::Every blink{500}, sample{1000};
   bool measuring = false;

@@ -7,8 +7,8 @@
 vr::Pin led{pins::LED, vr::Output};
 volatile uint32_t ticks = 0;
 
-vr::Timer blink{vr::hz(2), [](void*) { led.toggle(); }};
-vr::Timer counter{vr::khz(1), [](void*) { ticks = ticks + 1; }};
+vr::Timer blink{vr::hz(2), [] { led.toggle(); }};
+vr::Timer counter{vr::khz(1), [] { ticks = ticks + 1; }};
 
 VR_APP() {
   vr::Every report{1000};

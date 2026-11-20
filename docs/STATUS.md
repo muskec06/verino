@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C (docs/plan/phase-c.md, D-049): emulator work moved to the Tezgah repository (../tezgah, S0 started); next Verino task C-05 (parameterless interrupt lambda); A-12, B-12 and C-04 wait for hardware
+- **Current task:** phase C (docs/plan/phase-c.md, D-049): emulator work moved to the Tezgah repository (../tezgah, S0 started); C-05 done; next Verino task C-06 (`custom_verino_lto`); A-12, B-12 and C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync

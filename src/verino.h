@@ -45,6 +45,12 @@ struct AutoBegin {
   AutoBegin* next_;
   static AutoBegin* head_;
 };
+// Callbacks without a context: a captureless lambda []{ ... } converts to a plain function pointer,
+// which rides in the context slot and is called through this thunk (no heap, no extra state).
+using PlainCallback = void (*)();
+inline void call_plain(void* f) { reinterpret_cast<PlainCallback>(f)(); }
+inline void* plain_ctx(PlainCallback cb) { return reinterpret_cast<void*>(cb); }
+inline void (*plain_thunk(PlainCallback cb))(void*) { return cb ? &call_plain : nullptr; }   // null stays null
 }  // namespace detail
 
 class Pin {
@@ -62,6 +68,10 @@ class Pin {
   void set_mode(PinMode mode) { mode_ = mode; begin(); }   // reconfigure at run time (Arduino pinMode)
   void on_falling(Callback cb, void* ctx = nullptr);
   void on_rising(Callback cb, void* ctx = nullptr);
+  void on_falling(detail::PlainCallback cb) { on_falling(detail::plain_thunk(cb), detail::plain_ctx(cb)); }
+  void on_rising(detail::PlainCallback cb) { on_rising(detail::plain_thunk(cb), detail::plain_ctx(cb)); }
+  void on_falling(decltype(nullptr)) { on_falling(Callback{nullptr}); }   // nullptr stays unambiguous
+  void on_rising(decltype(nullptr)) { on_rising(Callback{nullptr}); }
  private:
   void attach(Callback cb, void* ctx, uint8_t edge);
   static bool thunk(void* p) { return static_cast<Pin*>(p)->begin(); }
@@ -215,6 +225,8 @@ class Timer {
  public:
   using Callback = void (*)(void*);
   Timer(uint32_t hz, Callback cb, void* ctx = nullptr) : hz_(hz), cb_(cb), ctx_(ctx), reg_(&thunk, this) {}
+  Timer(uint32_t hz, detail::PlainCallback cb) : Timer(hz, detail::plain_thunk(cb), detail::plain_ctx(cb)) {}
+  Timer(uint32_t hz, decltype(nullptr)) : Timer(hz, Callback{nullptr}) {}
   Timer(const Timer&) = delete;
   Timer& operator=(const Timer&) = delete;
   Err begin();

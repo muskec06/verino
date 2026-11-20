@@ -44,7 +44,7 @@ static void test_two_timers_in_time_order() {
   static char order[16];
   static int n;
   n = 0;
-  vr::Timer a{1000, [](void*) { order[n++] = 'a'; }};
+  vr::Timer a{1000, [] { order[n++] = 'a'; }};   // the form without a context
   vr::Timer b{400, [](void*) { order[n++] = 'b'; }};   // 2500 us
   a.begin();
   b.begin();
@@ -97,6 +97,9 @@ static void test_bad_arguments() {
   TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(zero.begin()));
   TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(fast.begin()));
   TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(none.begin()));
+  void (*no_plain)() = nullptr;
+  vr::Timer none_plain{10, no_plain};   // a null plain callback is refused too, never called
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(none_plain.begin()));
 }
 
 int main() {
