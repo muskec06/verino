@@ -104,7 +104,19 @@
     they would configure a timer or DMA, which is CubeMX's job there. Fixture: TIM2 CH3 PWM (DIM) and TIM3
     encoder (ENC_A / ENC_B) in `tests/cubemx_f411`; families fixture with timer tables for G0 / L4 / L1 / F411.
     The L1 LL ADC header warning (`-Wunused-parameter`, vendor code) is silenced around its include.
-- [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
+- [x] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
+  - Done 2026-11-20: `src/arduino/` (`Arduino.h`, `Print.h`, `Wire.h`, `SPI.h`) + `src/arduino_compat.cpp`, on with
+    `custom_verino_arduino = yes` (include path, `ARDUINO=10819`, `VR_ARDUINO_COMPAT`; otherwise nothing is
+    compiled). `VR_ARDUINO_WIRE(i2c)` / `VR_ARDUINO_SPI(spi)` bind the buses; Wire holds an
+    `endTransmission(false)` write for the next `requestFrom` (one write-then-read); SPI leaves CS to the library
+    (Core: `Spi::transfer` with `kNoPin` does not touch CS) and does LSBFIRST in software; Serial writes to the log
+    console; pins through a pool of `vr::Pin` (new `Pin::set_mode`); STM32 port registers for BusIO's fast-pin
+    path. No vtables: Print / Stream dispatch through function pointers (D-012). Proof: Adafruit BME280 2.3.0,
+    BusIO 1.17.4, Unified Sensor 1.1.15 unchanged. Native env `native_arduino`: 6 tests, BME280 over Wire against
+    the new register-file device (`native::i2c_device`) with the verino-drivers model's calibration and raw
+    values (T, P, H within the integer formulas' rounding), BusIO SPI with CS by digitalWrite against a replay
+    script, Serial formatting. `examples/arduino_bme280`: 20 472 B (BlackPill), 175 603 B (ESP32). Programs
+    without the layer: unchanged (weather 14 444 B); SPI users +52 B for the CS check.
 
 - [x] **Renode run (2026-11-20, maintainer's go-ahead).** `tests/renode`: firmware + script for Renode 1.15.3's
   STM32F4 model with an SPI loopback on SPI2; CI job `renode`. 8/8: SPI register loop at 8, 31, 32, 300 and

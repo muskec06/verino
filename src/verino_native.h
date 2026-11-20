@@ -56,6 +56,10 @@ void quadrature(PinId a, PinId b, int32_t counts); // A/B signal for that many c
 // with Err::Invalid and is reported by script_error(). Without a loaded script every I2C
 // address NACKs, like an empty bus, and SPI reads return zeros.
 bool script_load(const char* script);  // false and script_error() on a parse error
+// A register-file I2C device at addr, answering before the script: the first byte written sets the
+// register pointer, further bytes are written from there, reads return successive registers (the
+// pointer wraps at 256). Most sensors work so. Returns its 256 registers to fill or check.
+uint8_t* i2c_device(uint8_t addr);
 bool script_done();                    // every line used and no mismatch
 const char* script_error();            // "" when fine
 const char* trace();                   // every bus transaction seen, in the script format

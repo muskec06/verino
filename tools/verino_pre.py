@@ -11,6 +11,9 @@
 # ESP-IDF: nothing on the compiler (-Os comes from the template's sdkconfig.defaults); with
 #   custom_verino_pins = auto it solves verino.yaml into include/pins.h before the build
 #   (tools/pins.py from the library) and adds `pio run -t pins`.
+# Arduino layer (every framework): custom_verino_arduino = yes adds src/arduino of the library to the
+#   include path and defines ARDUINO=10819 and VR_ARDUINO_COMPAT, so Arduino libraries build unchanged
+#   (registry libraries also need lib_compat_mode = off: they declare the arduino framework).
 # Drivers (every framework): `drivers:` in verino.yaml must be in lib/; `pio run -t drivers`
 #   copies them from verino-drivers (tools/drivers.py sync from the library).
 # Toolchain pinning (GCC 12.3 for STM32) cannot happen here; it lives in platformio.ini.
@@ -238,6 +241,14 @@ elif "espidf" in frameworks:
         env.AddCustomTarget(  # noqa: F821
             "pins", None, lambda *args, **kwargs: solve_pins(env, force=True),  # noqa: F821
             title="Verino pins", description="Solve pins from verino.yaml into include/pins.h")
+
+if str(env.GetProjectOption("custom_verino_arduino", "no")).strip().lower() in ("yes", "true", "on", "1"):  # noqa: F821
+    root = find_verino(env, "src/arduino/Arduino.h")  # noqa: F821
+    if not root:
+        print("verino: ERROR custom_verino_arduino needs the Verino library; run `pio pkg install` once")
+        env.Exit(1)  # noqa: F821
+    env.Append(CPPPATH=[str(root / "src" / "arduino")], CPPDEFINES=[("ARDUINO", 10819), "VR_ARDUINO_COMPAT"])  # noqa: F821
+    print("verino: Arduino layer on (src/arduino, ARDUINO=10819)")
 
 from SCons.Script import COMMAND_LINE_TARGETS  # noqa: E402
 

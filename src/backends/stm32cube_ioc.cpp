@@ -433,14 +433,14 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   if (!guard.ok()) return Err::Busy;
   spi_setup(h, hz, mode);   // CS pins are GPIO outputs from CubeMX (label them in the .ioc)
   Err e = Err::Ok;
-  port(cs)->BSRR = uint32_t(mask(cs)) << 16;
+  if (cs != kNoPin) port(cs)->BSRR = uint32_t(mask(cs)) << 16;
   if (duplex) {
     e = map(HAL_SPI_TransmitReceive(h, const_cast<uint8_t*>(w), r, uint16_t(wn), kBusTimeoutMs));
   } else {
     if (wn) e = map(HAL_SPI_Transmit(h, const_cast<uint8_t*>(w), uint16_t(wn), kBusTimeoutMs));
     if (e == Err::Ok && rn) e = map(HAL_SPI_Receive(h, r, uint16_t(rn), kBusTimeoutMs));
   }
-  port(cs)->BSRR = mask(cs);
+  if (cs != kNoPin) port(cs)->BSRR = mask(cs);
   return e;
 }
 #else
@@ -486,6 +486,12 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   }
   return k;
 }
+
+namespace detail {
+void log_raw(const char* s, size_t n) {   // Arduino layer: Serial
+  if (vr_ioc_log_uart) HAL_UART_Transmit(vr_ioc_log_uart, reinterpret_cast<uint8_t*>(const_cast<char*>(s)), uint16_t(n), 100);
+}
+}  // namespace detail
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }

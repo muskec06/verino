@@ -420,3 +420,12 @@ decisions:
       - grep: {paths: [tools/ioc.py], pattern: "vr_ioc_tim_pins"}
       - grep: {paths: [src/backends/stm32cube_ioc.cpp], pattern: "HAL_TIM_Encoder_Start"}
       - grep: {paths: [tests/test_ioc.py], pattern: "def test_timer_pwm_and_encoder_channels"}
+  - id: D-046
+    title: "Arduino compatibility layer, opt-in per project (custom_verino_arduino = yes): Wire / SPI / Serial / pins / timing on Verino Core without vtables or heap; the app binds Wire and SPI to Verino buses; Verino drivers stay the first choice, the layer is for libraries without one"
+    since: "0.4"
+    phase: B
+    checks:
+      - file: {path: src/arduino/Arduino.h}
+      - grep: {paths: [src/arduino_compat.cpp], pattern: "#if defined\\(VR_ARDUINO_COMPAT\\)"}
+      - grep: {paths: [tools/verino_pre.py], pattern: "custom_verino_arduino"}
+      - file: {path: tests/native/test/test_arduino_bme280/test_main.cpp}

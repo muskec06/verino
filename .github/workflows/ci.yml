@@ -46,7 +46,7 @@ jobs:
       - run: pip install platformio
       - name: Core and driver tests on the host (ASan + UBSan)
         working-directory: tests/native
-        run: pio test -e native && pio test -e native_trace
+        run: pio test -e native && pio test -e native_trace && pio test -e native_arduino
 
   renode:
     # STM32 register-level code on Renode's STM32F4 model (tests/renode; DMA is not modeled in 1.15.3).
@@ -122,6 +122,9 @@ jobs:
           - {project: examples/stream, env: blackpill_f411ce}
           - {project: examples/stream, env: nucleo_f411re}
           - {project: examples/stream, env: esp32dev}
+          - {project: examples/arduino_bme280, env: blackpill_f411ce}
+          - {project: examples/arduino_bme280, env: nucleo_f411re}
+          - {project: examples/arduino_bme280, env: esp32dev}
           - {project: examples/buses, env: blackpill_f411ce}
           - {project: examples/buses, env: esp32dev}
           - {project: tests/cubemx_f411, env: blackpill_f411ce_ioc}   # CubeMX mode backend

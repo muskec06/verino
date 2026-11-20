@@ -584,7 +584,7 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   if (!p.ready) return Err::Invalid;
   spi_device_handle_t h = spi_dev(bus_.port, hz, mode);
   if (!h) return Err::Invalid;
-  if (!(p.cs_ready >> cs & 1)) {
+  if (cs != kNoPin && !(p.cs_ready >> cs & 1)) {
     gpio_set_level(gpio_num_t(cs), 1);
     gpio_set_direction(gpio_num_t(cs), GPIO_MODE_OUTPUT);
     p.cs_ready |= 1ull << cs;
@@ -594,7 +594,7 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   detail::BusGuard guard(p.lock, kBusTimeoutMs);
   if (!guard.ok()) return Err::Busy;
   Err e = Err::Ok;
-  gpio_set_level(gpio_num_t(cs), 0);
+  if (cs != kNoPin) gpio_set_level(gpio_num_t(cs), 0);
   spi_transaction_t t{};
   if (duplex) {
     t.length = wn * 8; t.tx_buffer = w; t.rx_buffer = r;
@@ -610,7 +610,7 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
       e = map(spi_device_polling_transmit(h, &q));
     }
   }
-  gpio_set_level(gpio_num_t(cs), 1);
+  if (cs != kNoPin) gpio_set_level(gpio_num_t(cs), 1);
   return e;
 }
 
@@ -643,6 +643,10 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   int k = uart_read_bytes(uart_port_t(bus_.port), buf, n, pdMS_TO_TICKS(timeout_ms));
   return k < 0 ? 0 : size_t(k);
 }
+
+namespace detail {
+void log_raw(const char* s, size_t n) { fwrite(s, 1, n, stdout); }   // Arduino layer: Serial
+}  // namespace detail
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }

@@ -47,6 +47,9 @@ struct Txn {
 struct State {
   uint32_t us = 0;
   PinState pins[256];
+  PinId last_low = kNoPin;
+  struct RegDevice { uint8_t addr; uint8_t regs[256]; uint8_t ptr; };
+  std::vector<RegDevice> reg_devices;   // native::i2c_device: register-file devices   // the output most recently driven low: CS of an Spi::transfer with kNoPin
   bool script = false;
   std::vector<Txn> txns;
   size_t next = 0;
@@ -103,6 +106,17 @@ Err transfer(Kind k, uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size
   State& s = st();
   std::string seen = describe(k, addr, w, wn, nullptr, rn, true);
   s.trace += seen + "\n";
+  if (k == I2cWrite || k == I2cRead) {   // a register-file device answers before the script
+    for (State::RegDevice& d : s.reg_devices) {
+      if (d.addr != addr) continue;
+      if (wn) {
+        d.ptr = w[0];
+        for (size_t i = 1; i < wn; ++i) d.regs[d.ptr++] = w[i];
+      }
+      for (size_t i = 0; i < rn; ++i) r[i] = d.regs[d.ptr++];
+      return Err::Ok;
+    }
+  }
   if (!s.script) {
     if (r) std::memset(r, 0, rn);
     return k == I2cWrite || k == I2cRead ? Err::Nack : Err::Ok;
@@ -213,7 +227,7 @@ bool Pin::begin() {
   return true;
 }
 void Pin::high() { st().pins[id_].level = true; }
-void Pin::low() { st().pins[id_].level = false; }
+void Pin::low() { st().pins[id_].level = false; st().last_low = id_; }
 void Pin::toggle() { st().pins[id_].level = !st().pins[id_].level; }
 bool Pin::read() const { return st().pins[id_].level; }
 void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
@@ -392,6 +406,11 @@ Err Spi::begin() { return Err::Ok; }
 Err Spi::transfer(PinId cs, uint32_t, SpiMode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn,
                   bool duplex) {
   if (duplex && wn != rn) return Err::Invalid;
+  if (cs == kNoPin) {   // the caller drives CS: the device is the one whose CS is low now
+    cs = st().last_low;
+    if (cs == kNoPin || st().pins[cs].level) return Err::Nack;
+    return verino::transfer(duplex ? SpiDuplex : SpiSeq, cs, w, wn, r, rn);
+  }
   PinState& p = st().pins[cs];
   p.configured = true;
   p.mode = Output;
@@ -418,6 +437,14 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   q.erase(0, k);
   return k;
 }
+
+namespace detail {
+void log_raw(const char* s, size_t n) {   // Arduino layer: Serial, into the log capture as it comes
+  State& st_ = st();
+  st_.log.append(s, n);
+  if (!st_.quiet) std::fwrite(s, 1, n, stdout);
+}
+}  // namespace detail
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog('I', f, ap); va_end(ap); }
@@ -461,6 +488,13 @@ bool pin_configured(PinId id) { return st().pins[id].configured; }
 PinMode pin_mode(PinId id) { return st().pins[id].mode; }
 bool pin_level(PinId id) { return st().pins[id].level; }
 void analog_set_mv(PinId id, uint16_t mv) { st().pins[id].mv = mv; }
+uint8_t* i2c_device(uint8_t addr) {
+  State& s = st();
+  for (State::RegDevice& d : s.reg_devices)
+    if (d.addr == addr) return d.regs;
+  s.reg_devices.push_back({addr, {}, 0});
+  return s.reg_devices.back().regs;
+}
 void analog_set_wave(PinId id, uint16_t (*mv_at)(uint64_t us)) { st().pins[id].wave = mv_at; }
 void analog_unavailable(PinId id, bool busy) { st().pins[id].analog_busy = busy; }
 uint16_t pwm_duty_permille(PinId id) { return st().pins[id].pwm_permille; }

@@ -175,7 +175,7 @@ void uart_irq(int s) {
   }
 }
 
-void log_write(const char* s, size_t n) {
+__attribute__((always_inline)) inline void log_write(const char* s, size_t n) {   // one copy per caller: vlog, log_raw
   constexpr uint8_t kPort = VR_LOG_UART_PORT;
   constexpr PinId tx = kPort == 2 ? pa(2) : kPort == 6 ? pa(11) : pa(9);
   constexpr PinId rx = kPort == 2 ? pa(3) : kPort == 6 ? pa(12) : pa(10);
@@ -917,10 +917,12 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   Err e = spi_configure(n, hz, mode);
   if (e != Err::Ok) return e;
   static uint8_t cs_ready[8][2];  // one bit per pin: ports A..H
-  uint8_t& bits = cs_ready[cs >> 4 & 7][(cs >> 3) & 1];
-  if (!(bits >> (cs & 7) & 1)) { cs_output(cs); bits |= uint8_t(1u << (cs & 7)); }
+  if (cs != kNoPin) {
+    uint8_t& bits = cs_ready[cs >> 4 & 7][(cs >> 3) & 1];
+    if (!(bits >> (cs & 7) & 1)) { cs_output(cs); bits |= uint8_t(1u << (cs & 7)); }
+  }
   SPI_HandleTypeDef* h = &g_spi[n - 1].h;
-  port(cs)->BSRR = uint32_t(mask(cs)) << 16;  // CS low
+  if (cs != kNoPin) port(cs)->BSRR = uint32_t(mask(cs)) << 16;  // CS low
   // Large transfers by DMA (no gaps between bytes at high clocks); short ones, or with no free stream,
   // through the polled loop.
   auto part = [&](const uint8_t* tx, uint8_t* rx, size_t len) -> Err {
@@ -936,7 +938,7 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
     if (wn) e = part(w, nullptr, wn);
     if (e == Err::Ok && rn) e = part(nullptr, r, rn);
   }
-  port(cs)->BSRR = mask(cs);  // CS high
+  if (cs != kNoPin) port(cs)->BSRR = mask(cs);  // CS high
   return e;
 }
 
@@ -994,6 +996,10 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   }
   return k;
 }
+
+namespace detail {
+void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: Serial
+}  // namespace detail
 
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }

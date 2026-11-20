@@ -59,6 +59,7 @@ class Pin {
   void toggle();
   void write(bool v) { v ? high() : low(); }
   bool read() const;
+  void set_mode(PinMode mode) { mode_ = mode; begin(); }   // reconfigure at run time (Arduino pinMode)
   void on_falling(Callback cb, void* ctx = nullptr);
   void on_rising(Callback cb, void* ctx = nullptr);
  private:
@@ -289,7 +290,8 @@ class Spi {
   Spi& operator=(const Spi&) = delete;
   Err begin();
   // One chip-select cycle: CS low, send w (wn bytes), then receive rn bytes into r, CS high.
-  // duplex: send w and receive into r at the same time (wn == rn). CS is a plain GPIO.
+  // duplex: send w and receive into r at the same time (wn == rn). CS is a plain GPIO; kNoPin leaves
+  // CS to the caller (Arduino libraries drive it with digitalWrite).
   Err transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r,
                size_t rn, bool duplex = false);
  private:
