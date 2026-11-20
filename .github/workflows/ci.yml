@@ -48,6 +48,25 @@ jobs:
         working-directory: tests/native
         run: pio test -e native && pio test -e native_trace
 
+  renode:
+    # STM32 register-level code on Renode's STM32F4 model (tests/renode; DMA is not modeled in 1.15.3).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-renode-${{ hashFiles('tests/renode/platformio.ini') }}
+      - run: pip install platformio
+      - name: Renode 1.15.3 portable
+        run: |
+          curl -sSL -o renode.tar.gz https://github.com/renode/renode/releases/download/v1.15.3/renode-1.15.3.linux-portable.tar.gz
+          mkdir -p "$RUNNER_TEMP/renode" && tar xzf renode.tar.gz -C "$RUNNER_TEMP/renode" --strip-components=1
+      - name: SPI, UART receive and Timer under Renode
+        run: RENODE="$RUNNER_TEMP/renode/renode" sh tests/renode/run.sh
+
   families:
     runs-on: ubuntu-latest
     steps:

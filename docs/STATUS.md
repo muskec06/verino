@@ -82,6 +82,8 @@
 - B-08b: STM32 UART receive by circular DMA (no interrupt per byte), 256-byte ring; RXNE interrupt as fallback.
 - B-08c: `vr::AnalogStream` (STM32 timer-triggered ADC1 + circular DMA, ESP32 adc_continuous, native on the
   simulated clock); `examples/stream` 10 576 B BlackPill, 150 287 B ESP32. B-08 done.
+- Renode: `tests/renode` (CI job `renode`) runs the STM32 SPI register loop, UART RXNE receive and Timer on
+  Renode 1.15.3's STM32F4 model, 8/8; DMA and ADC are not modeled there. Switches `VR_SPI_DMA_MIN`, `VR_UART_RX_DMA`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
 ## Measurements (examples/weather, flash)

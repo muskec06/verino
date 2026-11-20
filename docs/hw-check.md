@@ -49,7 +49,10 @@ turned into fixes and native tests.
 
 ## Phase B features not yet run on a chip
 
-Built for every board and tested on the native backend, but never run on silicon (nor in an emulator).
+Built for every board and tested on the native backend, but never run on silicon. `tests/renode` runs part
+of the STM32 code on Renode's STM32F4 model (CI job `renode`): the SPI register loop (8 .. 70 000 bytes),
+UART receive through the RXNE ring and the Timer interrupt pass there. Renode 1.15.3 models neither SPI TX
+DMA, UART DMA nor the F4 ADC, so the DMA paths and AnalogIn / AnalogStream still need this table.
 Check them in the same session, each with its example, before calling Phase B done:
 
 | Feature | How | Expected |

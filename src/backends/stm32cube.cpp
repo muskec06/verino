@@ -745,7 +745,12 @@ void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem,
           DMA_SxCR_EN;
 }
 
-constexpr size_t kSpiDmaMin = 32;   // shorter transfers: the polled loop is as fast and needs no setup
+// Shorter transfers: the polled loop is as fast and needs no setup. VR_SPI_DMA_MIN=0xFFFFFFFF turns SPI
+// DMA off (a chip erratum, an emulator without SPI DMA).
+#ifndef VR_SPI_DMA_MIN
+#define VR_SPI_DMA_MIN 32
+#endif
+constexpr size_t kSpiDmaMin = VR_SPI_DMA_MIN;
 
 // Polled transfer, one byte at a time: writes 0xFF when there is nothing to send, drops what comes in
 // when there is nowhere to put it. Replaces HAL_SPI_Transmit / Receive / TransmitReceive (1.7 KB).
@@ -944,7 +949,10 @@ Err Uart::begin() {
   USART_TypeDef* u = g_uart[s].Instance;
   (void)u->SR;
   (void)u->DR;   // clears a left-over RXNE / ORE
-  if (const stm32::DmaRoute* d = dma_take(stm32::kDmaUart, bus_.port, 0)) {
+#ifndef VR_UART_RX_DMA
+#define VR_UART_RX_DMA 1   // 0: always the RXNE interrupt (an emulator without UART DMA)
+#endif
+  if (const stm32::DmaRoute* d = VR_UART_RX_DMA ? dma_take(stm32::kDmaUart, bus_.port, 0) : nullptr) {
     dma_start(*d, &u->DR, const_cast<uint8_t*>(r.buf), VR_UART_RX_BUFFER, true, true);
     r.dma = dma_stream(d->dma, d->stream);
     u->CR3 |= USART_CR3_DMAR;

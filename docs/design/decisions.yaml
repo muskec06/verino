@@ -404,3 +404,11 @@ decisions:
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "ADC_CR2_DDS"}
       - grep: {paths: [src/backends/espidf.cpp], pattern: "adc_continuous_new_handle"}
       - file: {path: tests/native/test/test_analog_stream/test_main.cpp}
+  - id: D-044
+    title: "Register-level STM32 code is run on Renode's STM32F4 model in CI (tests/renode) where the model covers it; what the model lacks (DMA, ADC on 1.15.3) stays on the hardware check list, and DMA can be switched off at build time (VR_SPI_DMA_MIN, VR_UART_RX_DMA)"
+    since: "0.4"
+    phase: B
+    checks:
+      - file: {path: tests/renode/run.sh}
+      - grep: {paths: [.github/workflows/ci.yml], pattern: "tests/renode/run.sh"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_UART_RX_DMA"}

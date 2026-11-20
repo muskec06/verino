@@ -96,6 +96,13 @@
   changes the duty of a channel CubeMX configured.
 - [ ] **B-09 Arduino compatibility layer.** `verino/arduino_compat.h`; Adafruit BME280 unchanged as the first proof.
 
+- [x] **Renode run (2026-11-20, maintainer's go-ahead).** `tests/renode`: firmware + script for Renode 1.15.3's
+  STM32F4 model with an SPI loopback on SPI2; CI job `renode`. 8/8: SPI register loop at 8, 31, 32, 300 and
+  70 000 bytes (in place) and write-then-read, UART receive line through the RXNE ring, Timer interrupt at a
+  steady rate. Renode 1.15.3 does not model SPI TX DMA (`TXDMAEN`), UART DMA (`CR3`) or the F4 ADC, so the
+  firmware turns DMA off with the new `VR_SPI_DMA_MIN` / `VR_UART_RX_DMA` switches; the DMA paths stay on the
+  hardware list. A newer Renode build was not tried.
+
 ## Order of work (from the design document)
 
 
