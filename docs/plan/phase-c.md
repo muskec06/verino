@@ -92,7 +92,10 @@
 - [ ] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
 - [ ] **C-18 OTA and time.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
   serves the image; SNTP time after `vr::net::begin`.
-- [ ] **C-19 `analogWrite` and `tone` in the Arduino layer** through a `vr::Pwm` pool.
+- [x] **C-19 `analogWrite` in the Arduino layer** through a `vr::Pwm` pool (1 kHz, 8 bit, `analogWriteResolution`).
+  Done 2026-11-20, native test.
+- [ ] **C-19b `tone` / `noTone`.** Needs `vr::Pwm::set_hz()` on every backend (a timer's channels share its
+  frequency, so a change moves them all; ESP32 LEDC `ledc_set_freq`, STM32 prescaler and ARR).
 - [ ] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
 - [ ] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
 - [ ] **C-22 "Why Verino" page and launch text (at publishing).** From the evidence list in the Arduino-ESP32

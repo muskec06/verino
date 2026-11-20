@@ -95,6 +95,38 @@ void detachInterrupt(uint8_t pin) {
   p->on_rising(nullptr);
 }
 
+// --- analogWrite: a small pool of vr::Pwm, one per pin, created on first use.
+namespace {
+#ifndef VR_ARDUINO_PWM
+#define VR_ARDUINO_PWM 8
+#endif
+alignas(vr::Pwm) unsigned char g_pwm_store[VR_ARDUINO_PWM][sizeof(vr::Pwm)];
+uint8_t g_pwm_pin[VR_ARDUINO_PWM];
+unsigned g_pwm_count = 0;
+uint32_t g_pwm_max = 255;
+}  // namespace
+void analogWriteResolution(uint8_t bits) {
+  if (bits >= 1 && bits <= 16) g_pwm_max = (1u << bits) - 1;
+}
+void analogWrite(uint8_t pin, int value) {
+  vr::Pwm* p = nullptr;
+  for (unsigned i = 0; i < g_pwm_count && !p; ++i)
+    if (g_pwm_pin[i] == pin) p = reinterpret_cast<vr::Pwm*>(g_pwm_store[i]);
+  if (!p) {
+    if (g_pwm_count == VR_ARDUINO_PWM) {
+      vr::log::error("Arduino layer: analogWrite on more than %u pins (VR_ARDUINO_PWM)", unsigned(VR_ARDUINO_PWM));
+      return;
+    }
+    unsigned i = g_pwm_count;
+    p = ::new (static_cast<void*>(g_pwm_store[i])) vr::Pwm(pin, 1000);   // never destroyed: registered by address
+    g_pwm_pin[i] = pin;
+    ++g_pwm_count;
+    if (p->begin() != vr::Err::Ok) return;   // logged by begin(); later writes to this pin do nothing
+  }
+  uint32_t v = value < 0 ? 0 : uint32_t(value) > g_pwm_max ? g_pwm_max : uint32_t(value);
+  p->set_duty_permille(uint16_t((v * 1000 + g_pwm_max / 2) / g_pwm_max));
+}
+
 volatile uint32_t* vr_arduino_port_out(uint8_t port) {
 #if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
   return &reinterpret_cast<GPIO_TypeDef*>(GPIOA_BASE + 0x400u * port)->ODR;

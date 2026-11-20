@@ -41,9 +41,24 @@ static void test_no_interrupts_holds_edges_back() {
   yield();
 }
 
+static void test_analog_write() {
+  analogWrite(9, 128);
+  TEST_ASSERT_EQUAL_UINT32(1000, native::pwm_hz(9));
+  TEST_ASSERT_EQUAL_UINT16(502, native::pwm_duty_permille(9));   // 128/255
+  analogWrite(9, 300);                                             // clipped to 255
+  TEST_ASSERT_EQUAL_UINT16(1000, native::pwm_duty_permille(9));
+  analogWriteResolution(10);
+  analogWrite(9, 256);                                             // 256/1023
+  TEST_ASSERT_EQUAL_UINT16(250, native::pwm_duty_permille(9));
+  analogWrite(9, -5);
+  TEST_ASSERT_EQUAL_UINT16(0, native::pwm_duty_permille(9));
+  analogWriteResolution(8);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_attach_interrupt_modes);
   RUN_TEST(test_no_interrupts_holds_edges_back);
+  RUN_TEST(test_analog_write);
   return UNITY_END();
 }

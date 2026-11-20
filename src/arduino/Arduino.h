@@ -6,8 +6,8 @@
 // The app chooses the buses:  vr::I2c i2c{pins::I2C_MAIN};  VR_ARDUINO_WIRE(i2c);
 //                             vr::Spi spi{pins::SPI_MAIN};  VR_ARDUINO_SPI(spi);
 // Serial writes to the Verino log console. Pin numbers are Verino PinIds: GPIO numbers on ESP32,
-// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, analogWrite, tone,
-// EEPROM; a library that needs them stops at compile time.
+// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, tone, EEPROM; a library
+// that needs them stops at compile time.
 #pragma once
 #include "../verino.h"   // relative: libraries that include <Arduino.h> do not see Verino's path
 #include <math.h>
@@ -102,6 +102,9 @@ void noInterrupts();
 #define CHANGE 0x03
 #define digitalPinToInterrupt(p) (p)
 void attachInterrupt(uint8_t pin, void (*isr)(), int mode);
+// analogWrite: PWM at 1 kHz through a vr::Pwm per pin (as Arduino-ESP32: 8 bit unless changed).
+void analogWrite(uint8_t pin, int value);
+void analogWriteResolution(uint8_t bits);   // 1..16
 void detachInterrupt(uint8_t pin);
 
 // Port registers for libraries with a fast-pin path (Adafruit BusIO on ARM). STM32: the GPIO port's
