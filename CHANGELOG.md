@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `examples/analog` runs in the simulator on BlackPill (Tezgah's STM32F4 ADC model; LED and servo PWM measured on the pins).
 - Pin solver: board files for ESP32-C3-DevKitM-1 and ESP32-C6-DevKitC-1.
 - `verino_sleep.h`: `vr::sleep::light`, `deep`, `reason` and `VR_KEEP` (ESP32, native); `examples/sleep`.
 - `examples/ota`: over-the-air update with rollback protection, tested end to end in the simulator.
