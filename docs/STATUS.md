@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C (docs/plan/phase-c.md, D-049): emulator work moved to the Tezgah repository (../tezgah; S0 done 2026-11-20: STM32 on Renode and ESP32 on patched QEMU pass the same scenario); C-05 and C-06 done; next Verino task C-01 (sim report contract) once Tezgah S1 fixes the formats; A-12, B-12 and C-04 wait for hardware
+- **Current task:** phase C (docs/plan/phase-c.md, D-049): emulator work moved to the Tezgah repository (../tezgah; S0 done 2026-11-20: STM32 on Renode and ESP32 on patched QEMU pass the same scenario); C-05..C-08 done (C-07/C-08: `vr::net`, D-050); next Verino task C-01 (sim report contract: Tezgah's formats are fixed now); A-12, B-12 and C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync

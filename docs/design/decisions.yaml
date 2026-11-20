@@ -451,3 +451,13 @@ decisions:
     checks:
       - file: {path: docs/plan/phase-c.md}
       - grep: {paths: [docs/plan/phase-c.md], pattern: "report.json"}
+  - id: D-050
+    title: "Network: vr::net (verino_net.h, opt-in) brings Wi-Fi up on ESP32 hardware and QEMU's emulated Ethernet in a simulation build (CONFIG_ETH_USE_OPENETH); everything above esp_netif is plain ESP-IDF and identical. The ESP implementation is header-only: the library is not archived (libArchive false), so a .cpp that touches esp_wifi would add ESP-IDF's Wi-Fi start-up code to every ESP32 program (+2.5 KB measured)"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_net.h}
+      - file: {path: src/backends/espidf_net.ipp}
+      - absent: {paths: ["src/**/*.cpp"], pattern: "esp_wifi\\.h|esp_eth\\.h"}
+      - file: {path: tests/native/test/test_net/test_main.cpp}
+      - file: {path: examples/net_http/sim/scenario.yaml}

@@ -27,6 +27,21 @@
     the Tezgah BME280 scenario passes on an LTO build (12 552 -> 9 952 B). Opt-in until A-12 checks it on
     hardware; ESP-IDF ignores it with a message.
 
+- [x] **C-07 Network API (`vr::net`, D-050).** One call brings the network up: Wi-Fi station on ESP32
+  hardware (reconnects when the access point goes away), QEMU's emulated Ethernet in a simulation build,
+  a simulated link on native. `up()`, `ip()`, `link()`, `on_change()`.
+  - Done 2026-11-20: `src/verino_net.h` + header-only `src/backends/espidf_net.ipp` (a .cpp cost every
+    ESP32 program +2.5 KB / +48 B RAM, measured on weather, then removed); native simulation with
+    `native::net_link()` and 4 tests. The Wi-Fi path compiles but is not run anywhere yet: it waits for
+    the hardware check (A-12 kit gets a Wi-Fi item).
+- [x] **C-08 Network example.** `examples/net_http`: HTTP GET with ESP-IDF's client; env `esp32dev`
+  (Wi-Fi, credentials and URL from the environment at build time) and `esp32dev_sim` (`sdkconfig.sim`).
+  - Done 2026-11-20: `sim/scenario.yaml` passes on Tezgah (QEMU, `network: user`) in 2.2 s wall, its twin
+    fails at step 2. Sizes: Wi-Fi build 898 KB (86 % of the 1 MB app partition: larger apps need a bigger
+    partition), simulation build 527 KB. Weather unchanged (157 623 B).
+- [ ] **C-09 Network items in the hardware check.** A-12 kit: join a real access point, HTTP GET, access
+  point off and on (reconnect), Wi-Fi with ADC2 (known conflict). Needs hardware.
+
 ## Not in Verino
 
 Engine adapter, device models, scenario runner, MCP server, hosted service: Tezgah (`docs/design.md` there).

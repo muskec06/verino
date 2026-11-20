@@ -30,6 +30,10 @@ void analog_unavailable(PinId id, bool busy);
 // back to analog_set_mv.
 void analog_set_wave(PinId id, uint16_t (*mv_at)(uint64_t us));   // reads fail, like ESP32 ADC2 while Wi-Fi uses it
 
+// Simulated network (vr::net, verino_net.h): the link is up by default; taking it down drops the address
+// (on_change(false)), raising it gives it back. Like an access point that goes away and comes back.
+void net_link(bool up);
+
 // Simulated PWM: 8 timers with 4 channels each; channels on one timer share the frequency.
 uint16_t pwm_duty_permille(PinId id);   // last duty set on the pin (0 before begin())
 uint32_t pwm_hz(PinId id);              // 0 when no Pwm runs on the pin

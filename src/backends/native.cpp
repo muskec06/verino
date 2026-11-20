@@ -3,6 +3,7 @@
 #if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER)
 #include "verino.h"
 #include "verino_native.h"
+#include "verino_net.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -45,6 +46,7 @@ struct Txn {
 };
 
 struct State {
+  struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr; } net;
   uint32_t us = 0;
   PinState pins[256];
   PinId last_low = kNoPin;
@@ -638,6 +640,36 @@ uint32_t uart_baud(uint8_t port) { return st().baud[port & 7]; }
 const char* log_text() { return st().log.c_str(); }
 void log_quiet(bool quiet) { st().quiet = quiet; }
 void set_fatal_handler(FatalHandler handler) { st().fatal = handler; }
+void net_link(bool up) {
+  State::Net& n = st().net;
+  n.link = up;
+  bool now = n.started && up;
+  if (now != n.up) {
+    n.up = now;
+    if (n.cb) n.cb(now, n.ctx);
+  }
+}
 }  // namespace native
+
+// vr::net on the host: a simulated link (native::net_link), address 127.0.0.1. begin() does not wait:
+// with the link down it returns Timeout at once, and the address comes when the test raises the link.
+namespace net {
+Err begin(const Wifi&, uint32_t) {
+  State::Net& n = st().net;
+  if (n.started) return Err::Busy;
+  n.started = true;
+  native::net_link(n.link);
+  if (!n.up) return Err::Timeout;
+  log::info("net: up 127.0.0.1 on native (sim)");
+  return Err::Ok;
+}
+bool up() { return st().net.up; }
+const char* ip() { return st().net.up ? "127.0.0.1" : ""; }
+const char* link() { return "native (sim)"; }
+void on_change(ChangeCallback cb, void* ctx) {
+  st().net.ctx = ctx;
+  st().net.cb = cb;
+}
+}  // namespace net
 }  // namespace verino
 #endif

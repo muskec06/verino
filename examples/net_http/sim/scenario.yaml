@@ -1,0 +1,12 @@
+# Tezgah scenario for the simulation build (pio run -e esp32dev_sim). Needs an HTTP server on the host at
+# port 8099 answering GET /hello with one line (Tezgah: spikes/net-esp32/httpd.py; S1-09 will host it).
+board:
+  name: esp32-net-http
+  engine: qemu
+  machine: esp32
+  network: user
+firmware: ../.pio/build/esp32dev_sim/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'NET up 10\.0\.2\.15 via ethernet \(sim\)', within: 6s}
+  - expect: {uart: 'NET http 200 hello from the host', within: 3s, new: false}
