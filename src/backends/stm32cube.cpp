@@ -3,13 +3,13 @@
 // STM32G071xx, STM32F103xB, STM32L476xx, STM32L432xx);
 // vr_hal.h stops the build with an #error pointing to CubeMX mode for every other chip.
 // Pins are checked against the generated AF table. STM32G0 differences (RM0444) are under #if defined(STM32G0):
-// GPIO clocks in IOPENR, one APB, I2C timing register, USART ISR/RDR, the G0 ADC, EXTI lines in pairs; no DMA
-// there yet (SPI and UART receive run polled or by interrupt, vr::AnalogStream is refused). STM32F1 (RM0008)
+// GPIO clocks in IOPENR, one APB, I2C timing register, USART ISR/RDR, the G0 ADC, EXTI lines in pairs, DMA
+// channels routed through DMAMUX (vr::AnalogStream is F4 only and refused there). STM32F1 (RM0008)
 // under #if defined(STM32F1): no AF numbers (AFIO_MAPR remaps a peripheral's pins as a group, see set_af),
-// input pins of a peripheral in input mode, GPIO clocks in APB2ENR, 16-bit TIM2, the F1 ADC, no DMA yet.
+// input pins of a peripheral in input mode, GPIO clocks in APB2ENR, 16-bit TIM2, the F1 ADC, fixed DMA channels.
 // STM32L4 (RM0351) shares the G0's newer I2C, USART and SPI blocks (VR_STM32_V2_IP); under #if defined(STM32L4):
 // GPIO clocks in AHB2ENR, MSI -> PLL 80 MHz, the L4 ADC (its own clock, pins switched to it in ASCR), UART4/5,
-// TIM15..17 vectors shared with TIM1; no DMA yet.
+// TIM15..17 vectors shared with TIM1, DMA channels selected in CSELR.
 // Apache-2.0.
 #if defined(USE_HAL_DRIVER) && !defined(VR_MODE_IOC)
 #include "verino.h"
@@ -24,7 +24,7 @@
 extern "C" void SysTick_Handler(void) { HAL_IncTick(); }
 
 #if defined(STM32G0) || defined(STM32F1) || defined(STM32L4)
-#define VR_STM32_NO_DMA 1   // DMAMUX (G0), F1/L4 channel DMA are not used yet: polled SPI, RXNE interrupt
+#define VR_STM32_CHANNEL_DMA 1   // channel DMA (F1 fixed, L4 CSELR, G0 DMAMUX) in place of F4 streams
 #endif
 #if defined(STM32G0) || defined(STM32L4)
 #define VR_STM32_V2_IP 1    // I2C with TIMINGR, USART with ISR/RDR/ICR, SPI with a FIFO
@@ -305,12 +305,8 @@ uint8_t g_uart_mode[kUartSlots];  // 0 closed, else UART_MODE_*
 struct Ring {
   volatile uint8_t buf[VR_UART_RX_BUFFER];
   volatile uint16_t head, tail;              // head: written by the RXNE interrupt (no DMA)
-#if defined(VR_STM32_NO_DMA)
-  uint16_t at() const { return head; }
-#else
-  DMA_Stream_TypeDef* dma;                   // circular stream filling buf, or nullptr
-  uint16_t at() const { return dma ? uint16_t(VR_UART_RX_BUFFER - dma->NDTR) % VR_UART_RX_BUFFER : head; }
-#endif
+  volatile uint32_t* left;                   // item counter of the circular DMA filling buf, or nullptr
+  uint16_t at() const { return left ? uint16_t(VR_UART_RX_BUFFER - *left) % VR_UART_RX_BUFFER : head; }
 };
 Ring* volatile g_ring[kUartSlots];
 
@@ -477,7 +473,7 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
 namespace {
 ADC_HandleTypeDef g_adc;
 bool g_adc_ready = false;
-#if !defined(VR_STM32_NO_DMA)
+#if !defined(VR_STM32_CHANNEL_DMA)
 bool g_adc_streaming = false;   // an AnalogStream owns ADC1: one-shot conversions are refused
 #endif
 
@@ -1137,62 +1133,128 @@ void Timer::start() {
   t->CR1 |= TIM_CR1_CEN;
 }
 
-// --- DMA (F4 stream / channel controllers), polled: no DMA interrupt is used, so a program pays only
-// for the transfers that call it. Streams are taken per peripheral and direction on first use, from
-// the routes generated from stm32-data (kDma); among free candidates the least shared stream wins.
+// --- DMA, polled: no DMA interrupt is used, so a program pays only for the transfers that call it.
+// Two controllers behind one interface: F4 streams (channel select in SxCR) and the channel DMA of F1 (fixed
+// requests), L4 (request selected in CSELR) and G0 (request routed by DMAMUX to any channel). Streams or
+// channels are taken per peripheral and direction on first use, from the routes generated from stm32-data
+// (kDma); among free candidates the least shared one wins.
 namespace {
-#if !defined(VR_STM32_NO_DMA)
-uint16_t g_dma_owner[2][8];   // (kind << 8 | num << 1 | dir) + 1 per stream; 0 = free
-constexpr uint8_t kDmaShift[4] = {0, 6, 16, 22};   // flag position of streams 0..3 (and 4..7) in xISR / xIFCR
+uint16_t g_dma_owner[2][8];   // (kind << 8 | num << 1 | dir) + 1 per stream / channel; 0 = free
+constexpr uint32_t kDmaDone = 1, kDmaError = 2;
 
-DMA_Stream_TypeDef* dma_stream(uint8_t dma, uint8_t s) {   // streams follow the controller at 0x10 + 0x18 * s
-  return reinterpret_cast<DMA_Stream_TypeDef*>((dma == 1 ? DMA1_BASE : DMA2_BASE) + 0x10u + 0x18u * s);
+struct Dma {                  // a taken route and its stream (F4, 0..7) or channel (1..7)
+  const stm32::DmaRoute* r;
+  uint8_t ch;
+  explicit operator bool() const { return r != nullptr; }
+};
+
+DMA_TypeDef* dma_regs(uint8_t dma) {
+#if defined(DMA2)
+  return dma == 2 ? DMA2 : DMA1;
+#else
+  (void)dma;
+  return DMA1;
+#endif
 }
 
-// The stream for one peripheral and direction: the one it already has, else the free candidate that
-// the fewest other routes of this kind could want.
+void dma_clock_on(uint8_t dma) {
+#if defined(DMA2)
+  if (dma == 2) { __HAL_RCC_DMA2_CLK_ENABLE(); return; }
+#endif
+  (void)dma;
+  __HAL_RCC_DMA1_CLK_ENABLE();
+}
+
+// The stream or channel for one peripheral and direction: the one it already has, else the free candidate
+// that the fewest other routes of this kind could want. G0 routes name no channel (DMAMUX): any free one.
 template <size_t N>
-const stm32::DmaRoute* dma_take(const stm32::DmaRoute (&routes)[N], uint8_t num, uint8_t dir) {
+Dma dma_take(const stm32::DmaRoute (&routes)[N], uint8_t num, uint8_t dir) {
   const uint16_t me = uint16_t((routes[0].kind << 8 | num << 1 | dir) + 1);
-  const stm32::DmaRoute* best = nullptr;
+  Dma best{nullptr, 0};
   int best_load = 1000;
   for (const stm32::DmaRoute& r : routes) {
-    if (r.num != num || r.dir != dir) continue;
+    if (r.num != num || r.dir != dir || !r.dma) continue;
+#if defined(DMAMUX1)
+    if (r.stream == 0) {
+      for (uint8_t c = 1; c <= 7; ++c) {
+        uint16_t owner = g_dma_owner[r.dma - 1][c];
+        if (owner == me) return {&r, c};
+        if (!owner && !best) best = {&r, c};
+      }
+      continue;
+    }
+#endif
     uint16_t owner = g_dma_owner[r.dma - 1][r.stream];
-    if (owner == me) return &r;
+    if (owner == me) return {&r, r.stream};
     if (owner) continue;
     int load = 0;
     for (const stm32::DmaRoute& q : routes) load += q.dma == r.dma && q.stream == r.stream;
-    if (load < best_load) { best = &r; best_load = load; }
+    if (load < best_load) { best = {&r, r.stream}; best_load = load; }
   }
-  if (!best) return nullptr;
-  g_dma_owner[best->dma - 1][best->stream] = me;
-  if (best->dma == 1) __HAL_RCC_DMA1_CLK_ENABLE(); else __HAL_RCC_DMA2_CLK_ENABLE();
+  if (!best) return best;
+  g_dma_owner[best.r->dma - 1][best.ch] = me;
+  dma_clock_on(best.r->dma);
   return best;
 }
 
-uint32_t dma_flags(const stm32::DmaRoute& r) {   // TCIF, TEIF, DMEIF of the stream, at bit 0..
-  DMA_TypeDef* d = r.dma == 1 ? DMA1 : DMA2;
-  return ((r.stream < 4 ? d->LISR : d->HISR) >> kDmaShift[r.stream & 3]) & 0x3Du;
+#if defined(VR_STM32_CHANNEL_DMA)
+// Channel n at 0x08 + 0x14 * (n - 1); four flags per channel in ISR / IFCR: GIF, TCIF, HTIF, TEIF.
+DMA_Channel_TypeDef* dma_channel(const Dma& d) {
+  return reinterpret_cast<DMA_Channel_TypeDef*>(uintptr_t(dma_regs(d.r->dma)) + 0x08u + 0x14u * (d.ch - 1u));
 }
-
-void dma_start(const stm32::DmaRoute& r, volatile void* periph, const void* mem, uint16_t n, bool minc,
+volatile uint32_t* dma_left(const Dma& d) { return &dma_channel(d)->CNDTR; }
+void dma_stop(const Dma& d) { dma_channel(d)->CCR = 0; }
+uint32_t dma_state(const Dma& d) {
+  uint32_t f = dma_regs(d.r->dma)->ISR >> (4u * (d.ch - 1u));
+  return (f & 2u ? kDmaDone : 0u) | (f & 8u ? kDmaError : 0u);
+}
+void dma_start(const Dma& d, volatile void* periph, const void* mem, uint16_t n, bool minc,
                bool circular = false, bool halfword = false) {
-  DMA_Stream_TypeDef* s = dma_stream(r.dma, r.stream);
+  DMA_Channel_TypeDef* c = dma_channel(d);
+  c->CCR = 0;
+  dma_regs(d.r->dma)->IFCR = 0xFu << (4u * (d.ch - 1u));
+#if defined(DMAMUX1)   // DMA1 channel n <- DMAMUX channel n - 1 (DMA2 channel n <- 7 + n - 1)
+  reinterpret_cast<DMAMUX_Channel_TypeDef*>(DMAMUX1_Channel0_BASE +
+                                            4u * ((d.r->dma == 2 ? 7u : 0u) + d.ch - 1u))->CCR = d.r->request;
+#elif defined(DMA1_CSELR)
+  DMA_Request_TypeDef* sel = d.r->dma == 2 ? DMA2_CSELR : DMA1_CSELR;
+  sel->CSELR = (sel->CSELR & ~(0xFu << (4u * (d.ch - 1u)))) | uint32_t(d.r->request) << (4u * (d.ch - 1u));
+#endif
+  c->CPAR = uint32_t(uintptr_t(periph));
+  c->CMAR = uint32_t(uintptr_t(mem));
+  c->CNDTR = n;
+  c->CCR = (d.r->dir ? DMA_CCR_DIR : 0u) | (minc ? DMA_CCR_MINC : 0u) | (circular ? DMA_CCR_CIRC : 0u) |
+           (halfword ? DMA_CCR_MSIZE_0 | DMA_CCR_PSIZE_0 : 0u) | DMA_CCR_PL_1 | DMA_CCR_EN;
+}
+#else
+constexpr uint8_t kDmaShift[4] = {0, 6, 16, 22};   // flag position of streams 0..3 (and 4..7) in xISR / xIFCR
+
+DMA_Stream_TypeDef* dma_stream(const Dma& d) {   // streams follow the controller at 0x10 + 0x18 * s
+  return reinterpret_cast<DMA_Stream_TypeDef*>(uintptr_t(dma_regs(d.r->dma)) + 0x10u + 0x18u * d.ch);
+}
+volatile uint32_t* dma_left(const Dma& d) { return &dma_stream(d)->NDTR; }
+void dma_stop(const Dma& d) { dma_stream(d)->CR = 0; }
+uint32_t dma_state(const Dma& d) {   // TCIF; TEIF or DMEIF
+  DMA_TypeDef* r = dma_regs(d.r->dma);
+  uint32_t f = (d.ch < 4 ? r->LISR : r->HISR) >> kDmaShift[d.ch & 3];
+  return (f & 0x20u ? kDmaDone : 0u) | (f & 0x0Cu ? kDmaError : 0u);
+}
+void dma_start(const Dma& d, volatile void* periph, const void* mem, uint16_t n, bool minc,
+               bool circular = false, bool halfword = false) {
+  DMA_Stream_TypeDef* s = dma_stream(d);
   s->CR = 0;
   while (s->CR & DMA_SxCR_EN) {}
-  DMA_TypeDef* d = r.dma == 1 ? DMA1 : DMA2;
-  (r.stream < 4 ? d->LIFCR : d->HIFCR) = 0x3Du << kDmaShift[r.stream & 3];
+  DMA_TypeDef* r = dma_regs(d.r->dma);
+  (d.ch < 4 ? r->LIFCR : r->HIFCR) = 0x3Du << kDmaShift[d.ch & 3];
   s->PAR = uint32_t(uintptr_t(periph));
   s->M0AR = uint32_t(uintptr_t(mem));
   s->NDTR = n;
   s->FCR = 0;   // direct mode, bytes
-  s->CR = (uint32_t(r.request) << DMA_SxCR_CHSEL_Pos) | (r.dir ? DMA_SxCR_DIR_0 : 0u) | (minc ? DMA_SxCR_MINC : 0u) |
-          (circular ? DMA_SxCR_CIRC : 0u) | (halfword ? DMA_SxCR_MSIZE_0 | DMA_SxCR_PSIZE_0 : 0u) | DMA_SxCR_PL_1 |
-          DMA_SxCR_EN;
+  s->CR = (uint32_t(d.r->request) << DMA_SxCR_CHSEL_Pos) | (d.r->dir ? DMA_SxCR_DIR_0 : 0u) |
+          (minc ? DMA_SxCR_MINC : 0u) | (circular ? DMA_SxCR_CIRC : 0u) |
+          (halfword ? DMA_SxCR_MSIZE_0 | DMA_SxCR_PSIZE_0 : 0u) | DMA_SxCR_PL_1 | DMA_SxCR_EN;
 }
-
-#endif   // F4 DMA
+#endif
 
 // Shorter transfers: the polled loop is as fast and needs no setup. VR_SPI_DMA_MIN=0xFFFFFFFF turns SPI
 // DMA off (a chip erratum, an emulator without SPI DMA).
@@ -1220,13 +1282,12 @@ Err spi_poll(SPI_TypeDef* spi, const uint8_t* w, uint8_t* r, size_t len, uint32_
   return Err::Ok;
 }
 
-#if !defined(VR_STM32_NO_DMA)
 // One SPI transfer by DMA. Both streams always run: a write discards what comes in (no overrun), a read
-// sends 0xFF. Err::Busy when no stream is free: the caller falls back to the HAL loop.
+// sends 0xFF. Err::Busy when no stream is free: the caller falls back to the polled loop.
 Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t* r, size_t len) {
-  const stm32::DmaRoute* rx = dma_take(stm32::kDmaSpi, n, 0);
-  const stm32::DmaRoute* tx = rx ? dma_take(stm32::kDmaSpi, n, 1) : nullptr;
-  if (!rx || !tx || (rx->dma == tx->dma && rx->stream == tx->stream)) return Err::Busy;
+  Dma rx = dma_take(stm32::kDmaSpi, n, 0);
+  Dma tx = rx ? dma_take(stm32::kDmaSpi, n, 1) : Dma{nullptr, 0};
+  if (!rx || !tx || (rx.r->dma == tx.r->dma && rx.ch == tx.ch)) return Err::Busy;
   static const uint8_t kFill = 0xFF;
   static uint8_t sink;
   spi->CR1 |= SPI_CR1_SPE;
@@ -1235,20 +1296,19 @@ Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t*
     uint16_t k = len > 0xFFFF ? 0xFFFF : uint16_t(len);
     (void)spi->DR;
     (void)spi->SR;
-    dma_start(*rx, &spi->DR, r ? static_cast<const void*>(r) : &sink, k, r != nullptr);
-    dma_start(*tx, &spi->DR, w ? static_cast<const void*>(w) : &kFill, k, w != nullptr);
+    dma_start(rx, &spi->DR, r ? static_cast<const void*>(r) : &sink, k, r != nullptr);
+    dma_start(tx, &spi->DR, w ? static_cast<const void*>(w) : &kFill, k, w != nullptr);
     spi->CR2 |= SPI_CR2_RXDMAEN;   // RX before TX (RM0383, "Communication using DMA")
     spi->CR2 |= SPI_CR2_TXDMAEN;
     uint32_t start = HAL_GetTick(), ms = uint32_t(uint64_t(k) * 8000u / (hz ? hz : 1)) + kBusTimeoutMs;
     for (;;) {
-      uint32_t f = dma_flags(*rx) | dma_flags(*tx);
-      if (f & 0x0Cu) { e = Err::Invalid; break; }            // transfer or direct-mode error
-      if (dma_flags(*rx) & 0x20u) break;                       // the last byte has come in
+      if ((dma_state(rx) | dma_state(tx)) & kDmaError) { e = Err::Invalid; break; }
+      if (dma_state(rx) & kDmaDone) break;                     // the last byte has come in
       if (HAL_GetTick() - start > ms) { e = Err::Timeout; break; }
     }
     spi->CR2 &= ~(SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
-    dma_stream(rx->dma, rx->stream)->CR = 0;
-    dma_stream(tx->dma, tx->stream)->CR = 0;
+    dma_stop(rx);
+    dma_stop(tx);
     if (w) w += k;
     if (r) r += k;
     len -= k;
@@ -1259,7 +1319,6 @@ Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t*
   (void)spi->SR;   // clears a left-over overrun flag
   return e;
 }
-#endif
 }  // namespace
 
 // --- AnalogStream: ADC1 converts on the TRGO (update event) of TIM3 or TIM2, a circular DMA stream
@@ -1270,9 +1329,9 @@ Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t*
 #define VR_ANALOG_STREAM_SAMPLES 256
 #endif
 static_assert(VR_ANALOG_STREAM_SAMPLES >= 16 && VR_ANALOG_STREAM_SAMPLES <= 65535, "VR_ANALOG_STREAM_SAMPLES: 16 .. 65535");
-#if defined(VR_STM32_NO_DMA)
+#if defined(VR_STM32_CHANNEL_DMA)
 Err AnalogStream::begin() {
-  log::error("vr::AnalogStream needs DMA, not used on this chip yet (STM32G0, STM32F1, STM32L4); use vr::AnalogIn or a Timer");
+  log::error("vr::AnalogStream is not on this chip yet (STM32F4 only; STM32G0, STM32F1, STM32L4: use vr::AnalogIn or a Timer)");
   return Err::Invalid;
 }
 size_t AnalogStream::available() { return 0; }
@@ -1281,16 +1340,16 @@ uint16_t AnalogStream::to_mv(uint16_t raw) const { return uint16_t((uint32_t(raw
 #else
 namespace {
 uint16_t g_stream_ring[VR_ANALOG_STREAM_SAMPLES];
-DMA_Stream_TypeDef* g_stream_dma = nullptr;
+volatile uint32_t* g_stream_left = nullptr;   // NDTR of the circular stream
 uint16_t g_stream_vref = 0;   // VREFINT raw at begin()
 
-uint16_t stream_at() { return uint16_t((VR_ANALOG_STREAM_SAMPLES - g_stream_dma->NDTR) % VR_ANALOG_STREAM_SAMPLES); }
+uint16_t stream_at() { return uint16_t((VR_ANALOG_STREAM_SAMPLES - *g_stream_left) % VR_ANALOG_STREAM_SAMPLES); }
 }  // namespace
 
 Err AnalogStream::begin() {
   if (channel_ != 0xFF) return Err::Ok;
   if (hz_ == 0 || hz_ > 1000000) return Err::Invalid;
-  if (g_stream_dma) return Err::Busy;
+  if (g_stream_left) return Err::Busy;
   const stm32::Af* in = nullptr;
   for (const stm32::Af& a : stm32::kAdcIn)
     if (a.num == 1 && a.pin == pin_) in = &a;
@@ -1308,7 +1367,7 @@ Err AnalogStream::begin() {
   // Trigger timer: TRGO of TIM3 (EXTSEL 8) or TIM2 (EXTSEL 6), whichever is free.
   uint8_t t = tim_take(3) ? 3 : tim_take(2) ? 2 : 0;
   if (!t) { log::error("AnalogStream: TIM2 and TIM3 are both in use"); return Err::Busy; }
-  const stm32::DmaRoute* d = dma_take(stm32::kDmaAdc, 1, 0);
+  Dma d = dma_take(stm32::kDmaAdc, 1, 0);
   if (!d) { log::error("AnalogStream: no free DMA stream for ADC1"); return Err::Busy; }
   static const struct { uint16_t cycles; uint32_t code; } kSample[] = {
       {480, ADC_SAMPLETIME_480CYCLES}, {144, ADC_SAMPLETIME_144CYCLES}, {112, ADC_SAMPLETIME_112CYCLES},
@@ -1324,8 +1383,8 @@ Err AnalogStream::begin() {
   if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
   g_stream_vref = ref.value_or(0);
   g_adc_streaming = true;
-  dma_start(*d, &ADC1->DR, g_stream_ring, VR_ANALOG_STREAM_SAMPLES, true, true, true);
-  g_stream_dma = dma_stream(d->dma, d->stream);
+  dma_start(d, &ADC1->DR, g_stream_ring, VR_ANALOG_STREAM_SAMPLES, true, true, true);
+  g_stream_left = dma_left(d);
   ADC1->CR2 = (ADC1->CR2 & ~(ADC_CR2_EXTEN | ADC_CR2_EXTSEL | ADC_CR2_CONT)) | ADC_CR2_DMA | ADC_CR2_DDS |
               ADC_CR2_EXTEN_0 | (uint32_t(t == 3 ? 8 : 6) << ADC_CR2_EXTSEL_Pos) | ADC_CR2_ADON;
   for (volatile uint32_t spin = SystemCoreClock / 1000000u; spin; spin = spin - 1) {}   // t_STAB (3 us): ~5 us here
@@ -1387,12 +1446,10 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   // Large transfers by DMA (no gaps between bytes at high clocks); short ones, or with no free stream,
   // through the polled loop.
   auto part = [&](const uint8_t* tx, uint8_t* rx, size_t len) -> Err {
-#if !defined(VR_STM32_NO_DMA)
     if (len >= kSpiDmaMin) {
       Err d = spi_dma(n, h->Instance, hz, tx, rx, len);
       if (d != Err::Busy) return d;
     }
-#endif
     return spi_poll(h->Instance, tx, rx, len, uint32_t(uint64_t(len) * 8000u / (hz ? hz : 1)) + kBusTimeoutMs);
   };
   if (duplex) {
@@ -1419,18 +1476,20 @@ Err Uart::begin() {
   (void)u->SR;
   (void)u->DR;   // clears a left-over RXNE / ORE
 #endif
-#if !defined(VR_STM32_NO_DMA)
 #ifndef VR_UART_RX_DMA
 #define VR_UART_RX_DMA 1   // 0: always the RXNE interrupt (an emulator without UART DMA)
 #endif
-  if (const stm32::DmaRoute* d = VR_UART_RX_DMA ? dma_take(stm32::kDmaUart, bus_.port, 0) : nullptr) {
-    dma_start(*d, &u->DR, const_cast<uint8_t*>(r.buf), VR_UART_RX_BUFFER, true, true);
-    r.dma = dma_stream(d->dma, d->stream);
+  if (Dma d = VR_UART_RX_DMA ? dma_take(stm32::kDmaUart, bus_.port, 0) : Dma{nullptr, 0}) {
+#if defined(VR_STM32_V2_IP)
+    dma_start(d, &u->RDR, const_cast<uint8_t*>(r.buf), VR_UART_RX_BUFFER, true, true);
+#else
+    dma_start(d, &u->DR, const_cast<uint8_t*>(r.buf), VR_UART_RX_BUFFER, true, true);
+#endif
+    r.left = dma_left(d);
     u->CR3 |= USART_CR3_DMAR;
     g_ring[s] = &r;
     return Err::Ok;
   }
-#endif
   g_ring[s] = &r;
 #if defined(STM32G0)
   IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : USART3_4_LPUART1_IRQn;

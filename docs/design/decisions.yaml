@@ -590,3 +590,12 @@ decisions:
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_STM32_V2_IP"}
       - grep: {paths: [src/verino_watchdog.h], pattern: "L4: no POR flag"}
       - file: {path: examples/can/sim/scenario-l476.yaml}
+  - id: D-064
+    title: "SPI and UART receive use DMA on STM32F1, G0 and L4 too: one polled interface over two controllers, F4 streams and the channel DMA (F1 fixed requests, L4 CSELR, G0 DMAMUX to any free channel); routes generated from stm32-data (channel 0 = any channel on DMAMUX parts). vr::AnalogStream stays F4-only (its ADC trigger and DMA setup are F4 code)"
+    since: "0.4"
+    phase: C
+    checks:
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_STM32_CHANNEL_DMA"}
+      - grep: {paths: [src/backends/stm32_af_g071.h], pattern: "DMAMUX request 16"}
+      - grep: {paths: [src/backends/stm32_af_f103.h], pattern: "SPI1 RX DMA1 channel 2"}
+      - grep: {paths: [tools/update_stm32_af.py], pattern: "any channel of DMA1"}

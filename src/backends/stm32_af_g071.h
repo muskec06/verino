@@ -171,20 +171,33 @@ constexpr TimBus kTimBus[] = {
     {16, 1},
     {17, 1},
 };
-// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream and the
-// request (channel select of the stream).
+// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream (F4, 0..7) or
+// channel (1..7; 0: any channel, DMAMUX) and the request (F4 channel select, L4 CSELR, G0 DMAMUX id; F1: 0).
 // One table per peripheral kind, so a program links only the routes it uses.
 struct DmaRoute { uint8_t kind, num, dir, dma, stream, request; };
 constexpr DmaRoute kDmaI2c[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {1, 1, 0, 1, 0, 10},  // I2C1 RX DMA1 any channel, DMAMUX request 10
+    {1, 1, 1, 1, 0, 11},  // I2C1 TX DMA1 any channel, DMAMUX request 11
+    {1, 2, 0, 1, 0, 12},  // I2C2 RX DMA1 any channel, DMAMUX request 12
+    {1, 2, 1, 1, 0, 13},  // I2C2 TX DMA1 any channel, DMAMUX request 13
 };
 constexpr DmaRoute kDmaSpi[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {2, 1, 0, 1, 0, 16},  // SPI1 RX DMA1 any channel, DMAMUX request 16
+    {2, 1, 1, 1, 0, 17},  // SPI1 TX DMA1 any channel, DMAMUX request 17
+    {2, 2, 0, 1, 0, 18},  // SPI2 RX DMA1 any channel, DMAMUX request 18
+    {2, 2, 1, 1, 0, 19},  // SPI2 TX DMA1 any channel, DMAMUX request 19
 };
 constexpr DmaRoute kDmaUart[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {3, 1, 0, 1, 0, 50},  // USART1 RX DMA1 any channel, DMAMUX request 50
+    {3, 1, 1, 1, 0, 51},  // USART1 TX DMA1 any channel, DMAMUX request 51
+    {3, 2, 0, 1, 0, 52},  // USART2 RX DMA1 any channel, DMAMUX request 52
+    {3, 2, 1, 1, 0, 53},  // USART2 TX DMA1 any channel, DMAMUX request 53
+    {3, 3, 0, 1, 0, 54},  // USART3 RX DMA1 any channel, DMAMUX request 54
+    {3, 3, 1, 1, 0, 55},  // USART3 TX DMA1 any channel, DMAMUX request 55
+    {3, 4, 0, 1, 0, 56},  // USART4 RX DMA1 any channel, DMAMUX request 56
+    {3, 4, 1, 1, 0, 57},  // USART4 TX DMA1 any channel, DMAMUX request 57
 };
 constexpr DmaRoute kDmaAdc[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {4, 1, 0, 1, 0, 5},   // ADC1 RX DMA1 any channel, DMAMUX request 5
 };
 }  // namespace verino::stm32

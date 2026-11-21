@@ -277,6 +277,13 @@
   generated L476 platform (S2-23): button, watchdog, modbus, can and the accel, spi, pwm-hz spikes, all with twins.
   L432KC builds only (its 32-pin board needs its own pins). Not on L4 yet: DMA, settings (page flash), sleep;
   `vr::AnalogIn` not checked in the simulator (Renode has no L4 ADC model).
+- [x] **C-38 DMA on STM32F1, G0 and L4.** Done 2026-11-21 (D-064). SPI transfers of 32 bytes or more and UART
+  receive run by DMA on every stand-alone family. One polled interface (`dma_take`, `dma_start`, `dma_state`,
+  `dma_left`, `dma_stop`) over F4 streams and the channel DMA; the channel is selected in CSELR (L4), routed by
+  DMAMUX (G0: any free DMA1 channel) or fixed (F1). Route tables regenerated from stm32-data. Checked in Tezgah
+  on generated F103, G071 and L476 platforms with its new channel-DMA model (S2-24): the spi spike (4 KiB read)
+  and modbus (UART receive), with twins; both fail with the DMA model taken out, so they do use DMA. Not yet:
+  `vr::AnalogStream` outside F4, I2C by DMA (no family uses it).
 
 ## Not in Verino
 

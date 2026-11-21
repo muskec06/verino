@@ -113,21 +113,32 @@ constexpr TimBus kTimBus[] = {
     {3, 1},
     {4, 1},
 };
-// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream and the
-// request (channel select of the stream).
+// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream (F4, 0..7) or
+// channel (1..7; 0: any channel, DMAMUX) and the request (F4 channel select, L4 CSELR, G0 DMAMUX id; F1: 0).
 // One table per peripheral kind, so a program links only the routes it uses.
 struct DmaRoute { uint8_t kind, num, dir, dma, stream, request; };
 constexpr DmaRoute kDmaI2c[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {1, 1, 0, 1, 7, 0},   // I2C1 RX DMA1 channel 7
+    {1, 1, 1, 1, 6, 0},   // I2C1 TX DMA1 channel 6
+    {1, 2, 0, 1, 5, 0},   // I2C2 RX DMA1 channel 5
+    {1, 2, 1, 1, 4, 0},   // I2C2 TX DMA1 channel 4
 };
 constexpr DmaRoute kDmaSpi[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {2, 1, 0, 1, 2, 0},   // SPI1 RX DMA1 channel 2
+    {2, 1, 1, 1, 3, 0},   // SPI1 TX DMA1 channel 3
+    {2, 2, 0, 1, 4, 0},   // SPI2 RX DMA1 channel 4
+    {2, 2, 1, 1, 5, 0},   // SPI2 TX DMA1 channel 5
 };
 constexpr DmaRoute kDmaUart[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {3, 1, 0, 1, 5, 0},   // USART1 RX DMA1 channel 5
+    {3, 1, 1, 1, 4, 0},   // USART1 TX DMA1 channel 4
+    {3, 2, 0, 1, 6, 0},   // USART2 RX DMA1 channel 6
+    {3, 2, 1, 1, 7, 0},   // USART2 TX DMA1 channel 7
+    {3, 3, 0, 1, 3, 0},   // USART3 RX DMA1 channel 3
+    {3, 3, 1, 1, 2, 0},   // USART3 TX DMA1 channel 2
 };
 constexpr DmaRoute kDmaAdc[] = {
-    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)
+    {4, 1, 0, 1, 1, 0},   // ADC1 RX DMA1 channel 1
 };
 // STM32F1: AFIO_MAPR field of each remappable peripheral (kind and num as above, bit, width). For these
 // the af column of the tables above is the mask of remap values that put the pin on the peripheral.

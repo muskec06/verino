@@ -4,8 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- SPI (transfers of 32 bytes or more) and UART receive use DMA on STM32F1, STM32G0 and STM32L4 too, as on STM32F4:
+  no gaps between SPI bytes at high clocks, no interrupt per received byte. `vr::AnalogStream` stays STM32F4-only.
 - New stand-alone family STM32L4: STM32L476xx (Nucleo-L476RG) and STM32L432xx (Nucleo-L432KC) at 80 MHz, with the L4
-  ADC, UART4/5 and TIM15..17; no DMA, settings or sleep there yet. Seven examples and spikes run on the L476 in Tezgah.
+  ADC, UART4/5 and TIM15..17; no settings or sleep there yet. Seven examples and spikes run on the L476 in Tezgah.
 - Fix: on STM32L4 (no POR flag) `vr::reset_reason()` called a power-on a brownout; it is now `Reset::PowerOn`.
 - New stand-alone lines STM32F401xC/xE (Nucleo-F401RE, BlackPill F401CC, 84 MHz): the F411 backend code, settings and sleep included. The button,
   watchdog and modbus examples run on it in Tezgah, on a platform made from stm32-data.

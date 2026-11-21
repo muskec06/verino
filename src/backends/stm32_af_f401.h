@@ -118,8 +118,8 @@ constexpr TimBus kTimBus[] = {
     {10, 2},
     {11, 2},
 };
-// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream and the
-// request (channel select of the stream).
+// DMA routes: kind as above, dir 0 RX (peripheral to memory) / 1 TX, controller, stream (F4, 0..7) or
+// channel (1..7; 0: any channel, DMAMUX) and the request (F4 channel select, L4 CSELR, G0 DMAMUX id; F1: 0).
 // One table per peripheral kind, so a program links only the routes it uses.
 struct DmaRoute { uint8_t kind, num, dir, dma, stream, request; };
 constexpr DmaRoute kDmaI2c[] = {
