@@ -245,6 +245,9 @@
     can, settings and net_http, all passing with their twins on Tezgah S2-18's QEMU esp32s3 machine. No Verino
     code change was needed: the S3 backend paths already existed; the work was in the simulator. Examples that
     need I2C, SPI, LEDC or RMT stay ESP32-only in simulation until QEMU's S3 has those models.
+  - C-33b, done 2026-11-21: Tezgah S2-19 adds the S3's I2C, GP-SPI (with GDMA) and LEDC. Verino's I2C (LIS3DH
+    with its interrupt), SPI (W25Q32 + MCP3008, DMA reads) and `Pwm::set_hz` pass on esp32s3 in Tezgah's
+    accel, spi and pwm-hz spikes, again without Verino changes. RMT and ADC readings remain ESP32-only.
 
 ## Not in Verino
 
