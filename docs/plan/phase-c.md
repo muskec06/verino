@@ -132,7 +132,9 @@
     needed), clock tree restored, HAL tick moved on by the RTC time slept; `deep()` = STANDBY (RTC or PA0
     rising), `reason()` from PWR_CSR SBF. No `VR_KEEP` on F4 parts without backup SRAM (compile error pointing
     to vr::Settings); not with FreeRTOS (Err::Busy). Checked on Renode (Tezgah `spikes/stm32-sleep`): timer
-    500 ms, two button wake-ups, millis() right within the RTC's 4 ms steps. STANDBY is build-checked only.
+    500 ms, two button wake-ups, millis() right within the RTC's 4 ms steps. STANDBY checked on Renode since
+    2026-11-21 (Tezgah's PWR model): 800 ms by the RTC timer and by a rising PA0, `reason()` timer / pin after
+    each restart.
 - [x] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
   - Done 2026-11-20: `esp32-c3-devkitm-1` (C3FN4, GPIO11 = VDD_SPI) and `esp32-c6-devkitc-1` (WROOM-1, flash
     24-30) from Espressif's user guides: RGB LED GPIO8, BOOT GPIO9, console and USB pins taken; SPI2 preferred
