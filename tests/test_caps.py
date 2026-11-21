@@ -50,9 +50,11 @@ def test_stm32_backend_matches_the_f411_timers():
     timers = {t["num"]: t for t in CAPS["stm32f411re"]["timers"]}
     m = re.search(r"bool tim_32bit\(uint8_t n\) \{ return (.*?); \}", src)
     assert {int(x) for x in re.findall(r"n == (\d+)", m.group(1))} == {n for n, t in timers.items() if t["bits"] == 32}
+    g0 = {int(n) for n in re.findall(r"\{(\d+), 1\},", (STM32.parent / "stm32_af_g071.h").read_text().split("kTimBus")[1])}
     pwm, counter, encoder, timer = orders(src)
-    for o in (pwm, counter, encoder, timer):
-        assert set(o) <= set(timers) and len(o) == len(set(o))
+    for o in (pwm, counter, encoder, timer):   # the lists serve every stand-alone chip: missing timers are skipped
+        assert set(o) <= set(timers) | g0 and len(o) == len(set(o))
+    pwm, counter, encoder, timer = ([n for n in o if n in timers] for o in (pwm, counter, encoder, timer))
     assert set(pwm) == {n for n, t in timers.items() if t["channels"]}                 # every timer with outputs
     assert all(timers[n]["channels"] >= 2 for n in counter)                              # slave mode: CH1/CH2 inputs
     assert all(timers[n]["channels"] >= 2 and timers[n]["block"] != "TIM_2CH" for n in encoder)   # encoder mode

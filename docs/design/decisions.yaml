@@ -552,3 +552,12 @@ decisions:
       - grep: {paths: [chipdata/families.json], pattern: "nucleo_f446re"}
       - file: {path: tests/native/test/test_can/test_main.cpp}
       - file: {path: examples/can/sim/scenario-f446.yaml}
+  - id: D-060
+    title: "STM32G071xx joins stand-alone mode (Nucleo-G071RB): the same backend file, with STM32G0 differences under #if defined(STM32G0) (IOPENR, one APB, I2C TIMINGR, USART ISR/RDR, the G0 ADC, EXTI pending per edge); 64 MHz from HSI16 and the PLL; no DMA on G0 yet, so SPI runs polled, UART receive by interrupt and vr::AnalogStream is refused; settings and sleep stay STM32F4-only"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/backends/stm32_af_g071.h}
+      - grep: {paths: [chipdata/families.json], pattern: "STM32G071xx"}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "EXTI4_15_IRQHandler"}
+      - file: {path: examples/button/sim/scenario-g071.yaml}

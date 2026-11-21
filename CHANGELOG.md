@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- New stand-alone line STM32G071xx (Nucleo-G071RB, 64 MHz): pins, I2C, SPI, UART with receive, PWM and `set_hz`, timers, EXTI, watchdog and ADC without a CubeMX project. No DMA on G0 yet (`vr::AnalogStream` returns `Err::Invalid`); settings and sleep stay STM32F4-only. The button, watchdog and modbus examples run on it in Tezgah.
 - ESP32-S3 simulation: watchdog, button, can, settings and net_http examples have `esp32s3` environments and Tezgah scenarios.
 - `verino_can.h`: `vr::Can` (classic CAN, filter, receive queue) on ESP32 (TWAI) and STM32 bxCAN; new stand-alone board Nucleo-F446RE (STM32F446xx). `examples/can` runs in Tezgah on both.
 - `verino_fs.h`: files on an SD card in SPI mode, `vr::fs::SdCard` and `vr::fs::File` over FatFs (8.3 names) on ESP32, STM32 and native. `examples/sdlog` runs in Tezgah on both families.

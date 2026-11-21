@@ -248,6 +248,13 @@
   - C-33b, done 2026-11-21: Tezgah S2-19 adds the S3's I2C, GP-SPI (with GDMA) and LEDC. Verino's I2C (LIS3DH
     with its interrupt), SPI (W25Q32 + MCP3008, DMA reads) and `Pwm::set_hz` pass on esp32s3 in Tezgah's
     accel, spi and pwm-hz spikes, again without Verino changes. RMT and ADC readings remain ESP32-only.
+- [x] **C-34 STM32G071 in stand-alone mode.** Done 2026-11-21 (D-060). Nucleo-G071RB builds without a `.ioc`:
+  AF table from stm32-data (`tools/update_stm32_af.py` now reads selectable kernel clocks and writes a
+  placeholder row for DMAMUX parts), 64 MHz clock tree, G0 paths in `stm32cube.cpp`. Checked in Tezgah S2-20
+  (Renode stm32g0.repl with Tezgah's RCC, EXTI and IWDG): button, watchdog and modbus examples, and the accel
+  (I2C + interrupt), spi and pwm-hz spikes, all with twins; `tests/families` builds it. Not on G0 yet: DMA
+  (SPI DMA, UART DMA receive, `vr::AnalogStream`), settings and sleep; `vr::AnalogIn` builds but is not checked
+  in the simulator. Next: STM32F103 (Blue Pill), whose GPIO and AF model differ from F4/G0.
 
 ## Not in Verino
 

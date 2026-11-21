@@ -64,7 +64,10 @@ def timer_buses(chip: dict) -> dict:
     out = {}
     for p in chip["cores"][0]["peripherals"]:
         m = re.fullmatch(r"TIM(\d+)", p["name"])
-        clk = p.get("rcc", {}).get("kernel_clock") or p.get("rcc", {}).get("bus_clock", "")
+        rcc = p.get("rcc", {})
+        clk = rcc.get("kernel_clock")
+        if not isinstance(clk, str):   # a selectable kernel clock (G0 TIM1: CCIPR.TIM1SEL): its bus
+            clk = rcc.get("bus_clock", "")
         if m and re.fullmatch(r"PCLK[12](_TIM)?", clk):
             out[int(m.group(1))] = int(clk[4])
     return out
@@ -132,6 +135,8 @@ def main() -> None:
               "struct DmaRoute { uint8_t kind, num, dir, dma, stream, request; };"]
     for name, kind in (("kDmaI2c", 1), ("kDmaSpi", 2), ("kDmaUart", 3), ("kDmaAdc", 4)):
         lines.append(f"constexpr DmaRoute {name}[] = {{")
+        if not any(x[0] == kind for x in dma):
+            lines.append("    {0, 0, 0, 0, 0, 0},     // none (DMAMUX parts: the backend does not use DMA)")
         for k, n, d, ctl, st, req in sorted(x for x in dma if x[0] == kind):
             lines.append(f"    {{{k}, {n}, {d}, {ctl}, {st}, {req}}},".ljust(26) + f"// {kind_name[k]}{n} {'TX' if d else 'RX'} DMA{ctl} stream {st} channel {req}")
         lines.append("};")
