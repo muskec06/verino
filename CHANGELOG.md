@@ -5,6 +5,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## Unreleased
 
 - `verino_mqtt.h`: `vr::net::Mqtt`, an MQTT 3.1.1 client (QoS 0/1, last will, keep-alive) over `vr::net::Tcp` that runs on ESP32, STM32 + W5500 and native. `examples/net_mqtt` uses it and runs on BlackPill + W5500 too.
+- `vr::net::Mqtt` on slow links: a pause inside a packet ends the connection only after `io_timeout_ms` without a byte (default 5 s); a broker that falls silent is found within 1.5 keep-alives even while the app keeps publishing.
 - Fixed: `vr::net::Tcp::available()` was always 0 on ESP32 (lwIP has no FIONREAD in ESP-IDF's default configuration).
 - `vr::net` on STM32 over a WIZnet W5500 Ethernet module on SPI: `vr::net::begin(vr::net::W5500{spi, cs})`, DHCP (with lease renewal), DNS, SNTP, `time()` / `gettimeofday()`, link changes through `on_change`. `vr::net::Tcp`, `vr::net::Udp` and `vr::net::resolve()` work the same on ESP32, STM32 and native. `examples/net_http` (now over `Tcp`) and `examples/net_time` run on BlackPill + W5500 too, checked in Tezgah's W5500 model.
 - `vr::Pwm::set_hz()`: change a PWM timer's frequency at run time (channels on that timer move together, each keeps its duty). Arduino layer: `tone()` / `noTone()`.

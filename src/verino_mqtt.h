@@ -7,7 +7,7 @@
 //
 // What it does: CONNECT (client id, keep-alive, clean session, user/password, last will), PUBLISH QoS 0 and 1
 // (QoS 1 waits for PUBACK), SUBSCRIBE QoS 0/1 (waits for SUBACK), incoming PUBLISH QoS 0/1 (PUBACK sent)
-// to one handler, PINGREQ when idle for half the keep-alive. No QoS 2, no TLS (on ESP32, ESP-IDF's esp-mqtt
+// to one handler, PINGREQ when idle (see poll()). No QoS 2, no TLS (on ESP32, ESP-IDF's esp-mqtt
 // does both over Wi-Fi). No background task: call poll() in the loop; it reads what came and keeps the
 // connection alive. After a lost connection connected() is false: call connect() again.
 //
@@ -35,6 +35,7 @@ struct MqttOptions {
   const char* will_payload = "";
   bool will_retain = false;
   bool clean_session = true;
+  uint32_t io_timeout_ms = 5000;     // inside one packet: how long without a byte before the link counts as lost
 };
 
 class Mqtt {
@@ -55,6 +56,7 @@ class Mqtt {
     if (up_) return Err::Busy;
     if (Err e = tcp_.connect(host, port, timeout_ms); e != Err::Ok) return e;
     keep_ms_ = uint32_t(opt.keep_alive_s) * 1000;
+    io_ms_ = opt.io_timeout_ms ? opt.io_timeout_ms : 5000;
     char id[24];
     const char* cid = opt.client_id;
     if (!cid) {
@@ -138,14 +140,17 @@ class Mqtt {
     while (up_ && tcp_.available()) {
       uint8_t type;
       size_t n;
-      if (!receive(&type, &n, 1000)) return fail(Err::Timeout);
+      if (!receive(&type, &n, io_ms_)) return fail(Err::Timeout);
       handle(type, n);
     }
     if (up_ && !tcp_.connected()) return fail(Err::Timeout);
     const uint32_t now = millis();
     if (up_ && keep_ms_) {
+      // A ping when we sent nothing for half the keep-alive (MQTT's rule), and also when the broker said
+      // nothing for a whole keep-alive: an app that publishes often would otherwise never ping, and a link
+      // that died without a reset would only show after TCP gives up (minutes on lwIP).
       if (ping_out_ && now - last_rx_ > keep_ms_ + keep_ms_ / 2) return fail(Err::Timeout);
-      if (!ping_out_ && now - last_tx_ >= keep_ms_ / 2) {
+      if (!ping_out_ && (now - last_tx_ >= keep_ms_ / 2 || now - last_rx_ >= keep_ms_)) {
         if (!send(0xC0, 0)) return fail(Err::Timeout);
         ping_out_ = true;
       }
@@ -217,16 +222,19 @@ class Mqtt {
     return true;
   }
 
-  bool read_exact(uint8_t* p, size_t n, uint32_t timeout_ms) {
-    const uint32_t t0 = millis();
+  // n bytes; false when the connection broke or no byte came for idle_ms (the wait starts again with each
+  // piece, so a slow link that keeps moving is not cut off).
+  bool read_exact(uint8_t* p, size_t n, uint32_t idle_ms) {
+    uint32_t t0 = millis();
     while (n) {
       const size_t k = tcp_.read(p, n, 10);
       if (k) {
         p += k;
         n -= k;
+        t0 = millis();
         continue;
       }
-      if (!tcp_.connected() || millis() - t0 >= timeout_ms) return false;
+      if (!tcp_.connected() || millis() - t0 >= idle_ms) return false;
     }
     return true;
   }
@@ -238,16 +246,16 @@ class Mqtt {
     size_t len = 0;
     for (int shift = 0, i = 0;; shift += 7, ++i) {
       uint8_t b;
-      if (i == 4 || !read_exact(&b, 1, 1000)) return false;
+      if (i == 4 || !read_exact(&b, 1, io_ms_)) return false;
       len |= size_t(b & 0x7F) << shift;
       if (!(b & 0x80)) break;
     }
     const size_t keep = len < VR_MQTT_BUFFER ? len : VR_MQTT_BUFFER;
-    if (!read_exact(buf_, keep, 2000)) return false;
+    if (!read_exact(buf_, keep, io_ms_)) return false;
     for (size_t left = len - keep; left;) {   // too long for the buffer: drop the rest
       uint8_t sink[32];
       const size_t k = left < sizeof(sink) ? left : sizeof(sink);
-      if (!read_exact(sink, k, 2000)) return false;
+      if (!read_exact(sink, k, io_ms_)) return false;
       left -= k;
     }
     *n = len;
@@ -318,7 +326,7 @@ class Mqtt {
 
   Tcp tcp_;
   bool up_ = false, ping_out_ = false;
-  uint32_t keep_ms_ = 0, last_tx_ = 0, last_rx_ = 0;
+  uint32_t keep_ms_ = 0, io_ms_ = 5000, last_tx_ = 0, last_rx_ = 0;
   uint16_t id_ = 0;
   Handler handler_ = nullptr;
   HandlerCtx handler_ctx_ = nullptr;

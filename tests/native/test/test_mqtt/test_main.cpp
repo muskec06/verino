@@ -183,11 +183,87 @@ void test_broker_gone_is_noticed() {
   close(g_listen);
 }
 
+void test_slow_link_keeps_the_connection() {
+  vr::net::begin({"ssid", "pw"});
+  start_listener();
+  std::thread broker([&] {
+    int fd = accept(g_listen, nullptr, nullptr);
+    std::string b;
+    read_packet(fd, &b);
+    send_raw(fd, std::string("\x20\x02\x00\x00", 4));
+    const std::string p = publish_pkt("dev/cmd", "a slow message", 0, 0);
+    for (size_t i = 0; i < p.size(); i += 6) {   // pieces with pauses longer than the old 2 s budget in total
+      send_raw(fd, p.substr(i, 6));
+      usleep(400000);
+    }
+    read_packet(fd, &b);   // DISCONNECT
+    close(fd);
+  });
+  vr::net::Mqtt m;
+  m.on_message(on_msg);
+  vr::net::Mqtt::Options opt;
+  opt.io_timeout_ms = 1000;   // no byte for 1 s: lost; each 0.4 s pause is fine
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(m.connect("127.0.0.1", g_port, opt, 2000)));
+  for (int i = 0; i < 400 && g_messages == 0 && m.connected(); ++i) {
+    m.poll();
+    usleep(5000);
+  }
+  TEST_ASSERT_TRUE(m.connected());
+  TEST_ASSERT_EQUAL_STRING("a slow message", g_payload.c_str());
+  m.disconnect();
+  broker.join();
+  close(g_listen);
+}
+
+void test_silent_broker_is_found_while_publishing() {
+  vr::net::begin({"ssid", "pw"});
+  start_listener();
+  volatile bool done = false;
+  int pings = 0;
+  std::thread broker([&] {
+    int fd = accept(g_listen, nullptr, nullptr);
+    std::string b;
+    read_packet(fd, &b);
+    send_raw(fd, std::string("\x20\x02\x00\x00", 4));
+    timeval tv{0, 100000};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    std::string all;
+    while (!done) {   // reads everything, answers nothing (no PINGRESP): a link that died quietly
+      char chunk[256];
+      const ssize_t k = recv(fd, chunk, sizeof(chunk), 0);
+      if (k > 0) all.append(chunk, size_t(k));
+    }
+    for (size_t at = all.find("\xC0\x00", 0, 2); at != std::string::npos; at = all.find("\xC0\x00", at + 2, 2)) ++pings;
+    close(fd);
+  });
+  vr::net::Mqtt m;
+  vr::net::Mqtt::Options opt;
+  opt.keep_alive_s = 2;
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(m.connect("127.0.0.1", g_port, opt, 2000)));
+  vr::Err e = vr::Err::Ok;
+  uint32_t t0 = vr::millis(), lost_after = 0;
+  for (int i = 0; i < 100 && e == vr::Err::Ok; ++i) {
+    m.publish("dev/count", "1");   // every 200 ms: sending alone never needs a ping
+    vr::native::advance_ms(200);
+    e = m.poll();
+    lost_after = vr::millis() - t0;
+  }
+  done = true;
+  broker.join();
+  close(g_listen);
+  TEST_ASSERT_EQUAL(int(vr::Err::Timeout), int(e));
+  TEST_ASSERT_FALSE(m.connected());
+  TEST_ASSERT_GREATER_OR_EQUAL(1, pings);
+  TEST_ASSERT_LESS_THAN_UINT32(5000, lost_after);   // ping after 2 s of silence, given up 3 s after the last answer
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_needs_the_network_and_a_broker);
   RUN_TEST(test_connect_subscribe_publish_receive);
   RUN_TEST(test_refused_connection);
   RUN_TEST(test_broker_gone_is_noticed);
+  RUN_TEST(test_slow_link_keeps_the_connection);
+  RUN_TEST(test_silent_broker_is_found_while_publishing);
   return UNITY_END();
 }

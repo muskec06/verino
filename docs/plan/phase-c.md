@@ -165,7 +165,11 @@
     (reconnects every 3 s, last will "offline"): ESP32 and BlackPill+W5500 scenarios with twins against
     Tezgah's broker. BlackPill: 17 KB flash with DHCP, DNS, SNTP and MQTT. Found on the way: lwIP in ESP-IDF
     has no FIONREAD (CONFIG_LWIP_SO_RCVBUF off), so `Tcp::available()` peeks there; native Tcp/Udp waits
-    move the simulated clock by the time really waited. Not yet: QoS 2, TLS, unsubscribe.
+    move the simulated clock by the time really waited. Slow links (2026-11-21): the wait inside a packet is
+    "no byte for `io_timeout_ms`" (default 5 s) instead of a fixed 2 s in total, and a ping also goes out after a
+    keep-alive without a word from the broker, so a link that dies quietly is found within 1.5 keep-alives
+    even while the app publishes (native tests for both). Not yet: QoS 2, TLS, unsubscribe, a poll() that
+    never blocks on a packet that is still arriving.
 - [ ] **C-26 W5500 on ESP32 through ESP-IDF's driver (esp_eth, MACRAW).** ESP-IDF's whole network stack (esp-mqtt,
   HTTPS, OTA) over a W5500, as over Wi-Fi. Needs MACRAW in Tezgah's W5500 model and a frame path to the
   services (Tezgah).
