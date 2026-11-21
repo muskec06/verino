@@ -143,6 +143,17 @@
 - [x] **C-23 Arduino layer fixes.** `noInterrupts`/`interrupts` and `yield` were empty (a library guarding shared
   data was silently unguarded); `attachInterrupt`/`detachInterrupt` added; exception decoder and monitor speed in
   the templates. Native test `test_arduino_core`.
+- [x] **C-24 `vr::net` on STM32 over a W5500.** Wired Ethernet with a WIZnet W5500 on SPI (the chip runs TCP/IP);
+  portable `vr::net::Tcp` / `Udp` / `resolve()` on every target.
+  - Done 2026-11-21 (D-051): `backends/stm32_net.ipp`, header-only: `begin(W5500{spi, cs})` (MAC from the chip's
+    unique ID, link wait, DHCP with renewal at half the lease), DNS A query, SNTP into the wall clock that
+    newlib's `_gettimeofday` reads (`time()`, `gmtime_r`), link changes and the hourly SNTP query looked after in
+    `up()` and the socket calls (no task). `Tcp`/`Udp` over BSD sockets (`backends/bsd_sockets.ipp`) on ESP32
+    (lwIP) and native. `examples/net_http` (now over `Tcp`, no `esp_http_client`) and `examples/net_time` run
+    unchanged on ESP32 and BlackPill+W5500 apart from the `begin()` line: Tezgah S2-08 scenarios with twins
+    (DHCP 10.0.2.15, HTTP 200, cable out/in with `on_change`; DNS + SNTP + `time()`). net_http on BlackPill:
+    15.5 KB flash. Native tests for Tcp/Udp/resolve on host sockets. Not yet: static address, LISTEN (server
+    sockets), the INTn pin, W5500 on ESP32 (ESP-IDF has a driver).
 
 ## Not in Verino
 

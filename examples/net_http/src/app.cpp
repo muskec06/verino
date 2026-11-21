@@ -1,49 +1,82 @@
-// Network example: bring the network up with one call, then use ESP-IDF's HTTP client as usual.
-// On hardware that is Wi-Fi; in the simulator it is the emulated Ethernet. The code below does not change.
+// Network example: bring the network up with one call, then an HTTP GET over vr::net::Tcp every 5 s.
+// The same code on ESP32 (Wi-Fi on hardware, the emulated Ethernet in the simulator) and on STM32 with a
+// W5500 Ethernet module on SPI1; only the begin() line differs.
 #include <verino.h>
 #include <verino_net.h>
 
-#include "esp_http_client.h"
+#include <cstring>
 
 #ifndef VR_WIFI_SSID
 #define VR_WIFI_SSID ""
 #define VR_WIFI_PASSWORD ""
 #endif
+#ifndef NET_HOST
+#define NET_HOST "10.0.2.100"
+#endif
+#ifndef NET_PORT
+#define NET_PORT 80
+#endif
+#ifndef NET_PATH
+#define NET_PATH "/hello"
+#endif
 
 namespace {
 volatile bool g_changed = false;
 
-void get(const char* url) {
-  char body[64] = {};
-  esp_http_client_config_t cfg = {};
-  cfg.url = url;
-  cfg.timeout_ms = 3000;
-  esp_http_client_handle_t c = esp_http_client_init(&cfg);
-  if (esp_http_client_open(c, 0) != ESP_OK) {
-    vr::log::error("NET http %s: cannot connect", url);
-  } else {
-    esp_http_client_fetch_headers(c);
-    int n = esp_http_client_read(c, body, sizeof(body) - 1);
-    if (n > 0 && body[n - 1] == '\n') body[n - 1] = 0;
-    vr::log::info("NET http %d %s", esp_http_client_get_status_code(c), body);
+#if VR_NET_W5500
+// W5500 module: SCK PA5, MISO PA6, MOSI PA7, CS PA4 (BlackPill). No reset pin wired.
+vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};
+constexpr vr::PinId kEthCs = 0 * 16 + 4;
+#endif
+
+// GET NET_PATH; logs "NET http <status> <first body line>".
+void get() {
+  vr::net::Tcp tcp;
+  if (tcp.connect(NET_HOST, NET_PORT, 3000) != vr::Err::Ok) {
+    vr::log::error("NET http %s:%d: cannot connect", NET_HOST, NET_PORT);
+    return;
   }
-  esp_http_client_cleanup(c);
+  char req[128];
+  vr::format(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", NET_PATH, NET_HOST);
+  tcp.write(req);
+  static char reply[512];
+  size_t n = 0;
+  const uint32_t t0 = vr::millis();
+  while (n < sizeof(reply) - 1 && tcp.connected() && vr::millis() - t0 < 3000) {
+    n += tcp.read(reply + n, sizeof(reply) - 1 - n, 100);
+  }
+  reply[n] = 0;
+  int status = 0;   // "HTTP/1.1 200 OK"
+  for (const char* p = strchr(reply, ' '); p && *++p >= '0' && *p <= '9';) status = status * 10 + (*p - '0');
+  const char* body = strstr(reply, "\r\n\r\n");
+  body = body ? body + 4 : "";
+  char line[64];
+  size_t k = strcspn(body, "\r\n");
+  k = k < sizeof(line) - 1 ? k : sizeof(line) - 1;
+  memcpy(line, body, k);
+  line[k] = 0;
+  vr::log::info("NET http %d %s", status, line);
 }
 }  // namespace
 
 VR_APP() {
   vr::net::on_change([](bool) { g_changed = true; });
+#if VR_NET_W5500
+  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("NET no network");
+#else
   if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
+#endif
   g_changed = false;   // the first "up" came during begin()
   vr::log::info("NET up %s via %s", vr::net::ip(), vr::net::link());
-  get(NET_URL);
+  get();
   vr::Every every{5000};
   for (;;) {
+    const bool up = vr::net::up();   // on STM32 this also looks after the link and the DHCP lease
     if (g_changed) {
       g_changed = false;
-      vr::log::info("NET %s", vr::net::up() ? "back" : "lost");
+      vr::log::info("NET %s", up ? "back" : "lost");
     }
-    if (every && vr::net::up()) get(NET_URL);
+    if (every && up) get();
     vr::delay_ms(10);
   }
 }

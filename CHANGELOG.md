@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::net` on STM32 over a WIZnet W5500 Ethernet module on SPI: `vr::net::begin(vr::net::W5500{spi, cs})`, DHCP (with lease renewal), DNS, SNTP, `time()` / `gettimeofday()`, link changes through `on_change`. `vr::net::Tcp`, `vr::net::Udp` and `vr::net::resolve()` work the same on ESP32, STM32 and native. `examples/net_http` (now over `Tcp`) and `examples/net_time` run on BlackPill + W5500 too, checked in Tezgah's W5500 model.
 - `vr::Pwm::set_hz()`: change a PWM timer's frequency at run time (channels on that timer move together, each keeps its duty). Arduino layer: `tone()` / `noTone()`.
 - `vr::sleep` on STM32F4: `light()` in STOP mode (RTC wake-up timer, any pin), `deep()` in STANDBY (RTC, PA0).
 - `vr::Settings` on STM32F4: a power-loss-safe store in the last two flash sectors; `examples/settings` runs on BlackPill too.

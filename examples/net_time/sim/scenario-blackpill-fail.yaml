@@ -1,0 +1,23 @@
+# Negative twin: expects the clock 10 minutes later; must fail at step 4.
+# S2-08: network time on a BlackPill (STM32F411, Renode) with a W5500 on SPI1. Verino's DHCP, DNS and SNTP
+# clients talk to the runner through the W5500 model's UDP sockets; time() reads the clock that SNTP set.
+# Build first: pio run -e blackpill_f411ce
+board:
+  name: blackpill-net-time
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: eth, model: w5500, bus: spi1, cs: PA4}
+services:
+  dns: {names: [pool.ntp.org]}
+  sntp: {time: "2026-11-20T09:00:00Z"}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: "net: up 10\\.0\\.2\\.15 on ethernet \\(w5500\\)", within: 3s}
+  - expect: {uart: "net: time 17951652\\d\\d from pool\\.ntp\\.org", within: 1s, new: false}
+  - expect: {uart: "TIME 2026-11-20 09:00:0[1-2] UTC", within: 3s, new: false}   # every 2 s, from 2 s on
+  - expect: {uart: "TIME 2026-11-20 09:00:1[0-9] UTC", within: 3s}
+  - expect: {uart: "TIME 2026-11-20 09:00:0[5-6] UTC", within: 3s}

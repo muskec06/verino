@@ -1,4 +1,9 @@
-// vr::net on the native backend: the simulated link drives up(), ip() and on_change().
+// vr::net on the native backend: the simulated link drives up(), ip() and on_change(); Tcp and Udp run over
+// the host's sockets (bsd_sockets.ipp, shared with ESP32).
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <unity.h>
 #include <verino.h>
 #include <verino_native.h>
@@ -70,6 +75,75 @@ void test_sntp_time() {
   TEST_ASSERT_EQUAL_INT64(1795165202, vr::net::unix_time());
 }
 
+namespace {
+// A listening TCP socket on 127.0.0.1; returns its fd, the port in *port.
+int listener(uint16_t* port) {
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in sa{};
+  sa.sin_family = AF_INET;
+  sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  bind(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+  listen(fd, 1);
+  socklen_t len = sizeof(sa);
+  getsockname(fd, reinterpret_cast<sockaddr*>(&sa), &len);
+  *port = ntohs(sa.sin_port);
+  return fd;
+}
+}  // namespace
+
+void test_tcp_and_resolve_need_the_network() {
+  vr::net::Tcp tcp;
+  char ip[16];
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(tcp.connect("127.0.0.1", 80)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(vr::net::resolve("127.0.0.1", ip, sizeof(ip))));
+  vr::net::begin({"ssid", "pw"});
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(vr::net::resolve("127.0.0.1", ip, sizeof(ip))));
+  TEST_ASSERT_EQUAL_STRING("127.0.0.1", ip);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(vr::net::resolve("localhost", ip, sizeof(ip))));
+  TEST_ASSERT_EQUAL_STRING("127.0.0.1", ip);
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(vr::net::resolve("no-such-host.invalid", ip, sizeof(ip))));
+}
+
+void test_tcp_round_trip_and_close() {
+  vr::net::begin({"ssid", "pw"});
+  uint16_t port;
+  const int srv = listener(&port);
+  vr::net::Tcp tcp;
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(tcp.connect("127.0.0.1", port, 1000)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Busy), int(tcp.connect("127.0.0.1", port, 1000)));
+  const int peer = accept(srv, nullptr, nullptr);
+  TEST_ASSERT_EQUAL(4, int(tcp.write("ping")));
+  char got[8] = {};
+  TEST_ASSERT_EQUAL(4, int(recv(peer, got, sizeof(got), 0)));
+  TEST_ASSERT_EQUAL_STRING("ping", got);
+  TEST_ASSERT_EQUAL(0, int(tcp.read(got, sizeof(got))));   // nothing yet, no wait
+  send(peer, "pong", 4, 0);
+  close(peer);   // the server closes after its answer: the bytes are still there to read
+  char buf[8] = {};
+  TEST_ASSERT_EQUAL(4, int(tcp.read(buf, sizeof(buf), 1000)));
+  TEST_ASSERT_EQUAL_STRING("pong", buf);
+  TEST_ASSERT_FALSE(tcp.connected());
+  tcp.close();
+  close(srv);
+  TEST_ASSERT_EQUAL(int(vr::Err::Timeout), int(tcp.connect("127.0.0.1", port, 500)));   // nobody listens
+}
+
+void test_udp_round_trip() {
+  vr::net::begin({"ssid", "pw"});
+  vr::net::Udp a, b;
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(a.begin(0)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(b.begin(47123)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(a.send("127.0.0.1", 47123, "hello", 5)));
+  char buf[4] = {};
+  char from[16];
+  uint16_t from_port = 0;
+  TEST_ASSERT_EQUAL(4, int(b.receive(buf, sizeof(buf), 1000, from, &from_port)));   // cut to the buffer
+  TEST_ASSERT_EQUAL_MEMORY("hell", buf, 4);
+  TEST_ASSERT_EQUAL_STRING("127.0.0.1", from);
+  TEST_ASSERT_NOT_EQUAL(0, from_port);
+  TEST_ASSERT_EQUAL(0, int(b.receive(buf, sizeof(buf))));   // the rest of the datagram was dropped
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_begin_brings_the_link_up);
@@ -77,5 +151,8 @@ int main() {
   RUN_TEST(test_link_down_at_start_times_out_then_comes_up);
   RUN_TEST(test_no_callback_before_begin);
   RUN_TEST(test_sntp_time);
+  RUN_TEST(test_tcp_and_resolve_need_the_network);
+  RUN_TEST(test_tcp_round_trip_and_close);
+  RUN_TEST(test_udp_round_trip);
   return UNITY_END();
 }

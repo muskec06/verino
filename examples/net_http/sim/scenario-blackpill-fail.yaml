@@ -1,0 +1,32 @@
+# Negative twin: expects a 404 after the cable comes back; must fail at step 11.
+# S2-08: the same app on a BlackPill (STM32F411, Renode) with a W5500 Ethernet module on SPI1. The W5500 model
+# runs DHCP against the runner (10.0.2.15, like QEMU's slirp) and carries the TCP connection to the scenario's
+# http service. Build first: pio run -e blackpill_f411ce
+board:
+  name: blackpill-net-http
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: eth, model: w5500, bus: spi1, cs: PA4}
+services:
+  http:
+    routes:
+      - {method: GET, path: /hello, body: "hello from the host\n"}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 3s}
+  - expect: {uart: 'NET up 10\.0\.2\.15 via ethernet \(w5500\)', within: 100ms, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 2s, new: false}
+  - expect: {uart: 'NET http 200 hello from the host', within: 1s, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 6s}   # the next request, 5 s later
+  - at: 7s
+    link: down                                                    # the cable out: PHYCFGR.LNK reads 0
+  - expect: {uart: 'net: link down', within: 200ms}
+  - expect: {uart: 'NET lost', within: 100ms, new: false}
+  - at: 9s
+    link: up
+  - expect: {uart: 'NET back', within: 200ms}
+  - expect: {uart: 'NET http 404', within: 6s}

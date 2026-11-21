@@ -461,3 +461,14 @@ decisions:
       - absent: {paths: ["src/**/*.cpp"], pattern: "esp_wifi\\.h|esp_eth\\.h"}
       - file: {path: tests/native/test/test_net/test_main.cpp}
       - file: {path: examples/net_http/sim/scenario.yaml}
+  - id: D-051
+    title: "Network on STM32: a WIZnet W5500 on SPI (hardware TCP/IP, 8 sockets) instead of lwIP on the MCU; Verino adds DHCP, DNS and SNTP in a header-only backend with no task (looked after in up() and the socket calls). vr::net::Tcp, Udp and resolve() are the same on every target: W5500 sockets on STM32, BSD sockets on ESP32 (lwIP) and native"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/backends/stm32_net.ipp}
+      - file: {path: src/backends/bsd_sockets.ipp}
+      - grep: {paths: [src/verino_net.h], pattern: "class Tcp"}
+      - absent: {paths: ["src/**/*.cpp"], pattern: "W5500|Sn_CR"}
+      - file: {path: examples/net_http/sim/scenario-blackpill.yaml}
+      - file: {path: examples/net_time/sim/scenario-blackpill.yaml}
