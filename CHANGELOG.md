@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- New stand-alone family STM32L4: STM32L476xx (Nucleo-L476RG) and STM32L432xx (Nucleo-L432KC) at 80 MHz, with the L4
+  ADC, UART4/5 and TIM15..17; no DMA, settings or sleep there yet. Seven examples and spikes run on the L476 in Tezgah.
+- Fix: on STM32L4 (no POR flag) `vr::reset_reason()` called a power-on a brownout; it is now `Reset::PowerOn`.
 - New stand-alone lines STM32F401xC/xE (Nucleo-F401RE, BlackPill F401CC, 84 MHz): the F411 backend code, settings and sleep included. The button,
   watchdog and modbus examples run on it in Tezgah, on a platform made from stm32-data.
 - STM32 builds define `VR_BOARD_<BOARD>` (e.g. `VR_BOARD_NUCLEO_F401RE`) so one app can pick a board's pins.

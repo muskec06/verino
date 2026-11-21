@@ -85,8 +85,10 @@ inline Reset reset_reason() {
 #if defined(RCC_CSR_PWRRSTF)
   if (f & RCC_CSR_PWRRSTF) return Reset::PowerOn;   // G0: BOR or POR
 #endif
-#if defined(RCC_CSR_BORRSTF)
+#if defined(RCC_CSR_BORRSTF) && (defined(RCC_CSR_PORRSTF) || defined(RCC_CSR_PWRRSTF))
   if (f & RCC_CSR_BORRSTF) return Reset::Brownout;
+#elif defined(RCC_CSR_BORRSTF)
+  if (f & RCC_CSR_BORRSTF) return Reset::PowerOn;   // L4: no POR flag, BORRSTF marks a power-on or a brownout
 #endif
   if (f & RCC_CSR_PINRSTF) return Reset::Pin;
   return Reset::Other;

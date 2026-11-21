@@ -4,7 +4,7 @@
 namespace {
 #if defined(ESP_PLATFORM)
 constexpr vr::PinId kLed = 2, kBtn = 0;              // GPIO2, GPIO0 (BOOT button on most boards)
-#elif defined(STM32G0) || defined(VR_BOARD_NUCLEO_F401RE)
+#elif defined(STM32G0) || defined(VR_BOARD_NUCLEO_F401RE) || defined(VR_BOARD_NUCLEO_L476RG)
 constexpr vr::PinId kLed = 0 * 16 + 5, kBtn = 2 * 16 + 13;   // Nucleo-64: PA5 (LD2/LD4), PC13 (B1, pulled up)
 #else
 constexpr vr::PinId kLed = 2 * 16 + 13, kBtn = 0;    // PC13 (on-board LED, active low), PA0 (KEY)

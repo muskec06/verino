@@ -269,6 +269,14 @@
   `VR_BOARD_<BOARD>` so the button example picks the Nucleo pins (PA5, PC13). Checked in Tezgah on a platform
   generated from stm32-data with no hand work (S2-22): button, watchdog, modbus, with twins. The first line added
   this way: data in, scenarios pass.
+- [x] **C-37 STM32L4 in stand-alone mode.** Done 2026-11-21 (D-063). Nucleo-L476RG and Nucleo-L432KC build without
+  a `.ioc`: AF tables from stm32-data, MSI 4 MHz -> PLL 80 MHz (or a 4-16 MHz crystal), the L4 ADC (SYSCLK / 4,
+  calibrated, ASCR on L47x), UART4/5, TIM15..17 on the TIM1-shared vectors; I2C TIMINGR, USART ISR/RDR and the
+  FIFO SPI shared with G0 (`VR_STM32_V2_IP`). The simulator found a real bug: L4 has no POR flag, so a power-on
+  read as Reset::Brownout; BORRSTF now means power-on where no POR/PWR flag exists. Checked in Tezgah on a
+  generated L476 platform (S2-23): button, watchdog, modbus, can and the accel, spi, pwm-hz spikes, all with twins.
+  L432KC builds only (its 32-pin board needs its own pins). Not on L4 yet: DMA, settings (page flash), sleep;
+  `vr::AnalogIn` not checked in the simulator (Renode has no L4 ADC model).
 
 ## Not in Verino
 

@@ -65,7 +65,11 @@ FALLBACK = {
                    "STM32F401xC": {"af": "f401", "sysclk_hz": 84000000,
                                    "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300},
                    "STM32F401xE": {"af": "f401", "sysclk_hz": 84000000,
-                                   "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300}},
+                                   "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300},
+                   "STM32L476xx": {"af": "l476", "sysclk_hz": 80000000,
+                                   "vrefint_cal_addr": "0x1FFF75AA", "vrefint_cal_mv": 3000},
+                   "STM32L432xx": {"af": "l432", "sysclk_hz": 80000000,
+                                   "vrefint_cal_addr": "0x1FFF75AA", "vrefint_cal_mv": 3000}},
     "boards": {
         "blackpill_f411ce": {"log_uart": 1, "hse_hz": 25000000},
         "nucleo_f411re": {"log_uart": 2, "hse_hz": 0},
@@ -74,6 +78,8 @@ FALLBACK = {
         "bluepill_f103c8": {"log_uart": 1, "hse_hz": 8000000},
         "nucleo_f401re": {"log_uart": 2, "hse_hz": 0},
         "blackpill_f401cc": {"log_uart": 1, "hse_hz": 25000000},
+        "nucleo_l476rg": {"log_uart": 2, "hse_hz": 0},
+        "nucleo_l432kc": {"log_uart": 2, "hse_hz": 0},
     },
 }
 

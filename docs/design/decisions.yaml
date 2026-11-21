@@ -580,3 +580,13 @@ decisions:
       - grep: {paths: [chipdata/families.json], pattern: "STM32F401xE"}
       - grep: {paths: [tools/verino_pre.py], pattern: "VR_BOARD_"}
       - file: {path: examples/modbus/sim/scenario-f401.yaml}
+  - id: D-063
+    title: "STM32L4 joins stand-alone mode (STM32L476xx Nucleo-L476RG, STM32L432xx Nucleo-L432KC): MSI -> PLL 80 MHz, the L4 ADC on its own clock with pins switched in ASCR, UART4/5 and TIM15..17 vectors; the newer I2C/USART/SPI blocks shared with G0 under VR_STM32_V2_IP; no DMA yet. On chips with no POR flag (L4) BORRSTF reads as Reset::PowerOn. tests/families now uses STM32L152 for the CubeMX-mode #error"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/backends/stm32_af_l476.h}
+      - file: {path: src/backends/stm32_af_l432.h}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "VR_STM32_V2_IP"}
+      - grep: {paths: [src/verino_watchdog.h], pattern: "L4: no POR flag"}
+      - file: {path: examples/can/sim/scenario-l476.yaml}
