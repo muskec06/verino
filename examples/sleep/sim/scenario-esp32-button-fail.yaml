@@ -9,15 +9,15 @@ timeout: 10s
 steps:
   - drive: {GPIO0: 1}                      # BOOT button released
   - expect: {uart: "SLEEP start 1 after power-on", within: 3s}
-  - at: 0.9s
+  - at: 0.6s
     drive: {GPIO0: 0}                      # press during the light sleep (GPIO wake-up)
   - expect: {uart: "SLEEP light ended by button after \\d{1,3} ms", within: 500ms}
-  - at: 1.0s
+  - at: 0.7s
     drive: {GPIO0: 1}                      # released: the app waits for it before deep sleep
   - expect: {uart: "SLEEP deep for 1000 ms", within: 1s, new: false}
-  - at: 1.5s
+  - at: 1.2s
     drive: {GPIO0: 0}                      # press during the deep sleep (EXT0 wake-up, RTC GPIO 11)
-  - at: 1.51s
+  - at: 1.21s
     drive: {GPIO0: 1}
   - expect: {uart: "SLEEP start 2 after timer", within: 2s}
   - expect: {uart: "SLEEP light ended by timer", within: 2s}

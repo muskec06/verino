@@ -1,5 +1,6 @@
 # Sleep example on an ESP32 (QEMU with Tezgah's RTC sleep model, S2-01). Build first: pio run.
-# Light sleep 500 ms by the RTC timer, then deep sleep 1 s twice; the start counter lives in RTC memory.
+# Light sleep 500 ms by the RTC timer (500..529 ms: the rest is icount shift 5, Tezgah S2-01c), then deep
+# sleep 1 s twice; the start counter lives in RTC memory.
 board:
   name: esp32-sleep
   engine: qemu
@@ -9,7 +10,7 @@ timeout: 10s
 steps:
   - drive: {GPIO0: 1}                      # BOOT button released
   - expect: {uart: 'SLEEP start 1 after power-on', within: 3s}
-  - expect: {uart: 'SLEEP light ended by timer after (5\d\d|6[0-4]\d) ms', within: 1s}
+  - expect: {uart: 'SLEEP light ended by timer after 5[0-2]\d ms', within: 1s}
   - expect: {uart: 'SLEEP start 2 after timer', within: 3s}
   - expect: {uart: 'SLEEP start 3 after timer', within: 3s}
   - expect: {uart: 'SLEEP done', within: 1s}
