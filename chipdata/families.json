@@ -109,6 +109,18 @@
         "sysclk_hz": 72000000,
         "vrefint_cal_addr": "0x0",
         "vrefint_cal_mv": 1200
+      },
+      "STM32F401xC": {
+        "af": "f401",
+        "sysclk_hz": 84000000,
+        "vrefint_cal_addr": "0x1FFF7A2A",
+        "vrefint_cal_mv": 3300
+      },
+      "STM32F401xE": {
+        "af": "f401",
+        "sysclk_hz": 84000000,
+        "vrefint_cal_addr": "0x1FFF7A2A",
+        "vrefint_cal_mv": 3300
       }
     },
     "boards": {
@@ -132,6 +144,14 @@
       "bluepill_f103c8": {
         "log_uart": 1,
         "hse_hz": 8000000
+      },
+      "nucleo_f401re": {
+        "log_uart": 2,
+        "hse_hz": 0
+      },
+      "blackpill_f401cc": {
+        "log_uart": 1,
+        "hse_hz": 25000000
       }
     }
   },

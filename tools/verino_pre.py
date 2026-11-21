@@ -23,6 +23,7 @@
 # Toolchain pinning (GCC 12.3 for STM32) cannot happen here; it lives in platformio.ini.
 import inspect
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -60,13 +61,19 @@ FALLBACK = {
                    "STM32G071xx": {"af": "g071", "sysclk_hz": 64000000,
                                    "vrefint_cal_addr": "0x1FFF75AA", "vrefint_cal_mv": 3000},
                    "STM32F103xB": {"af": "f103", "sysclk_hz": 72000000,
-                                   "vrefint_cal_addr": "0x0", "vrefint_cal_mv": 1200}},
+                                   "vrefint_cal_addr": "0x0", "vrefint_cal_mv": 1200},
+                   "STM32F401xC": {"af": "f401", "sysclk_hz": 84000000,
+                                   "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300},
+                   "STM32F401xE": {"af": "f401", "sysclk_hz": 84000000,
+                                   "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300}},
     "boards": {
         "blackpill_f411ce": {"log_uart": 1, "hse_hz": 25000000},
         "nucleo_f411re": {"log_uart": 2, "hse_hz": 0},
         "nucleo_f446re": {"log_uart": 2, "hse_hz": 0},
         "nucleo_g071rb": {"log_uart": 2, "hse_hz": 0},
         "bluepill_f103c8": {"log_uart": 1, "hse_hz": 8000000},
+        "nucleo_f401re": {"log_uart": 2, "hse_hz": 0},
+        "blackpill_f401cc": {"log_uart": 1, "hse_hz": 25000000},
     },
 }
 
@@ -262,6 +269,8 @@ if "stm32cube" in frameworks:
     if not target.is_file() or target.read_text() != text:
         target.write_text(text)
     defines = [("VR_MODE_IOC", 1)] if mode == "ioc" else []
+    if board_id:   # VR_BOARD_NUCLEO_F401RE etc.: lets one app pick a board's pins (examples)
+        defines.append((f"VR_BOARD_{re.sub(r'[^0-9A-Za-z]', '_', board_id).upper()}", 1))
     env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=stm["cxxflags"], CPPDEFINES=defines, CPPPATH=[str(gen)])  # noqa: F821
     if mode == "ioc":
         board_note = "clock and console from CubeMX"

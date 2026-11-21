@@ -260,8 +260,15 @@
   pins asked for (`f1_remap`), sets the pins a peripheral reads as inputs, gives outputs a speed (speed 0 is
   input mode on F1), sets a chip select's idle level through ODR, runs 72 MHz, uses the F1 ADC and a 40 kHz LSI
   for the watchdog. Checked in Tezgah S2-21: button, watchdog, modbus, accel, spi and pwm-hz (TIM2 on PA1 and
-  PB10 through partial remap 2), all with twins. Not on F1 yet: DMA, settings, sleep, CAN in the simulator
-  (stm32f103.repl has no CAN); `vr::AnalogIn` not checked in the simulator.
+  PB10 through partial remap 2), all with twins. Not on F1 yet: DMA, settings, sleep; `vr::AnalogIn` not checked
+  in the simulator. Update (S2-22): CAN now runs in the simulator too (examples/can scenario-f103, CAN1 remapped
+  to PB9/PB8 by the backend; the simulator checks registers, not which pins carry CAN).
+- [x] **C-36 STM32F401 in stand-alone mode.** Done 2026-11-21 (D-062). Nucleo-F401RE and BlackPill F401CC build
+  without a `.ioc`: AF table `stm32_af_f401.h` from stm32-data (F401CC/CE/RE), the F4 clock tree generalised
+  (PLLN = 2 x SYSCLK in MHz; 84 MHz in voltage scale 2), board entries in families.json. Builds define
+  `VR_BOARD_<BOARD>` so the button example picks the Nucleo pins (PA5, PC13). Checked in Tezgah on a platform
+  generated from stm32-data with no hand work (S2-22): button, watchdog, modbus, with twins. The first line added
+  this way: data in, scenarios pass.
 
 ## Not in Verino
 

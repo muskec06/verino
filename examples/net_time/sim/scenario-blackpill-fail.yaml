@@ -5,7 +5,7 @@
 board:
   name: blackpill-net-time
   engine: renode
-  platform: platforms/cpus/stm32f4.repl
+  platform: stm32:STM32F411CE
   uart: usart1
   systick_hz: 100000000
   parts:

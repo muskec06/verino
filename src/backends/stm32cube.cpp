@@ -1,6 +1,6 @@
 // STM32Cube backend, stand-alone mode: Verino sets up clocks, pins and peripherals itself.
-// Only the product lines in chipdata/families.json "standalone" (STM32F411xE, STM32F446xx, STM32G071xx,
-// STM32F103xB);
+// Only the product lines in chipdata/families.json "standalone" (STM32F401xC/xE, STM32F411xE, STM32F446xx,
+// STM32G071xx, STM32F103xB);
 // vr_hal.h stops the build with an #error pointing to CubeMX mode for every other chip.
 // Pins are checked against the generated AF table. STM32G0 differences (RM0444) are under #if defined(STM32G0):
 // GPIO clocks in IOPENR, one APB, I2C timing register, USART ISR/RDR, the G0 ADC, EXTI lines in pairs; no DMA
@@ -1459,15 +1459,17 @@ void system_init() {
 void system_init() {
   HAL_Init();
   __HAL_RCC_PWR_CLK_ENABLE();
-  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
-  // PLL input 1 MHz from the board crystal (VR_HSE_HZ) or the internal 16 MHz HSI; VCO 200 MHz,
-  // SYSCLK 100 MHz. If the crystal does not start, fall back to HSI.
-  static_assert(VR_SYSCLK_HZ == 100000000u, "clock tree below is for 100 MHz");
+  // F401: at most 84 MHz in scale 2 (its scale 1 bits are reserved); F411/F446: 100 MHz needs scale 1
+  __HAL_PWR_VOLTAGESCALING_CONFIG(VR_SYSCLK_HZ <= 84000000u ? PWR_REGULATOR_VOLTAGE_SCALE2
+                                                            : PWR_REGULATOR_VOLTAGE_SCALE1);
+  // PLL input 1 MHz from the board crystal (VR_HSE_HZ) or the internal 16 MHz HSI; VCO 2 x SYSCLK
+  // (200 MHz for 100 MHz, 168 MHz for the F401's 84 MHz). If the crystal does not start, fall back to HSI.
+  static_assert(VR_SYSCLK_HZ == 100000000u || VR_SYSCLK_HZ == 84000000u, "clock tree below is for 100 or 84 MHz");
   RCC_OscInitTypeDef o{};
   o.PLL.PLLState = RCC_PLL_ON;
-  o.PLL.PLLN = 200;
+  o.PLL.PLLN = 2 * (VR_SYSCLK_HZ / 1000000u);
   o.PLL.PLLP = RCC_PLLP_DIV2;
-  o.PLL.PLLQ = 4;
+  o.PLL.PLLQ = 4;   // 48 MHz clock not used (no USB)
 #if defined(RCC_PLLCFGR_PLLR)
   o.PLL.PLLR = 2;   // F446: the R output is not used for SYSCLK here, but must hold a valid divider
 #endif
@@ -1497,10 +1499,10 @@ void system_init() {
   c.APB1CLKDivider = RCC_HCLK_DIV4;   // F446: APB1 at most 45 MHz, APB2 at most 90 MHz (25 / 50 MHz here)
   c.APB2CLKDivider = RCC_HCLK_DIV2;
 #else
-  c.APB1CLKDivider = RCC_HCLK_DIV2;   // F411: APB1 at most 50 MHz, APB2 100 MHz
+  c.APB1CLKDivider = RCC_HCLK_DIV2;   // F411: APB1 at most 50 MHz, APB2 100 MHz (F401: 42 / 84 MHz)
   c.APB2CLKDivider = RCC_HCLK_DIV1;
 #endif
-  HAL_RCC_ClockConfig(&c, FLASH_LATENCY_3);
+  HAL_RCC_ClockConfig(&c, FLASH_LATENCY_3);   // 3 wait states: enough up to 100 MHz at 2.7-3.6 V
 }
 #endif
 }  // namespace detail

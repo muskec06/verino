@@ -2,9 +2,9 @@
 board:
   name: nucleo-f446re-can
   engine: renode
-  platform: platforms/cpus/stm32f4.repl
+  platform: stm32:STM32F446RE
   uart: usart2                      # the Nucleo's ST-Link virtual COM port
-  systick_hz: 100000000             # Verino runs the F446 at 100 MHz (Renode's platform: 72 MHz)
+  systick_hz: 100000000             # Verino runs the F446 at 100 MHz
 firmware: ../.pio/build/nucleo_f446re/firmware.elf
 timeout: 6s
 services:

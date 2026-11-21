@@ -571,3 +571,12 @@ decisions:
       - grep: {paths: [chipdata/families.json], pattern: "bluepill_f103c8"}
       - file: {path: examples/button/sim/scenario-f103.yaml}
 
+  - id: D-062
+    title: "STM32F401xC/xE join stand-alone mode (Nucleo-F401RE, BlackPill F401CC) with no new backend code beyond the clock: the F4 tree takes VCO = 2 x SYSCLK, so 84 MHz (scale 2) next to 100 MHz; AF table generated from stm32-data. Tezgah simulates it from stm32-data alone (platform stm32:STM32F401RE). PlatformIO builds define VR_BOARD_<BOARD> so one example app can pick a board's pins"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/backends/stm32_af_f401.h}
+      - grep: {paths: [chipdata/families.json], pattern: "STM32F401xE"}
+      - grep: {paths: [tools/verino_pre.py], pattern: "VR_BOARD_"}
+      - file: {path: examples/modbus/sim/scenario-f401.yaml}
