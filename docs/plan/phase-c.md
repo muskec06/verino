@@ -186,7 +186,14 @@
     Tezgah's espnow service (S2-12), which plays the other devices and acknowledges unicast to the scenario's
     peers; native test hooks. `examples/espnow` (broadcast, ping -> pong with delivery result): scenario with
     twin. Hardware build 752 KB with Wi-Fi. Not here: encryption, long range, ESP-NOW v2's 1470 bytes.
-- [ ] **C-28 BLE peripheral (`vr::ble`).** NimBLE; in the simulator over a UART HCI to Tezgah's controller model.
+- [x] **C-28 BLE peripheral (`vr::ble`).** NimBLE; in the simulator over a UART HCI to Tezgah's controller model.
+  - Done 2026-11-21 (D-055): `src/verino_ble.h` + `backends/espidf_ble.ipp`: `begin(name)` (NimBLE host, GAP
+    name, advertising with the Nordic UART Service UUID in the scan response), `write`/`print` as notifications
+    in MTU-sized pieces, `read`/`available` from a 512-byte buffer, `connected`, `on_change`; advertising again
+    after a disconnect. Same code on hardware (the chip's controller, 449 KB) and in the simulator
+    (`CONFIG_BT_CONTROLLER_DISABLED` + NimBLE's UART transport on UART1 to Tezgah S2-13). `examples/ble_uart`:
+    connect, discover, echo, ticks, disconnect, advertising again; twin. Native tests with a simulated phone.
+    Not yet: pairing/encryption, own services and characteristics, the central role, Classic Bluetooth.
 
 ## Not in Verino
 

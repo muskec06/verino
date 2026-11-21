@@ -499,3 +499,13 @@ decisions:
       - file: {path: src/backends/espidf_espnow.ipp}
       - file: {path: tests/native/test/test_espnow/test_main.cpp}
       - file: {path: examples/espnow/sim/scenario.yaml}
+  - id: D-055
+    title: "BLE: vr::ble (verino_ble.h) is a peripheral with a serial line (Nordic UART Service) over ESP-IDF's NimBLE; the simulation build turns the chip's controller off and runs the same NimBLE host over a UART HCI to Tezgah's controller model, so the application and the BLE host stack under test are the ones that ship"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_ble.h}
+      - file: {path: src/backends/espidf_ble.ipp}
+      - grep: {paths: [examples/ble_uart/sdkconfig.sim], pattern: "CONFIG_BT_CONTROLLER_DISABLED=y"}
+      - file: {path: tests/native/test/test_ble/test_main.cpp}
+      - file: {path: examples/ble_uart/sim/scenario.yaml}
