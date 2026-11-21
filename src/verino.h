@@ -310,6 +310,7 @@ class Spi {
   // CS to the caller (Arduino libraries drive it with digitalWrite).
   Err transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r,
                size_t rn, bool duplex = false);
+  const SpiBus& bus() const { return bus_; }   // port and pins, for drivers that drive the bus themselves
  private:
   static bool thunk(void* p) { return static_cast<Spi*>(p)->begin() == Err::Ok; }
   SpiBus bus_;

@@ -233,6 +233,12 @@ void test_silent_broker_is_found_while_publishing() {
       const ssize_t k = recv(fd, chunk, sizeof(chunk), 0);
       if (k > 0) all.append(chunk, size_t(k));
     }
+    for (;;) {   // the client's loop runs on the simulated clock, far faster than this thread: drain the rest
+      char chunk[256];
+      const ssize_t k = recv(fd, chunk, sizeof(chunk), 0);
+      if (k <= 0) break;   // 0: the client closed; -1: nothing more within 100 ms
+      all.append(chunk, size_t(k));
+    }
     for (size_t at = all.find("\xC0\x00", 0, 2); at != std::string::npos; at = all.find("\xC0\x00", at + 2, 2)) ++pings;
     close(fd);
   });

@@ -13,9 +13,15 @@
 #include <sys/time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-#if defined(CONFIG_ETH_USE_OPENETH)
+#if defined(CONFIG_ETH_USE_OPENETH) || VR_NET_W5500_ESP
 #include "esp_eth.h"
-#else
+#endif
+#if VR_NET_W5500_ESP
+#include "esp_mac.h"
+#include "esp_eth_mac_w5500.h"
+#include "esp_eth_phy_w5500.h"
+#endif
+#if !defined(CONFIG_ETH_USE_OPENETH)
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #endif
@@ -26,6 +32,7 @@ inline std::atomic<bool> g_up{false};
 inline bool g_started = false;
 inline char g_ip[16] = "";
 inline ChangeCallback g_cb = nullptr;
+inline const char* g_link = nullptr;   // set by begin(): Wi-Fi / the simulator's Ethernet, or the W5500
 inline void* g_ctx = nullptr;
 inline StaticEventGroup_t g_events_mem;
 inline EventGroupHandle_t g_events = nullptr;
@@ -54,8 +61,52 @@ inline void on_link_down() {
 
 inline void on_lost_ip(void*, esp_event_base_t, int32_t, void*) { on_link_down(); }
 
+#if defined(CONFIG_ETH_USE_OPENETH) || VR_NET_W5500_ESP
+// An installed Ethernet driver under esp_netif: the same events as for the simulator's MAC.
+inline Err start_eth(esp_netif_t* netif, esp_eth_handle_t h) {
+  esp_netif_attach(netif, esp_eth_new_netif_glue(h));
+  esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_got_ip, nullptr);
+  esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_LOST_IP, on_lost_ip, nullptr);
+  esp_event_handler_register(ETH_EVENT, ETHERNET_EVENT_DISCONNECTED,
+                             [](void*, esp_event_base_t, int32_t, void*) { on_link_down(); }, nullptr);
+  return esp_eth_start(h) == ESP_OK ? Err::Ok : Err::Invalid;
+}
+#endif
+
+#if VR_NET_W5500_ESP
+// ESP-IDF's W5500 driver (component espressif/w5500): the chip as an Ethernet MAC (MACRAW), polled every
+// 10 ms so no INTn pin is needed. The SPI bus is the one vr::Spi set up; the driver adds its own device.
+inline Err start_w5500(const W5500& eth) {
+  esp_netif_config_t cfg = ESP_NETIF_DEFAULT_ETH();
+  esp_netif_t* netif = esp_netif_new(&cfg);
+  spi_device_interface_config_t dev = {};
+  dev.mode = 0;
+  dev.clock_speed_hz = int(eth.hz);
+  dev.queue_size = 20;
+  dev.spics_io_num = int(eth.cs);
+  eth_w5500_config_t w5500 = ETH_W5500_DEFAULT_CONFIG(spi_host_device_t(eth.spi.bus().port - 1), &dev);
+  w5500.base.int_gpio_num = -1;
+  w5500.base.poll_period_ms = 10;
+  eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
+  eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
+  phy_cfg.reset_gpio_num = eth.reset == kNoPin ? -1 : int(eth.reset);
+  esp_eth_mac_t* mac = esp_eth_mac_new_w5500(&w5500, &mac_cfg);
+  esp_eth_phy_t* phy = esp_eth_phy_new_w5500(&phy_cfg);
+  esp_eth_handle_t h = nullptr;
+  esp_eth_config_t eth_cfg = ETH_DEFAULT_CONFIG(mac, phy);
+  if (!mac || !phy || esp_eth_driver_install(&eth_cfg, &h) != ESP_OK) {
+    log::error("net: no W5500 on SPI%u (CS GPIO%u)", unsigned(eth.spi.bus().port), unsigned(eth.cs));
+    return Err::Invalid;
+  }
+  uint8_t addr[6];   // the W5500 has no MAC of its own
+  esp_read_mac(addr, ESP_MAC_ETH);
+  esp_eth_ioctl(h, ETH_CMD_S_MAC_ADDR, addr);
+  return start_eth(netif, h);
+}
+#endif
+
 #if defined(CONFIG_ETH_USE_OPENETH)
-constexpr const char* kLink = "ethernet (sim)";
+constexpr const char* kLinkName = "ethernet (sim)";
 
 inline Err start_link(const Wifi&) {
   esp_netif_config_t cfg = ESP_NETIF_DEFAULT_ETH();
@@ -69,15 +120,10 @@ inline Err start_link(const Wifi&) {
     log::error("net: Ethernet driver failed (is this the QEMU build with -nic user,model=open_eth?)");
     return Err::Invalid;
   }
-  esp_netif_attach(netif, esp_eth_new_netif_glue(h));
-  esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_got_ip, nullptr);
-  esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_LOST_IP, on_lost_ip, nullptr);
-  esp_event_handler_register(ETH_EVENT, ETHERNET_EVENT_DISCONNECTED,
-                             [](void*, esp_event_base_t, int32_t, void*) { on_link_down(); }, nullptr);
-  return esp_eth_start(h) == ESP_OK ? Err::Ok : Err::Invalid;
+  return start_eth(netif, h);
 }
 #else
-constexpr const char* kLink = "wifi";
+constexpr const char* kLinkName = "wifi";
 
 inline void on_wifi(void*, esp_event_base_t, int32_t id, void*) {
   if (id == WIFI_EVENT_STA_DISCONNECTED) on_link_down();
@@ -110,25 +156,38 @@ Err start_link(const Wifi& wifi) {
 #endif
 }  // namespace detail_esp
 
-inline Err begin(const Wifi& wifi, uint32_t timeout_ms) {
-  using namespace detail_esp;
+namespace detail_esp {
+// Shared by both begin()s: start the link, then wait for DHCP.
+template <typename Start>
+inline Err begin_with(const char* link, uint32_t timeout_ms, Start start) {
   if (g_started) return Err::Busy;
   g_started = true;
+  g_link = link;
   g_events = xEventGroupCreateStatic(&g_events_mem);
   esp_netif_init();
   esp_event_loop_create_default();   // ESP_ERR_INVALID_STATE when the app made it already: fine
-  if (Err e = start_link(wifi); e != Err::Ok) return e;
+  if (Err e = start(); e != Err::Ok) return e;
   if (!(xEventGroupWaitBits(g_events, kGotIp, pdFALSE, pdTRUE, pdMS_TO_TICKS(timeout_ms)) & kGotIp)) {
-    log::error("net: no address after %u ms on %s (still trying)", unsigned(timeout_ms), kLink);
+    log::error("net: no address after %u ms on %s (still trying)", unsigned(timeout_ms), g_link);
     return Err::Timeout;
   }
-  log::info("net: up %s on %s", g_ip, kLink);
+  log::info("net: up %s on %s", g_ip, g_link);
   return Err::Ok;
 }
+}  // namespace detail_esp
+
+inline Err begin(const Wifi& wifi, uint32_t timeout_ms) {
+  return detail_esp::begin_with(detail_esp::kLinkName, timeout_ms, [&] { return detail_esp::start_link(wifi); });
+}
+#if VR_NET_W5500_ESP
+inline Err begin(const W5500& eth, uint32_t timeout_ms) {
+  return detail_esp::begin_with("ethernet (w5500)", timeout_ms, [&] { return detail_esp::start_w5500(eth); });
+}
+#endif
 
 inline bool up() { return detail_esp::g_up; }
 inline const char* ip() { return detail_esp::g_ip; }
-inline const char* link() { return detail_esp::kLink; }
+inline const char* link() { return detail_esp::g_link ? detail_esp::g_link : detail_esp::kLinkName; }
 
 inline void on_change(ChangeCallback cb, void* ctx) {
   detail_esp::g_ctx = ctx;

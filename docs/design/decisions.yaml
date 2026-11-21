@@ -481,3 +481,12 @@ decisions:
       - absent: {paths: [src/verino_mqtt.h], pattern: "malloc|\\bnew\\s+[A-Za-z_]|std::string"}
       - file: {path: tests/native/test/test_mqtt/test_main.cpp}
       - file: {path: examples/net_mqtt/sim/scenario-blackpill.yaml}
+  - id: D-053
+    title: "W5500 on ESP32: ESP-IDF's own driver (component espressif/w5500, MACRAW) under lwIP, not Verino's hardware-socket driver, so every ESP-IDF network component works over it as over Wi-Fi; begin(W5500) appears on ESP32 when the project has the component (no forced dependency)"
+    since: "0.4"
+    phase: C
+    checks:
+      - grep: {paths: [src/verino_net.h], pattern: "VR_NET_W5500_ESP"}
+      - grep: {paths: [src/backends/espidf_net.ipp], pattern: "esp_eth_mac_new_w5500"}
+      - file: {path: examples/net_mqtt/sim/scenario-esp32-w5500.yaml}
+      - file: {path: examples/net_time/sim/scenario-esp32-w5500.yaml}

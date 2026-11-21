@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- W5500 on ESP32: with ESP-IDF's `espressif/w5500` component in the project, `vr::net::begin(vr::net::W5500{spi, cs})` brings Ethernet up through ESP-IDF's driver, so esp-mqtt, `esp_http_client`, SNTP and OTA work over it as over Wi-Fi. `examples/net_mqtt` and `examples/net_time` show it (env `esp32dev_w5500_sim`). `vr::Spi::bus()` gives a bus's port and pins.
 - `verino_mqtt.h`: `vr::net::Mqtt`, an MQTT 3.1.1 client (QoS 0/1, last will, keep-alive) over `vr::net::Tcp` that runs on ESP32, STM32 + W5500 and native. `examples/net_mqtt` uses it and runs on BlackPill + W5500 too.
 - `vr::net::Mqtt` on slow links: a pause inside a packet ends the connection only after `io_timeout_ms` without a byte (default 5 s); a broker that falls silent is found within 1.5 keep-alives even while the app keeps publishing.
 - Fixed: `vr::net::Tcp::available()` was always 0 on ESP32 (lwIP has no FIONREAD in ESP-IDF's default configuration).

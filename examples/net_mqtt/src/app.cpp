@@ -1,8 +1,8 @@
 // MQTT example: network up with one call, then Verino's MQTT client (vr::net::Mqtt). Publishes "online"
 // (retained, QoS 1) and a counter every 2 s to verino/demo/...; logs commands from verino/demo/cmd and
 // connects again when the broker goes away. The same code on ESP32 (Wi-Fi on hardware, the emulated Ethernet
-// in the simulator) and on STM32 with a W5500 on SPI1; only the begin() line differs. On ESP32, ESP-IDF's
-// esp-mqtt (QoS 2, TLS) works as well over Wi-Fi.
+// in the simulator, or a W5500 through ESP-IDF's driver) and on STM32 with a W5500 on SPI1; only the
+// begin() line differs. On ESP32, ESP-IDF's esp-mqtt (QoS 2, TLS) works as well, over Wi-Fi or the W5500.
 #include <verino.h>
 #include <verino_mqtt.h>
 #include <verino_net.h>
@@ -25,6 +25,10 @@ vr::net::Mqtt mqtt;
 
 #if VR_NET_W5500
 vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};   // SCK PA5, MOSI PA7, MISO PA6; CS PA4
+constexpr vr::PinId kEthCs = 0 * 16 + 4;
+#elif defined(NET_USE_W5500)
+vr::Spi spi{{3, 18, 23, 19}};                           // VSPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19; CS GPIO5
+constexpr vr::PinId kEthCs = 5;
 #endif
 
 void on_command(const char*, const uint8_t* data, size_t n) {
@@ -50,8 +54,8 @@ bool connect() {
 }  // namespace
 
 VR_APP() {
-#if VR_NET_W5500
-  if (vr::net::begin(vr::net::W5500{spi, 0 * 16 + 4}) != vr::Err::Ok) vr::log::fatal("NET no network");
+#if VR_NET_W5500 || defined(NET_USE_W5500)
+  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("NET no network");
 #else
   if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
 #endif

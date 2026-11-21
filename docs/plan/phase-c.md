@@ -170,9 +170,14 @@
     keep-alive without a word from the broker, so a link that dies quietly is found within 1.5 keep-alives
     even while the app publishes (native tests for both). Not yet: QoS 2, TLS, unsubscribe, a poll() that
     never blocks on a packet that is still arriving.
-- [ ] **C-26 W5500 on ESP32 through ESP-IDF's driver (esp_eth, MACRAW).** ESP-IDF's whole network stack (esp-mqtt,
-  HTTPS, OTA) over a W5500, as over Wi-Fi. Needs MACRAW in Tezgah's W5500 model and a frame path to the
-  services (Tezgah).
+- [x] **C-26 W5500 on ESP32 through ESP-IDF's driver (esp_eth, MACRAW).** ESP-IDF's whole network stack (esp-mqtt,
+  HTTPS, OTA) over a W5500, as over Wi-Fi.
+  - Done 2026-11-21 (D-053): with the component `espressif/w5500` in the project (`src/idf_component.yml`) and SPI
+    Ethernet on in sdkconfig, `vr::net::begin(vr::net::W5500{spi, cs})` exists on ESP32 too: ESP-IDF's driver in
+    polling mode (no INTn pin), the SPI bus of `vr::Spi` (new `Spi::bus()`), the MAC from eFuse, lwIP and the
+    same events as the other links. `examples/net_mqtt` and `examples/net_time` have an `esp32dev_w5500_sim` env:
+    Tezgah S2-11 scenarios with twins (Verino's MQTT client over lwIP sockets; ESP-IDF's own DHCP, DNS and SNTP).
+    358 KB flash for net_mqtt. The sim configs keep SPI Ethernet on (the component needs it).
 
 ## Not in Verino
 

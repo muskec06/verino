@@ -1,6 +1,6 @@
 // Network time example: one call sets the clock over SNTP; after that time() and the C time functions give
 // the wall-clock time, kept in step by SNTP. Same code on Wi-Fi hardware, in the simulator and on STM32 with a
-// W5500 Ethernet module on SPI1 (only the begin() line differs).
+// W5500 Ethernet module (STM32 SPI1; ESP32 VSPI through ESP-IDF's driver). Only the begin() line differs.
 #include <verino.h>
 #include <verino_net.h>
 
@@ -11,15 +11,19 @@
 #define VR_WIFI_PASSWORD ""
 #endif
 
-#if VR_NET_W5500
 namespace {
+#if VR_NET_W5500
 vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};   // SCK PA5, MOSI PA7, MISO PA6; CS PA4
-}
+constexpr vr::PinId kEthCs = 0 * 16 + 4;
+#elif defined(NET_USE_W5500)
+vr::Spi spi{{3, 18, 23, 19}};                           // ESP32 VSPI: SCK 18, MOSI 23, MISO 19; CS 5
+constexpr vr::PinId kEthCs = 5;
 #endif
+}  // namespace
 
 VR_APP() {
-#if VR_NET_W5500
-  if (vr::net::begin(vr::net::W5500{spi, 0 * 16 + 4}) != vr::Err::Ok) vr::log::fatal("TIME no network");
+#if VR_NET_W5500 || defined(NET_USE_W5500)
+  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("TIME no network");
 #else
   if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("TIME no network");
 #endif

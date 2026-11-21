@@ -1,2 +1,6 @@
+## ESP-IDF components for the ESP32 builds. espressif/w5500: ESP-IDF's driver for a W5500 Ethernet module
+## (env esp32dev_w5500_sim); with it in the project, vr::net::begin(vr::net::W5500{...}) exists on ESP32.
+## espressif/mqtt: ESP-IDF's esp-mqtt (QoS 2, TLS), for apps that use it instead of vr::net::Mqtt.
 dependencies:
   espressif/mqtt: "^1.0.0"
+  espressif/w5500: "^2.0.1"

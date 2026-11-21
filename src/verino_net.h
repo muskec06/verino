@@ -36,18 +36,32 @@
 #error "vr::net needs Wi-Fi (ESP32 family), a W5500 (STM32) or the native build"
 #endif
 
-// VR_NET_W5500: 1 where the network is a W5500 on SPI (STM32).
+// VR_NET_W5500: 1 where the network is a W5500 on SPI and nothing else (STM32).
+// VR_NET_HAS_W5500: 1 where begin(W5500{...}) exists: STM32, and ESP32 when the project has ESP-IDF's W5500
+// component (idf_component.yml: espressif/w5500); there the W5500 is an Ethernet MAC under ESP-IDF's own
+// network stack (lwIP), so esp-mqtt, esp_http_client, HTTPS and OTA work over it as over Wi-Fi (D-053).
 #if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #define VR_NET_W5500 1
 #else
 #define VR_NET_W5500 0
 #endif
+#if defined(ESP_PLATFORM) && defined(__has_include)
+#include "sdkconfig.h"
+#if __has_include("esp_eth_mac_w5500.h") && defined(CONFIG_ETH_USE_SPI_ETHERNET)
+#define VR_NET_W5500_ESP 1   // the component, and SPI Ethernet on in sdkconfig (the simulator's build turns it off)
+#endif
+#endif
+#ifndef VR_NET_W5500_ESP
+#define VR_NET_W5500_ESP 0
+#endif
+#define VR_NET_HAS_W5500 (VR_NET_W5500 || VR_NET_W5500_ESP)
 
 namespace verino::net {
 
-#if VR_NET_W5500
-// A W5500 on an SPI bus. The MAC address comes from the chip's unique ID (locally administered, the same on
-// every start); the address from DHCP. reset: the RSTn pin, pulsed at begin() when given.
+#if VR_NET_HAS_W5500
+// A W5500 on an SPI bus. The MAC address: STM32 a hash of the chip's unique ID (locally administered), ESP32
+// the chip's Ethernet MAC from eFuse; the same on every start. The address from DHCP. reset: the RSTn pin,
+// pulsed at begin() when given.
 struct W5500 {
   Spi& spi;
   PinId cs;
@@ -59,9 +73,11 @@ struct W5500 {
 // Err::Invalid when no W5500 answers on the bus; Err::Timeout without link or DHCP answer; Err::Busy when
 // already started. Logs one line with the address and the link (ethernet (w5500)). No background task:
 // the link is checked whenever a vr::net function runs (call up() in the main loop to get on_change), and
-// the DHCP lease is renewed there too.
+// the DHCP lease is renewed there too. ESP32: ESP-IDF's driver in polling mode (no INTn pin needed) and
+// its network task; on_change comes from there.
 Err begin(const W5500& eth, uint32_t timeout_ms = 15000);
-#else
+#endif
+#if !VR_NET_W5500
 struct Wifi {
   const char* ssid;
   const char* password;
