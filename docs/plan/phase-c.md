@@ -206,6 +206,18 @@
     `examples/watchdog` (feeds, hang, watchdog restart, software restart, quiet for 3 s) passes on ESP32 (QEMU's
     TIMG watchdog) and BlackPill (Tezgah S2-14 IWDG and reset flags); twins fail at step 4. ESP32 130 KB, BlackPill
     7.8 KB. Not here: the window watchdog, watching several tasks.
+- [x] **C-30 RS-485 and Modbus RTU (`verino_modbus.h`).** Second industrial gap.
+  - Done 2026-11-21 (D-057): `vr::Rs485` (DE high for each write, `Uart::flush` waits for the last stop bit;
+    new in Core: `Uart::flush()` on every backend, `Uart::baud()`), `vr::modbus::Master` (fc 1-6, 15, 16, broadcast,
+    exception codes as `Err::Nack` + `exception()`, response timeout 200 ms, byte timeout 50 ms) and
+    `vr::modbus::Slave` (holding / input / coil / discrete tables, `on_write`, `poll()`, "illegal function" and
+    "illegal address" answers). Frames by length, not by silence. Native: 8 tests (bytes, DE level while sending,
+    exceptions, CRC, broadcast, half frames) on two wired simulated UARTs (`native::uart_on_write`,
+    `uart_take`). `examples/modbus` (meter configured, unit 9 timeout, exception 2, readings, alarm coil when the
+    voltage rises) passes on ESP32 (QEMU UART2) and BlackPill (Renode USART2) against Tezgah S2-15's Modbus
+    devices; twins fail at step 9. ESP32 160 KB, BlackPill 9.6 KB. Found on the way: Renode feeds a socket
+    terminal's bytes into the USART spread over time, so a strict 1.5-character gap failed every answer.
+    Not here: Modbus TCP, ASCII mode, the slave as a Tezgah scenario (the runner as master), parity settings.
 
 ## Not in Verino
 

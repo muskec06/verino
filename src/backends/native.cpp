@@ -52,6 +52,7 @@ struct Txn {
 
 struct State {
   struct Sleep { uint8_t wake = 0; unsigned deep = 0; uint32_t deep_ms = 0; PinId deep_pin = kNoPin; } sleep;
+  struct UartHook { native::UartWriteHook fn = nullptr; void* ctx = nullptr; } uart_hook[8];
   struct Wdt { uint32_t timeout_ms = 0; uint32_t fed_ms = 0; uint8_t reset = 0; unsigned restarts = 0; } wdt;
   std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
   struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr;
@@ -447,8 +448,11 @@ Err Uart::begin() {
 }
 size_t Uart::write(const uint8_t* d, size_t n) {
   st().tx[bus_.port & 7].append(reinterpret_cast<const char*>(d), n);
+  State::UartHook h = st().uart_hook[bus_.port & 7];
+  if (h.fn) h.fn(h.ctx, d, n);   // a simulated device on the line may answer at once (uart_feed)
   return n;
 }
+Err Uart::flush(uint32_t) { return Err::Ok; }   // writes are complete at once on the host
 size_t Uart::available() { return st().rx[bus_.port & 7].size(); }
 size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   std::string& q = st().rx[bus_.port & 7];
@@ -656,6 +660,14 @@ void uart_feed(uint8_t port, const uint8_t* d, size_t n) {
   st().rx[port & 7].append(reinterpret_cast<const char*>(d), n);
 }
 const char* uart_output(uint8_t port) { return st().tx[port & 7].c_str(); }
+size_t uart_take(uint8_t port, uint8_t* buf, size_t n) {
+  std::string& q = st().tx[port & 7];
+  size_t k = q.size() < n ? q.size() : n;
+  std::memcpy(buf, q.data(), k);
+  q.erase(0, k);
+  return k;
+}
+void uart_on_write(uint8_t port, UartWriteHook fn, void* ctx) { st().uart_hook[port & 7] = {fn, ctx}; }
 uint32_t uart_baud(uint8_t port) { return st().baud[port & 7]; }
 
 const char* log_text() { return st().log.c_str(); }

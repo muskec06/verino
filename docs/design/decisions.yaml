@@ -519,3 +519,13 @@ decisions:
       - file: {path: tests/native/test/test_watchdog/test_main.cpp}
       - file: {path: examples/watchdog/sim/scenario-esp32.yaml}
       - file: {path: examples/watchdog/sim/scenario-blackpill.yaml}
+  - id: D-057
+    title: "RS-485 and Modbus RTU: verino_modbus.h is header-only over vr::Uart and vr::Pin (vr::Rs485 drives DE around each write, waiting with Uart::flush for the last stop bit; modbus::Master and modbus::Slave find frames by length, not by the 3.5-character silence, so they work on emulators and bunching adapters); no SDK Modbus stack, same code on every target"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_modbus.h}
+      - grep: {paths: [src/verino.h], pattern: "Err flush\\(uint32_t timeout_ms"}
+      - file: {path: tests/native/test/test_modbus/test_main.cpp}
+      - file: {path: examples/modbus/sim/scenario-esp32.yaml}
+      - file: {path: examples/modbus/sim/scenario-blackpill.yaml}

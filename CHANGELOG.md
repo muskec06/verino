@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino_modbus.h`: `vr::Rs485` (DE pin around each write) and Modbus RTU `vr::modbus::Master` / `Slave` (function codes 1-6, 15, 16), header-only on every target. `vr::Uart::flush()` and `baud()`. `examples/modbus` runs in Tezgah on both families.
 - `verino_watchdog.h`: `vr::watchdog::begin(timeout_ms)` / `feed()` (ESP-IDF task watchdog on ESP32, IWDG on STM32), `vr::reset_reason()` with `vr::reset_name()`, and `vr::restart()`. `examples/watchdog` runs in Tezgah on both families.
 - `verino_ble.h`: `vr::ble`, a BLE peripheral with a serial line (Nordic UART Service) in one call: `begin(name)`, `print`/`write`, `read`/`available`, `connected`, `on_change`. In the simulator the same NimBLE code runs against Tezgah's BLE controller, which plays the phone. `examples/ble_uart`.
 - `verino_espnow.h`: `vr::espnow` (broadcast and acknowledged unicast, receive handler, MAC helpers) on ESP32; in the simulator the same code runs against Tezgah, which plays the other devices. `examples/espnow`.

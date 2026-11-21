@@ -346,6 +346,9 @@ class Uart {
   size_t write(const uint8_t* data, size_t n);
   size_t write(const char* text);
   size_t print(const char* fmt, ...);    // formatted with vr::format, at most 127 bytes per call
+  // Waits until everything written has left the pin (last stop bit), e.g. before releasing an RS-485 driver.
+  Err flush(uint32_t timeout_ms = 100);
+  uint32_t baud() const { return baud_; }
   size_t available();
   // Up to n bytes. Waits at most timeout_ms for the n bytes; 0 returns what is buffered now.
   size_t read(uint8_t* buf, size_t n, uint32_t timeout_ms = 0);

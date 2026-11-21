@@ -677,6 +677,9 @@ size_t Uart::write(const uint8_t* d, size_t n) {
   int k = uart_write_bytes(uart_port_t(bus_.port), d, n);
   return k < 0 ? 0 : size_t(k);
 }
+Err Uart::flush(uint32_t timeout_ms) {
+  return uart_wait_tx_done(uart_port_t(bus_.port), pdMS_TO_TICKS(timeout_ms) + 1) == ESP_OK ? Err::Ok : Err::Timeout;
+}
 size_t Uart::available() {
   size_t n = 0;
   uart_get_buffered_data_len(uart_port_t(bus_.port), &n);

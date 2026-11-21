@@ -495,6 +495,14 @@ size_t Uart::write(const uint8_t* d, size_t n) {
   uint32_t ms = uint32_t(n * 10000u / (baud_ ? baud_ : 1)) + 10;
   return HAL_UART_Transmit(h, const_cast<uint8_t*>(d), uint16_t(n), ms) == HAL_OK ? n : 0;
 }
+// HAL_UART_Transmit returns after the transmission-complete flag: nothing is left in the shift register.
+Err Uart::flush(uint32_t timeout_ms) {
+  UART_HandleTypeDef* h = uart(bus_.port);
+  if (!h) return Err::Invalid;
+  for (uint32_t t = HAL_GetTick(); __HAL_UART_GET_FLAG(h, UART_FLAG_TC) == RESET;)
+    if (HAL_GetTick() - t > timeout_ms) return Err::Timeout;
+  return Err::Ok;
+}
 size_t Uart::available() {
   Ring* r = bus_.port < VR_IOC_UART_MAX ? g_ring[bus_.port] : nullptr;
   return r ? (r->head + sizeof r->buf - r->tail) % sizeof r->buf : 0;

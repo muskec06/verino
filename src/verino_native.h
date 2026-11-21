@@ -75,6 +75,11 @@ const char* trace();                   // every bus transaction seen, in the scr
 void uart_feed(uint8_t port, const char* text);
 void uart_feed(uint8_t port, const uint8_t* data, size_t n);
 const char* uart_output(uint8_t port);
+size_t uart_take(uint8_t port, uint8_t* buf, size_t n);   // binary-safe: moves up to n written bytes out
+// Called on every Uart::write to the port (after the bytes are recorded): a simulated device on the line can
+// answer at once with uart_feed, so a program waiting for the answer gets it (reset() removes the hook).
+using UartWriteHook = void (*)(void* ctx, const uint8_t* data, size_t n);
+void uart_on_write(uint8_t port, UartWriteHook fn, void* ctx = nullptr);
 uint32_t uart_baud(uint8_t port);      // 0 until Uart::begin()
 
 // Log capture: every vr::log line, newline separated, also printed to stdout.
