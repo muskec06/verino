@@ -18,17 +18,31 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#include <chrono>
+
+#include "verino_native.h"
 #endif
 
 namespace verino::net {
 namespace detail_bsd {
 
+// Waits up to ms for the socket. Native build: the simulated clock moves on by the time really waited, so
+// timeouts written with millis() over Tcp/Udp end there too (the clock moves only when code moves it).
 inline bool wait(int fd, bool for_write, uint32_t ms) {
   fd_set set;
   FD_ZERO(&set);
   FD_SET(fd, &set);
   timeval tv{static_cast<decltype(tv.tv_sec)>(ms / 1000), static_cast<decltype(tv.tv_usec)>((ms % 1000) * 1000)};
+#if defined(ESP_PLATFORM)
   return select(fd + 1, for_write ? nullptr : &set, for_write ? &set : nullptr, nullptr, &tv) > 0;
+#else
+  const auto t0 = std::chrono::steady_clock::now();
+  const bool ready = select(fd + 1, for_write ? nullptr : &set, for_write ? &set : nullptr, nullptr, &tv) > 0;
+  const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
+  if (us > 0) verino::native::advance_us(uint32_t(us));
+  return ready;
+#endif
 }
 inline void non_blocking(int fd) { fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK); }
 
@@ -107,10 +121,15 @@ inline size_t Tcp::write(const void* data, size_t n) {
   return done;
 }
 inline size_t Tcp::write(const char* text) { return write(text, strlen(text)); }
+// FIONREAD where the stack has it (Linux; lwIP only with CONFIG_LWIP_SO_RCVBUF, off in ESP-IDF's defaults);
+// otherwise a peek, which says how many bytes are there up to its 256-byte look.
 inline size_t Tcp::available() {
   if (h_ < 0) return 0;
   int n = 0;
-  return ioctl(h_, FIONREAD, &n) == 0 && n > 0 ? size_t(n) : 0;
+  if (ioctl(h_, FIONREAD, &n) == 0) return n > 0 ? size_t(n) : 0;
+  char peek[256];
+  const auto r = recv(h_, peek, sizeof(peek), MSG_PEEK | MSG_DONTWAIT);
+  return r > 0 ? size_t(r) : 0;
 }
 inline size_t Tcp::read(void* buf, size_t n, uint32_t timeout_ms) {
   if (h_ < 0 || !n) return 0;

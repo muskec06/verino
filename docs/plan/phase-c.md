@@ -156,6 +156,19 @@
     (DHCP 10.0.2.15, HTTP 200, cable out/in with `on_change`; DNS + SNTP + `time()`). net_http on BlackPill:
     15.5 KB flash. Native tests for Tcp/Udp/resolve on host sockets. Not yet: static address, LISTEN (server
     sockets), the INTn pin, W5500 on ESP32 (ESP-IDF has a driver).
+- [x] **C-25 Portable MQTT client.** `vr::net::Mqtt` over `vr::net::Tcp`, so MQTT works where ESP-IDF's
+  esp-mqtt cannot (STM32 + W5500) and the same code runs everywhere.
+  - Done 2026-11-21 (D-052): `src/verino_mqtt.h`, header-only, one VR_MQTT_BUFFER (512 B) buffer, no heap:
+    MQTT 3.1.1 CONNECT (id, keep-alive, user/password, last will), PUBLISH QoS 0/1, SUBSCRIBE QoS 0/1,
+    incoming QoS 0/1 with PUBACK, PINGREQ at half the keep-alive, `poll()` in the loop, reconnect by the app.
+    Native tests against a scripted broker (packets checked byte by byte). `examples/net_mqtt` now uses it
+    (reconnects every 3 s, last will "offline"): ESP32 and BlackPill+W5500 scenarios with twins against
+    Tezgah's broker. BlackPill: 17 KB flash with DHCP, DNS, SNTP and MQTT. Found on the way: lwIP in ESP-IDF
+    has no FIONREAD (CONFIG_LWIP_SO_RCVBUF off), so `Tcp::available()` peeks there; native Tcp/Udp waits
+    move the simulated clock by the time really waited. Not yet: QoS 2, TLS, unsubscribe.
+- [ ] **C-26 W5500 on ESP32 through ESP-IDF's driver (esp_eth, MACRAW).** ESP-IDF's whole network stack (esp-mqtt,
+  HTTPS, OTA) over a W5500, as over Wi-Fi. Needs MACRAW in Tezgah's W5500 model and a frame path to the
+  services (Tezgah).
 
 ## Not in Verino
 

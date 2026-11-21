@@ -10,6 +10,7 @@
 //   - native: a simulated link the test drives (verino::native::net_link).
 // Tcp and Udp below are the same on every target. On ESP32 everything above esp_netif (lwIP sockets,
 // esp_http_client, MQTT, OTA) is also there as plain ESP-IDF; on STM32 Tcp and Udp are the whole stack.
+// MQTT on every target: verino_mqtt.h (vr::net::Mqtt over Tcp).
 // sync_time() sets the clock over SNTP; in Tezgah the scenario's sntp and dns services answer it.
 // Keep credentials out of the code and the repository: pass them from the environment at build time
 // (examples/net_http/platformio.ini).

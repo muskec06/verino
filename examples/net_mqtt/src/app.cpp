@@ -1,57 +1,77 @@
-// MQTT example: network up with one call, then ESP-IDF's MQTT client as usual. Publishes "online" (retained)
-// and a counter every 2 s to verino/demo/...; logs commands from verino/demo/cmd. Same code on Wi-Fi and
-// on the simulator.
+// MQTT example: network up with one call, then Verino's MQTT client (vr::net::Mqtt). Publishes "online"
+// (retained, QoS 1) and a counter every 2 s to verino/demo/...; logs commands from verino/demo/cmd and
+// connects again when the broker goes away. The same code on ESP32 (Wi-Fi on hardware, the emulated Ethernet
+// in the simulator) and on STM32 with a W5500 on SPI1; only the begin() line differs. On ESP32, ESP-IDF's
+// esp-mqtt (QoS 2, TLS) works as well over Wi-Fi.
 #include <verino.h>
+#include <verino_mqtt.h>
 #include <verino_net.h>
 
-#include "mqtt_client.h"
+#include <cstring>
 
 #ifndef VR_WIFI_SSID
 #define VR_WIFI_SSID ""
 #define VR_WIFI_PASSWORD ""
 #endif
+#ifndef MQTT_HOST
+#define MQTT_HOST "10.0.2.100"
+#endif
+#ifndef MQTT_PORT
+#define MQTT_PORT 1883
+#endif
 
 namespace {
-esp_mqtt_client_handle_t g_mqtt = nullptr;
-volatile bool g_connected = false;
+vr::net::Mqtt mqtt;
 
-void on_mqtt(void*, esp_event_base_t, int32_t id, void* data) {
-  auto* e = static_cast<esp_mqtt_event_handle_t>(data);
-  switch (static_cast<esp_mqtt_event_id_t>(id)) {
-    case MQTT_EVENT_CONNECTED:
-      g_connected = true;
-      esp_mqtt_client_subscribe(g_mqtt, "verino/demo/cmd", 1);
-      esp_mqtt_client_publish(g_mqtt, "verino/demo/status", "online", 0, 1, 1);
-      vr::log::info("MQTT connected");
-      break;
-    case MQTT_EVENT_DISCONNECTED:
-      g_connected = false;
-      vr::log::info("MQTT disconnected");
-      break;
-    case MQTT_EVENT_DATA:
-      vr::log::info("MQTT cmd %.*s", e->data_len, e->data);
-      break;
-    default:
-      break;
-  }
+#if VR_NET_W5500
+vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};   // SCK PA5, MOSI PA7, MISO PA6; CS PA4
+#endif
+
+void on_command(const char*, const uint8_t* data, size_t n) {
+  char text[64];
+  n = n < sizeof(text) - 1 ? n : sizeof(text) - 1;
+  memcpy(text, data, n);
+  text[n] = 0;
+  vr::log::info("MQTT cmd %s", text);
+}
+
+bool connect() {
+  vr::net::Mqtt::Options opt;
+  opt.client_id = "verino-demo";
+  opt.will_topic = "verino/demo/status";   // the broker says "offline" if the device disappears
+  opt.will_payload = "offline";
+  opt.will_retain = true;
+  if (mqtt.connect(MQTT_HOST, MQTT_PORT, opt) != vr::Err::Ok) return false;
+  mqtt.subscribe("verino/demo/cmd", 1);
+  mqtt.publish("verino/demo/status", "online", 1, true);
+  vr::log::info("MQTT connected");
+  return true;
 }
 }  // namespace
 
 VR_APP() {
+#if VR_NET_W5500
+  if (vr::net::begin(vr::net::W5500{spi, 0 * 16 + 4}) != vr::Err::Ok) vr::log::fatal("NET no network");
+#else
   if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
-  esp_mqtt_client_config_t cfg = {};
-  cfg.broker.address.uri = MQTT_URL;
-  g_mqtt = esp_mqtt_client_init(&cfg);
-  esp_mqtt_client_register_event(g_mqtt, MQTT_EVENT_ANY, on_mqtt, nullptr);
-  esp_mqtt_client_start(g_mqtt);
+#endif
+  mqtt.on_message(on_command);
+  connect();
   vr::Every every{2000};
+  vr::Every retry{3000};
   unsigned n = 0;
   for (;;) {
-    if (every && g_connected) {
+    if (mqtt.connected()) {
+      if (mqtt.poll() != vr::Err::Ok) vr::log::info("MQTT disconnected");
+    } else if (retry && vr::net::up()) {
+      connect();
+    }
+    if (every && mqtt.connected()) {
       char payload[16];
       vr::format(payload, sizeof(payload), "%u", ++n);
-      esp_mqtt_client_publish(g_mqtt, "verino/demo/count", payload, 0, 0, 0);
+      mqtt.publish("verino/demo/count", payload);
     }
+    vr::net::up();   // STM32: looks after the link and the DHCP lease
     vr::delay_ms(10);
   }
 }

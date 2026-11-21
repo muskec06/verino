@@ -472,3 +472,12 @@ decisions:
       - absent: {paths: ["src/**/*.cpp"], pattern: "W5500|Sn_CR"}
       - file: {path: examples/net_http/sim/scenario-blackpill.yaml}
       - file: {path: examples/net_time/sim/scenario-blackpill.yaml}
+  - id: D-052
+    title: "MQTT: Verino has its own small MQTT 3.1.1 client (verino_mqtt.h, QoS 0/1, header-only, one fixed buffer) over vr::net::Tcp, so one MQTT API runs on ESP32, STM32 + W5500 and native; ESP-IDF's esp-mqtt stays usable on ESP32 for QoS 2 and TLS"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_mqtt.h}
+      - absent: {paths: [src/verino_mqtt.h], pattern: "malloc|\\bnew\\s+[A-Za-z_]|std::string"}
+      - file: {path: tests/native/test/test_mqtt/test_main.cpp}
+      - file: {path: examples/net_mqtt/sim/scenario-blackpill.yaml}
