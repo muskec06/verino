@@ -490,3 +490,12 @@ decisions:
       - grep: {paths: [src/backends/espidf_net.ipp], pattern: "esp_eth_mac_new_w5500"}
       - file: {path: examples/net_mqtt/sim/scenario-esp32-w5500.yaml}
       - file: {path: examples/net_time/sim/scenario-esp32-w5500.yaml}
+  - id: D-054
+    title: "ESP-NOW: vr::espnow (verino_espnow.h, header-only) over ESP-IDF's esp_now on hardware; the simulation build carries the same packets as UDP over QEMU's Ethernet to Tezgah (no radio in QEMU), as D-050 does for Wi-Fi, so the application code is the code that ships"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_espnow.h}
+      - file: {path: src/backends/espidf_espnow.ipp}
+      - file: {path: tests/native/test/test_espnow/test_main.cpp}
+      - file: {path: examples/espnow/sim/scenario.yaml}

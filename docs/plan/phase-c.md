@@ -179,6 +179,15 @@
     Tezgah S2-11 scenarios with twins (Verino's MQTT client over lwIP sockets; ESP-IDF's own DHCP, DNS and SNTP).
     358 KB flash for net_mqtt. The sim configs keep SPI Ethernet on (the component needs it).
 
+- [x] **C-27 ESP-NOW.** `vr::espnow` (`src/verino_espnow.h`): `begin()`, `send()` (broadcast; unicast waits
+  for the peer's acknowledgement), `on_receive()`, `mac()`, MAC text helpers.
+  - Done 2026-11-21 (D-054): hardware over ESP-IDF's esp_now (Wi-Fi started in station mode without connecting,
+    or the Wi-Fi vr::net brought up); the simulation build carries the packets as UDP over QEMU's Ethernet to
+    Tezgah's espnow service (S2-12), which plays the other devices and acknowledges unicast to the scenario's
+    peers; native test hooks. `examples/espnow` (broadcast, ping -> pong with delivery result): scenario with
+    twin. Hardware build 752 KB with Wi-Fi. Not here: encryption, long range, ESP-NOW v2's 1470 bytes.
+- [ ] **C-28 BLE peripheral (`vr::ble`).** NimBLE; in the simulator over a UART HCI to Tezgah's controller model.
+
 ## Not in Verino
 
 Engine adapter, device models, scenario runner, MCP server, hosted service: Tezgah (`docs/design.md` there).
