@@ -529,3 +529,14 @@ decisions:
       - file: {path: tests/native/test/test_modbus/test_main.cpp}
       - file: {path: examples/modbus/sim/scenario-esp32.yaml}
       - file: {path: examples/modbus/sim/scenario-blackpill.yaml}
+  - id: D-058
+    title: "Files: vr::fs (verino_fs.h) is an SD card in SPI mode (Verino's own card driver on vr::Spi with a manual chip select) under FatFs with 8.3 names on every target; ESP32 links ESP-IDF's FatFs (diskio registration), STM32 and native the copy in src/third_party/fatfs (ChaN licence); native tests run on a simulated card in RAM"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_fs.h}
+      - file: {path: src/fs.cpp}
+      - file: {path: src/third_party/fatfs/ff.c.inc}
+      - grep: {paths: [NOTICE], pattern: "FatFs"}
+      - file: {path: tests/native/test/test_fs/test_main.cpp}
+      - file: {path: examples/sdlog/sim/scenario-blackpill.yaml}

@@ -218,6 +218,17 @@
     devices; twins fail at step 9. ESP32 160 KB, BlackPill 9.6 KB. Found on the way: Renode feeds a socket
     terminal's bytes into the USART spread over time, so a strict 1.5-character gap failed every answer.
     Not here: Modbus TCP, ASCII mode, the slave as a Tezgah scenario (the runner as master), parity settings.
+- [x] **C-31 Files on an SD card (`verino_fs.h`).** Third industrial gap (logging, configuration files).
+  - Done 2026-11-21 (D-058): `vr::fs::SdCard` (SD/SDHC in SPI mode: CMD0, CMD8, ACMD41, CMD58, CMD9 for the size,
+    single-block CMD17/CMD24; 400 kHz init, then 10 MHz by default; `begin`, `format`, `exists`, `size`, `remove`,
+    `mkdir`, `rename`, `free_kb`, `sectors`) and `vr::fs::File` (`open` Read/Write/Append/ReadWrite, `write`,
+    `print`, `read`, `read_line`, `seek`, `position`, `size`, `sync`, `close`). FatFs R0.16: ESP-IDF's on ESP32,
+    the bundled copy (`src/third_party/fatfs`, unchanged, compiled through `backends/fatfs.c`; NOTICE) on STM32 and
+    native; 8.3 names everywhere. Native: 6 tests on a RAM card (format, append, remount after a restart, dirs,
+    rename, seek, 8.3 refusal). `examples/sdlog` (CONFIG.TXT read, five lines appended to LOG.CSV) passes on ESP32
+    and BlackPill against Tezgah S2-16's SD card model, which checks the file's contents after the run; twins fail
+    at step 2. ESP32 181 KB, BlackPill 18.6 KB (FatFs ~10 KB; programs without vr::fs unchanged).
+    Not here: long names, multi-block transfers, SDIO/SDMMC hosts, internal-flash file systems (LittleFS).
 
 ## Not in Verino
 

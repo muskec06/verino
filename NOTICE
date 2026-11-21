@@ -16,3 +16,7 @@ unchanged copies of:
   MIT License (bench/size/cube/lib/ssd1306/LICENSE);
 - BME280_SensorAPI (https://github.com/boschsensortec/BME280_SensorAPI), Copyright (c) 2020 Bosch
   Sensortec GmbH, BSD 3-Clause License (bench/size/cube/lib/BME280_SensorAPI/LICENSE).
+
+This product includes FatFs R0.16 (http://elm-chan.org/fsw/ff/), Copyright (C) 2025 ChaN, under the FatFs
+licence (1-clause BSD style; notice in the files), as distributed with ESP-IDF 6.1 (components/fatfs/src).
+Files: src/third_party/fatfs/ff.c.inc, ff.h, diskio.h (ffconf.h is Verino's configuration).
