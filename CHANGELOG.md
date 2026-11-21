@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- ESP32-S3 simulation: watchdog, button, can, settings and net_http examples have `esp32s3` environments and Tezgah scenarios.
 - `verino_can.h`: `vr::Can` (classic CAN, filter, receive queue) on ESP32 (TWAI) and STM32 bxCAN; new stand-alone board Nucleo-F446RE (STM32F446xx). `examples/can` runs in Tezgah on both.
 - `verino_fs.h`: files on an SD card in SPI mode, `vr::fs::SdCard` and `vr::fs::File` over FatFs (8.3 names) on ESP32, STM32 and native. `examples/sdlog` runs in Tezgah on both families.
 - `verino_modbus.h`: `vr::Rs485` (DE pin around each write) and Modbus RTU `vr::modbus::Master` / `Slave` (function codes 1-6, 15, 16), header-only on every target. `vr::Uart::flush()` and `baud()`. `examples/modbus` runs in Tezgah on both families.

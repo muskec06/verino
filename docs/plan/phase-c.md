@@ -240,6 +240,11 @@
     no acknowledgement, queue limit). `examples/can` (hello, engine-speed request/answer, setpoint, counter)
     passes on ESP32 (QEMU's TWAI) and Nucleo-F446RE (Renode's STMCAN) against Tezgah S2-17; twins fail at step 3.
     ESP32 156 KB, F446 9.3 KB. Not here: CAN FD, several filters, CAN on hardware (no board yet).
+- [x] **C-33 ESP32-S3 in the simulator.** First platform step after the industrial gaps.
+  - Done 2026-11-21: `esp32s3` / `esp32s3_sim` environments and `sim/scenario-esp32s3*.yaml` for watchdog, button,
+    can, settings and net_http, all passing with their twins on Tezgah S2-18's QEMU esp32s3 machine. No Verino
+    code change was needed: the S3 backend paths already existed; the work was in the simulator. Examples that
+    need I2C, SPI, LEDC or RMT stay ESP32-only in simulation until QEMU's S3 has those models.
 
 ## Not in Verino
 

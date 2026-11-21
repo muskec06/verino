@@ -1,0 +1,18 @@
+# Tezgah scenario for the ESP32-S3 simulation build (pio run -e esp32s3_sim; QEMU esp32s3). The runner serves GET /hello at
+# 10.0.2.100:80 inside the guest (services.http); no server to start by hand.
+board:
+  name: esp32s3-net-http
+  engine: qemu
+  machine: esp32s3
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /hello, body: "hello from the host\n"}
+firmware: ../.pio/build/esp32s3_sim/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'NET up 10\.0\.2\.15 via ethernet \(sim\)', within: 6s}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 2s, new: false}
+  - expect: {uart: 'NET http 200 hello from the host', within: 2s, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 6s}   # the next request, 5 s later

@@ -1,0 +1,22 @@
+# CAN example on an ESP32-S3 (QEMU esp32s3's TWAI model on a CAN bus with Tezgah's bridge). Build first: pio run -e esp32s3
+# The scenario plays the other nodes: it answers the engine-speed request and sends a setpoint at 1.5 s.
+board:
+  name: esp32s3-can
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 6s
+services:
+  can:
+    replies:
+      - {when: 0x7E0, send: {id: 0x7E8, data: [0x04, 0x41, 0x0C, 0x1A, 0xF8]}}   # 0x1AF8 / 4 = 1726 rpm
+steps:
+  - expect: {can: {id: 0x100, data: [0x01]}, within: 3s}
+  - expect: {uart: 'CAN hello sent', within: 500ms, new: false}
+  - expect: {uart: 'CAN rpm 1726', within: 1s, new: false}
+  - expect: {can: {id: 0x300, data: [1]}, within: 1500ms}
+  - at: 2s
+    send: {can: {id: 0x200, data: [42]}}
+  - expect: {uart: 'CAN setpoint 42', within: 500ms}
+  - expect: {can: {id: 0x201, data: [42]}, within: 500ms, new: false}
+  - expect: {can: {id: 0x300, data: [3]}, within: 2s}
