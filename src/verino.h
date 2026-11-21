@@ -253,6 +253,7 @@ constexpr PinId kNoPin = 0xFF;  // e.g. no MISO on a write-only display, no RX o
 struct I2cBus { uint8_t port; PinId sda, scl; };
 struct SpiBus { uint8_t port; PinId sck, mosi, miso; };
 struct UartBus { uint8_t port; PinId tx, rx; };
+struct CanBus { uint8_t port; PinId tx, rx; };   // ESP32: TWAI port 0; STM32: CAN1 / CAN2 (verino_can.h)
 
 constexpr uint32_t hz(uint32_t n) { return n; }
 constexpr uint32_t khz(uint32_t n) { return n * 1000u; }

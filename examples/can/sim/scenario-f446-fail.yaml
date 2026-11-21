@@ -1,0 +1,23 @@
+# Negative twin: the other node answers 2000 rpm, not 1726; must fail at step 3.
+board:
+  name: nucleo-f446re-can
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart2                      # the Nucleo's ST-Link virtual COM port
+  systick_hz: 100000000             # Verino runs the F446 at 100 MHz (Renode's platform: 72 MHz)
+firmware: ../.pio/build/nucleo_f446re/firmware.elf
+timeout: 6s
+services:
+  can:
+    replies:
+      - {when: 0x7E0, send: {id: 0x7E8, data: [0x04, 0x41, 0x0C, 0x1F, 0x40]}}   # 2000 rpm
+steps:
+  - expect: {can: {id: 0x100, data: [0x01]}, within: 3s}
+  - expect: {uart: 'CAN hello sent', within: 500ms, new: false}
+  - expect: {uart: 'CAN rpm 1726', within: 1s, new: false}
+  - expect: {can: {id: 0x300, data: [1]}, within: 1500ms}
+  - at: 2s
+    send: {can: {id: 0x200, data: [42]}}
+  - expect: {uart: 'CAN setpoint 42', within: 500ms}
+  - expect: {can: {id: 0x201, data: [42]}, within: 500ms, new: false}
+  - expect: {can: {id: 0x300, data: [3]}, within: 2s}

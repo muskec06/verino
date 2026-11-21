@@ -57,7 +57,7 @@ python ../../tools/pins.py solve ../briefs/greenhouse-s3.yaml
 
 ## Hardware (phase A)
 
-ESP32-S3-DevKitC-1, ESP32-DevKitC, Nucleo-F411RE, BlackPill F411CE.
+ESP32-S3-DevKitC-1, ESP32-DevKitC, Nucleo-F411RE, BlackPill F411CE, Nucleo-F446RE (stand-alone; simulator-checked, not yet on hardware).
 
 ## License
 

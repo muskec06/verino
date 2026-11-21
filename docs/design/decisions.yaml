@@ -540,3 +540,15 @@ decisions:
       - grep: {paths: [NOTICE], pattern: "FatFs"}
       - file: {path: tests/native/test/test_fs/test_main.cpp}
       - file: {path: examples/sdlog/sim/scenario-blackpill.yaml}
+  - id: D-059
+    title: "CAN: vr::Can (verino_can.h) is classic CAN 2.0 with one acceptance mask and a 32-frame receive queue; ESP32 uses ESP-IDF 6's TWAI driver, STM32 a register-level bxCAN backend in stand-alone mode; the Nucleo-F446RE is the stand-alone board with CAN (STM32F446xx: AF table from stm32-data, 100 MHz with APB1 25 MHz, APB2 50 MHz)"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_can.h}
+      - file: {path: src/backends/espidf_can.ipp}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "CAN1_RX0_IRQHandler"}
+      - file: {path: src/backends/stm32_af_f446.h}
+      - grep: {paths: [chipdata/families.json], pattern: "nucleo_f446re"}
+      - file: {path: tests/native/test/test_can/test_main.cpp}
+      - file: {path: examples/can/sim/scenario-f446.yaml}

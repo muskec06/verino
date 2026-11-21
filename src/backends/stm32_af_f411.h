@@ -3,10 +3,12 @@
 #pragma once
 #include <stdint.h>
 namespace verino::stm32 {
-// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC, 5 TIM; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX,
+// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC, 5 TIM, 6 CAN; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART and CAN
+// 0 TX 1 RX,
 // ADC: the input channel (INn; af unused: the pin is set to analog mode); TIM: the channel 1..4
-// Three tables, so a program links only the ones it uses (buses: every program with a bus;
-// ADC inputs: AnalogIn; timer channels: Pwm, Counter, Encoder).
+// Separate tables, so a program links only the ones it uses (buses: every program with a bus;
+// ADC inputs: AnalogIn; timer channels: Pwm, Counter, Encoder; CAN pins: vr::Can). An empty table holds
+// one row of kind 0.
 struct Af { uint8_t kind, num, slot, pin, af; };
 constexpr Af kAf[] = {
     {1, 1, 0, 23, 4},     // I2C1 PB7 AF4
@@ -113,6 +115,9 @@ constexpr Af kTimCh[] = {
     {5, 9, 2, 3, 3},      // TIM9 PA3 CH2 AF3
     {5, 10, 1, 24, 3},    // TIM10 PB8 CH1 AF3
     {5, 11, 1, 25, 3},    // TIM11 PB9 CH1 AF3
+};
+constexpr Af kCan[] = {
+    {0, 0, 0, 0xFF, 0},     // none on this chip
 };
 // Timer -> APB bus of its clock (1 or 2); the timer clock is twice PCLK when that APB is divided.
 struct TimBus { uint8_t num, apb; };

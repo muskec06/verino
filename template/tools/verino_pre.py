@@ -54,10 +54,13 @@ FALLBACK = {
         "STM32WB": {"hal": "stm32wbxx_hal.h", "i2c": "v2"},
     },
     "standalone": {"STM32F411xE": {"af": "f411", "sysclk_hz": 100000000,
+                                   "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300},
+                   "STM32F446xx": {"af": "f446", "sysclk_hz": 100000000,
                                    "vrefint_cal_addr": "0x1FFF7A2A", "vrefint_cal_mv": 3300}},
     "boards": {
         "blackpill_f411ce": {"log_uart": 1, "hse_hz": 25000000},
         "nucleo_f411re": {"log_uart": 2, "hse_hz": 0},
+        "nucleo_f446re": {"log_uart": 2, "hse_hz": 0},
     },
 }
 

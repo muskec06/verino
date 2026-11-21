@@ -7,6 +7,9 @@
 #include "verino_settings.h"
 #include "verino_sleep.h"
 #include "verino_watchdog.h"
+#include "verino_can.h"
+#include <deque>
+#include <algorithm>
 
 #include <cstdio>
 #include <cstdlib>
@@ -52,6 +55,8 @@ struct Txn {
 
 struct State {
   struct Sleep { uint8_t wake = 0; unsigned deep = 0; uint32_t deep_ms = 0; PinId deep_pin = kNoPin; } sleep;
+  struct CanPort { std::deque<can::Frame> sent; native::CanSendHook fn = nullptr; void* ctx = nullptr; bool ack = true;
+                   std::vector<Can*> nodes; } can[4];
   struct UartHook { native::UartWriteHook fn = nullptr; void* ctx = nullptr; } uart_hook[8];
   struct Wdt { uint32_t timeout_ms = 0; uint32_t fed_ms = 0; uint8_t reset = 0; unsigned restarts = 0; } wdt;
   std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
@@ -812,4 +817,59 @@ Err begin(uint32_t timeout_ms) {
 void feed() { st().wdt.fed_ms = millis(); }
 }  // namespace watchdog
 }  // namespace verino
+
+// vr::Can on the host: a bus per port shared by the program's Can objects and the test.
+namespace verino {
+Err Can::begin() {
+  if (bus_.port >= 4 || bitrate_ == 0) return Err::Invalid;
+  auto& nodes = st().can[bus_.port].nodes;   // native::reset() empties the bus: join again
+  if (std::find(nodes.begin(), nodes.end(), this) == nodes.end()) nodes.push_back(this);
+  started_ = true;
+  return Err::Ok;
+}
+Err Can::send(const can::Frame& f, uint32_t timeout_ms) {
+  if (!started_) return Err::Invalid;
+  if (f.len > 8 || f.id > (f.ext ? 0x1FFFFFFFu : 0x7FFu)) return Err::Invalid;
+  State::CanPort& p = st().can[bus_.port];
+  if (!p.ack) {
+    delay_ms(timeout_ms);
+    return Err::Timeout;
+  }
+  p.sent.push_back(f);
+  for (Can* other : p.nodes)
+    if (other != this && other->accepts(f)) other->push(f);
+  if (p.fn) p.fn(p.ctx, f);
+  return Err::Ok;
+}
+Err Can::accept(uint32_t id, uint32_t mask, bool ext) {
+  acc_id_ = id;
+  acc_mask_ = mask;
+  acc_ext_ = ext;
+  return Err::Ok;
+}
+can::State Can::state() {
+  if (!started_) return can::State::Stopped;
+  return st().can[bus_.port].ack ? can::State::Active : can::State::Passive;
+}
+Err Can::recover() { return started_ ? Err::Ok : Err::Invalid; }
+}  // namespace verino
+
+namespace verino::native {
+bool can_take(uint8_t port, can::Frame& f) {
+  auto& q = st().can[port & 3].sent;
+  if (q.empty()) return false;
+  f = q.front();
+  q.pop_front();
+  return true;
+}
+void can_feed(uint8_t port, const can::Frame& f) {
+  for (Can* c : st().can[port & 3].nodes)
+    if (c->accepts(f)) c->push(f);
+}
+void can_on_send(uint8_t port, CanSendHook fn, void* ctx) {
+  st().can[port & 3].fn = fn;
+  st().can[port & 3].ctx = ctx;
+}
+void can_ack(uint8_t port, bool ack) { st().can[port & 3].ack = ack; }
+}  // namespace verino::native
 #endif

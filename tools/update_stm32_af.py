@@ -17,11 +17,12 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KINDS = {"I2C": 1, "SPI": 2, "USART": 3, "ADC": 4, "TIM": 5}
+KINDS = {"I2C": 1, "SPI": 2, "USART": 3, "ADC": 4, "TIM": 5, "CAN": 6}
 SIGNALS = {  # (kind, signal) -> slot in the bus descriptor
     ("I2C", "SDA"): 0, ("I2C", "SCL"): 1,
     ("SPI", "SCK"): 0, ("SPI", "MOSI"): 1, ("SPI", "MISO"): 2,
     ("USART", "TX"): 0, ("USART", "RX"): 1,
+    ("CAN", "TX"): 0, ("CAN", "RX"): 1,
 }
 
 
@@ -35,7 +36,7 @@ def pin_id(name: str) -> int:
 def rows(chip: dict) -> set[tuple]:
     out = set()
     for p in chip["cores"][0]["peripherals"]:
-        m = re.fullmatch(r"(I2C|SPI|USART|ADC|TIM)(\d+)", p["name"])
+        m = re.fullmatch(r"(I2C|SPI|USART|ADC|TIM|CAN)(\d+)", p["name"])
         if not m:
             continue
         kind, num = m.group(1), int(m.group(2))
@@ -105,14 +106,18 @@ def main() -> None:
         "#pragma once",
         "#include <stdint.h>",
         "namespace verino::stm32 {",
-        "// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC, 5 TIM; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART 0 TX 1 RX,",
+        "// kind: 1 I2C, 2 SPI, 3 USART, 4 ADC, 5 TIM, 6 CAN; slot: I2C 0 SDA 1 SCL, SPI 0 SCK 1 MOSI 2 MISO, USART and CAN",
+        "// 0 TX 1 RX,",
         "// ADC: the input channel (INn; af unused: the pin is set to analog mode); TIM: the channel 1..4",
-        "// Three tables, so a program links only the ones it uses (buses: every program with a bus;",
-        "// ADC inputs: AnalogIn; timer channels: Pwm, Counter, Encoder).",
+        "// Separate tables, so a program links only the ones it uses (buses: every program with a bus;",
+        "// ADC inputs: AnalogIn; timer channels: Pwm, Counter, Encoder; CAN pins: vr::Can). An empty table holds",
+        "// one row of kind 0.",
         "struct Af { uint8_t kind, num, slot, pin, af; };",
     ]
-    for name, kinds in (("kAf", (1, 2, 3)), ("kAdcIn", (4,)), ("kTimCh", (5,))):
+    for name, kinds in (("kAf", (1, 2, 3)), ("kAdcIn", (4,)), ("kTimCh", (5,)), ("kCan", (6,))):
         lines.append(f"constexpr Af {name}[] = {{")
+        if not any(t[0] in kinds for t in table):
+            lines.append("    {0, 0, 0, 0xFF, 0},     // none on this chip")
         for k, n, slot, pin, af, pname in sorted(t for t in table if t[0] in kinds):
             note = f"IN{slot}" if kind_name[k] == "ADC" else f"CH{slot} AF{af}" if kind_name[k] == "TIM" else f"AF{af}"
             lines.append(f"    {{{k}, {n}, {slot}, {pin}, {af}}},".ljust(26) + f"// {kind_name[k]}{n} {pname} {note}")
