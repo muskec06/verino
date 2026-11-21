@@ -27,6 +27,27 @@ int64_t wall_clock_ms() {
   NoIrq lock;
   return g_wall_ms ? g_wall_ms + int64_t(HAL_GetTick() - g_wall_tick) : 0;
 }
+
+// Start flags for vr::reset_reason() and vr::sleep::reason(): RCC->CSR at the first call, then cleared (RMVF),
+// plus bit 0 (always 0 in CSR) for "woke from STANDBY" (PWR SBF, left for vr::sleep to clear).
+uint32_t stm32_boot_flags() {
+  static uint32_t flags = 0;
+  static bool read = false;
+  if (!read) {
+    read = true;
+    __HAL_RCC_PWR_CLK_ENABLE();
+#if defined(PWR_CSR_SBF)
+    const bool standby = PWR->CSR & PWR_CSR_SBF;
+#elif defined(PWR_SR1_SBF)
+    const bool standby = PWR->SR1 & PWR_SR1_SBF;
+#else
+    const bool standby = false;
+#endif
+    flags = (RCC->CSR & 0xFF000000u) | (standby ? 1u : 0u);
+    RCC->CSR |= RCC_CSR_RMVF;
+  }
+  return flags;
+}
 }  // namespace detail
 }  // namespace verino
 

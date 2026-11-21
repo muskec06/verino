@@ -6,6 +6,7 @@
 #include "verino_net.h"
 #include "verino_settings.h"
 #include "verino_sleep.h"
+#include "verino_watchdog.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -51,6 +52,7 @@ struct Txn {
 
 struct State {
   struct Sleep { uint8_t wake = 0; unsigned deep = 0; uint32_t deep_ms = 0; PinId deep_pin = kNoPin; } sleep;
+  struct Wdt { uint32_t timeout_ms = 0; uint32_t fed_ms = 0; uint8_t reset = 0; unsigned restarts = 0; } wdt;
   std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
   struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr;
                int64_t sntp_s = 0; uint64_t sntp_at_us = 0; bool synced = false; } net;
@@ -770,4 +772,32 @@ Err deep(uint32_t ms, PinId wake_pin, bool) {
   return Err::Ok;
 }
 }  // namespace verino::sleep
+
+// vr::watchdog on the host: begin() and feed() are recorded against the simulated clock.
+namespace verino::native {
+uint32_t watchdog_timeout_ms() { return st().wdt.timeout_ms; }
+bool watchdog_expired() {
+  const State::Wdt& w = st().wdt;
+  return w.timeout_ms && millis() - w.fed_ms >= w.timeout_ms;
+}
+void set_reset_reason(uint8_t reason) { st().wdt.reset = reason; }
+unsigned restart_count() { return st().wdt.restarts; }
+}  // namespace verino::native
+
+namespace verino {
+Reset reset_reason() { return Reset(st().wdt.reset); }
+void restart() {
+  ++st().wdt.restarts;
+  log::info("restart (native: recorded, not restarted)");
+}
+namespace watchdog {
+Err begin(uint32_t timeout_ms) {
+  if (timeout_ms == 0 || timeout_ms > 3600000u) return Err::Invalid;
+  st().wdt.timeout_ms = timeout_ms;
+  st().wdt.fed_ms = millis();
+  return Err::Ok;
+}
+void feed() { st().wdt.fed_ms = millis(); }
+}  // namespace watchdog
+}  // namespace verino
 #endif

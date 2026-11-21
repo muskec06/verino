@@ -18,6 +18,8 @@
 
 #define VR_KEEP static_assert(false, "VR_KEEP: STM32F4 keeps no RAM in STANDBY; store the value with vr::Settings");
 
+namespace verino::detail { uint32_t stm32_boot_flags(); }   // stm32_common.cpp
+
 namespace verino::sleep {
 namespace detail_stm32 {
 
@@ -117,8 +119,7 @@ inline Wake reason() {
   using namespace detail_stm32;
   if (!g_reason_read) {   // first call: did this start come out of STANDBY?
     g_reason_read = true;
-    __HAL_RCC_PWR_CLK_ENABLE();
-    if (PWR->CSR & PWR_CSR_SBF) {
+    if (verino::detail::stm32_boot_flags() & 1u) {   // read before SBF is cleared here (vr::reset_reason)
       g_reason = (RTC->ISR & RTC_ISR_WUTF) ? Wake::Timer : Wake::Pin;
       PWR->CR |= PWR_CR_CSBF | PWR_CR_CWUF;
     }

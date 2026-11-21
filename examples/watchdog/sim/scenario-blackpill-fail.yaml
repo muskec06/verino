@@ -1,0 +1,14 @@
+# Negative twin: expects the IWDG restart within 0.5 s of the hang (it takes 1 s); must fail at step 4.
+board:
+  name: blackpill-watchdog
+  engine: renode
+  platform: platforms/cpus/stm32f4.repl
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz (Renode's platform: 72 MHz)
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'WDT start after power-on', within: 3s}
+  - expect: {uart: 'WDT fed 3', within: 3s}
+  - expect: {uart: 'WDT hang', within: 100ms, new: false}
+  - expect: {uart: 'WDT start after watchdog', within: 500ms}

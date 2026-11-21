@@ -1,0 +1,17 @@
+# Watchdog example on an ESP32 (QEMU's TIMG watchdog under ESP-IDF's task watchdog). Build first: pio run -e esp32dev
+# Three feeds 600 ms apart keep a 1 s watchdog quiet; after "hang" it restarts the chip about 1 s later.
+board:
+  name: esp32-watchdog
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'WDT start after power-on', within: 3s}
+  - expect: {uart: 'WDT fed 3', within: 3s}
+  - expect: {uart: 'WDT hang', within: 100ms, new: false}
+  - expect: {uart: 'task_wdt: Task watchdog got triggered', within: 1500ms}
+  - expect: {uart: 'WDT start after watchdog', within: 3s}
+  - expect: {uart: 'WDT start after software', within: 3s}
+  - expect: {uart: 'WDT done', within: 100ms, new: false}
+  - expect: {uart: 'WDT start', absent: true, within: 3s}   # fed every 300 ms: no more restarts

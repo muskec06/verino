@@ -1,0 +1,147 @@
+// Verino watchdog and reset reason (opt-in: #include <verino_watchdog.h>). Apache-2.0.
+//
+//   if (vr::reset_reason() == vr::Reset::Watchdog) vr::log::warn("the last run hung");
+//   vr::watchdog::begin(2000);     // restart the chip when feed() has not been called for 2 s
+//   for (;;) { work(); vr::watchdog::feed(); }
+//   vr::restart();                 // software restart (reset_reason() is then Reset::Software)
+//
+// begin() cannot be undone: once running, the watchdog runs until the chip restarts (STM32's IWDG cannot be
+// stopped at all; on ESP32 Verino keeps the same rule). begin() again sets another timeout.
+// ESP32: ESP-IDF's task watchdog (TIMG0) watches the task that called begin(); feed() must come from that task.
+//   On a timeout the panic handler prints the hung task's backtrace and restarts the chip. The idle tasks are
+//   not watched by Verino's begin() (only the app). Timeout 1 ms .. ~1 h.
+// STM32: the independent watchdog (IWDG), clocked by the LSI. The LSI is not precise (F4: 17..47 kHz, nominal
+//   32 kHz), so the real timeout is between about half and one and a half times the one asked for: leave room.
+//   1 ms .. 32 s. It keeps running in STOP and STANDBY: a vr::sleep longer than the timeout restarts the chip.
+// Native: begin() and feed() are recorded; native::watchdog_expired() tells a test that the app missed a feed.
+// Header-only on hardware, like verino_sleep.h: only programs that include it link this code.
+#pragma once
+#include "verino.h"
+
+namespace verino {
+// Why the chip started. Sleep: woke from deep sleep (ESP32) or STANDBY (STM32), see vr::sleep::reason().
+// Panic: a crash (ESP32: exception, abort, interrupt watchdog); Watchdog is the one started by vr::watchdog.
+enum class Reset : uint8_t { PowerOn, Pin, Software, Watchdog, Panic, Brownout, Sleep, Other };
+}  // namespace verino
+
+#if defined(ESP_PLATFORM)
+#include "esp_system.h"
+#include "esp_task_wdt.h"
+
+namespace verino {
+inline Reset reset_reason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return Reset::PowerOn;
+    case ESP_RST_EXT: return Reset::Pin;
+    case ESP_RST_SW: return Reset::Software;
+    case ESP_RST_TASK_WDT: return Reset::Watchdog;
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_WDT: return Reset::Panic;
+    case ESP_RST_BROWNOUT: return Reset::Brownout;
+    case ESP_RST_DEEPSLEEP: return Reset::Sleep;
+    default: return Reset::Other;
+  }
+}
+[[noreturn]] inline void restart() {
+  esp_restart();
+}
+
+namespace watchdog {
+inline Err begin(uint32_t timeout_ms) {
+  if (timeout_ms == 0) return Err::Invalid;
+  const esp_task_wdt_config_t cfg = {timeout_ms, 0 /* no idle tasks */, true /* panic: restart */};
+  esp_err_t e = esp_task_wdt_reconfigure(&cfg);
+  if (e == ESP_ERR_INVALID_STATE) e = esp_task_wdt_init(&cfg);   // CONFIG_ESP_TASK_WDT_INIT off
+  if (e != ESP_OK) return Err::Invalid;
+  if (esp_task_wdt_status(nullptr) != ESP_OK && esp_task_wdt_add(nullptr) != ESP_OK) return Err::Busy;
+  esp_task_wdt_reset();
+  return Err::Ok;
+}
+inline void feed() { esp_task_wdt_reset(); }
+}  // namespace watchdog
+}  // namespace verino
+
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#include "vr_hal.h"
+
+namespace verino {
+namespace detail {
+// RCC->CSR as it was at start (cleared with RMVF afterwards) plus bit 0 = woke from STANDBY. stm32_common.cpp;
+// vr::sleep::reason() reads it too, so both see the same start whichever is asked first.
+uint32_t stm32_boot_flags();
+}  // namespace detail
+
+inline Reset reset_reason() {
+  const uint32_t f = detail::stm32_boot_flags();
+  if (f & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) return Reset::Watchdog;
+  if (f & RCC_CSR_SFTRSTF) return Reset::Software;
+  if (f & 1u) return Reset::Sleep;
+  if (f & RCC_CSR_LPWRRSTF) return Reset::Other;
+#if defined(RCC_CSR_PORRSTF)
+  if (f & RCC_CSR_PORRSTF) return Reset::PowerOn;   // POR also sets BORRSTF and PINRSTF
+#endif
+#if defined(RCC_CSR_PWRRSTF)
+  if (f & RCC_CSR_PWRRSTF) return Reset::PowerOn;   // G0: BOR or POR
+#endif
+#if defined(RCC_CSR_BORRSTF)
+  if (f & RCC_CSR_BORRSTF) return Reset::Brownout;
+#endif
+  if (f & RCC_CSR_PINRSTF) return Reset::Pin;
+  return Reset::Other;
+}
+[[noreturn]] inline void restart() {
+  NVIC_SystemReset();
+}
+
+namespace watchdog {
+// LSI nominal 32 kHz; prescaler 4 << PR (PR 0..6), reload 12 bits.
+inline Err begin(uint32_t timeout_ms) {
+  if (timeout_ms == 0) return Err::Invalid;
+  uint32_t pr = 0;
+  uint32_t ticks = 0;
+  for (; pr <= 6; ++pr) {
+    ticks = (uint64_t(timeout_ms) * 32000u / 1000u) >> (pr + 2);
+    if (ticks <= 0x1000) break;
+  }
+  if (pr > 6) return Err::Invalid;   // > 32.768 s
+  if (ticks == 0) ticks = 1;
+  IWDG->KR = 0xCCCC;   // start (also starts the LSI)
+  IWDG->KR = 0x5555;   // unlock PR and RLR
+  IWDG->PR = pr;
+  IWDG->RLR = ticks - 1;
+  for (uint32_t t = HAL_GetTick(); IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU);)   // registers take ~5 LSI clocks
+    if (HAL_GetTick() - t > 50) return Err::Timeout;
+  IWDG->KR = 0xAAAA;   // reload: counting starts again from RLR
+  return Err::Ok;
+}
+inline void feed() { IWDG->KR = 0xAAAA; }
+}  // namespace watchdog
+}  // namespace verino
+
+#else   // native
+namespace verino {
+Reset reset_reason();
+void restart();   // native: recorded (native::restart_count), returns
+namespace watchdog {
+Err begin(uint32_t timeout_ms);
+void feed();
+}  // namespace watchdog
+}  // namespace verino
+#endif
+
+namespace verino {
+// "power-on", "pin", "software", "watchdog", "panic", "brownout", "sleep", "other"
+inline const char* reset_name(Reset r) {
+  switch (r) {
+    case Reset::PowerOn: return "power-on";
+    case Reset::Pin: return "pin";
+    case Reset::Software: return "software";
+    case Reset::Watchdog: return "watchdog";
+    case Reset::Panic: return "panic";
+    case Reset::Brownout: return "brownout";
+    case Reset::Sleep: return "sleep";
+    default: return "other";
+  }
+}
+}  // namespace verino

@@ -92,4 +92,10 @@ uint32_t deep_sleep_ms();              // of the last deep() call
 PinId deep_sleep_pin();                // kNoPin when none
 void set_wake_reason(uint8_t wake);
 
+// vr::watchdog (verino_watchdog.h): begin() and feed() are recorded against the simulated clock.
+uint32_t watchdog_timeout_ms();        // 0: not started (reset() stops it)
+bool watchdog_expired();               // the last feed (or begin) is at least the timeout ago
+void set_reset_reason(uint8_t reason); // what vr::reset_reason() returns, as vr::Reset (reset(): PowerOn)
+unsigned restart_count();              // vr::restart() calls
+
 }  // namespace verino::native

@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino_watchdog.h`: `vr::watchdog::begin(timeout_ms)` / `feed()` (ESP-IDF task watchdog on ESP32, IWDG on STM32), `vr::reset_reason()` with `vr::reset_name()`, and `vr::restart()`. `examples/watchdog` runs in Tezgah on both families.
 - `verino_ble.h`: `vr::ble`, a BLE peripheral with a serial line (Nordic UART Service) in one call: `begin(name)`, `print`/`write`, `read`/`available`, `connected`, `on_change`. In the simulator the same NimBLE code runs against Tezgah's BLE controller, which plays the phone. `examples/ble_uart`.
 - `verino_espnow.h`: `vr::espnow` (broadcast and acknowledged unicast, receive handler, MAC helpers) on ESP32; in the simulator the same code runs against Tezgah, which plays the other devices. `examples/espnow`.
 - W5500 on ESP32: with ESP-IDF's `espressif/w5500` component in the project, `vr::net::begin(vr::net::W5500{spi, cs})` brings Ethernet up through ESP-IDF's driver, so esp-mqtt, `esp_http_client`, SNTP and OTA work over it as over Wi-Fi. `examples/net_mqtt` and `examples/net_time` show it (env `esp32dev_w5500_sim`). `vr::Spi::bus()` gives a bus's port and pins.

@@ -509,3 +509,13 @@ decisions:
       - grep: {paths: [examples/ble_uart/sdkconfig.sim], pattern: "CONFIG_BT_CONTROLLER_DISABLED=y"}
       - file: {path: tests/native/test/test_ble/test_main.cpp}
       - file: {path: examples/ble_uart/sim/scenario.yaml}
+  - id: D-056
+    title: "Watchdog: vr::watchdog (verino_watchdog.h) is one watchdog per program that cannot be stopped once started (ESP32: ESP-IDF's task watchdog on the calling task, panic restart; STM32: IWDG), with vr::reset_reason() and vr::restart() beside it; STM32's reset flags are read once (stm32_boot_flags) so vr::sleep and reset_reason see the same start"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/verino_watchdog.h}
+      - grep: {paths: [src/backends/stm32_common.cpp], pattern: "stm32_boot_flags"}
+      - file: {path: tests/native/test/test_watchdog/test_main.cpp}
+      - file: {path: examples/watchdog/sim/scenario-esp32.yaml}
+      - file: {path: examples/watchdog/sim/scenario-blackpill.yaml}

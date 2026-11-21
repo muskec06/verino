@@ -195,6 +195,18 @@
     connect, discover, echo, ticks, disconnect, advertising again; twin. Native tests with a simulated phone.
     Not yet: pairing/encryption, own services and characteristics, the central role, Classic Bluetooth.
 
+- [x] **C-29 Watchdog and reset reason (`vr::watchdog`).** First of the industrial gaps (gap analysis 2026-11-21:
+  watchdog, CAN/TWAI, RS-485 + Modbus RTU, file system + SD card).
+  - Done 2026-11-21 (D-056): `src/verino_watchdog.h`: `watchdog::begin(timeout_ms)`, `feed()`, `vr::reset_reason()`
+    (`vr::Reset`: power-on, pin, software, watchdog, panic, brownout, sleep, other), `reset_name()`, `vr::restart()`.
+    ESP32: ESP-IDF's task watchdog on the task that calls begin (idle tasks not watched), panic restart with the
+    hung task's backtrace. STM32: IWDG from the LSI (timeout 1 ms..32 s; the LSI's spread makes it 0.5..1.5x).
+    The RCC reset flags are read once and cleared (`stm32_boot_flags` in stm32_common.cpp, also used by
+    `vr::sleep::reason()`). Native: begin/feed against the simulated clock, `native::watchdog_expired()`.
+    `examples/watchdog` (feeds, hang, watchdog restart, software restart, quiet for 3 s) passes on ESP32 (QEMU's
+    TIMG watchdog) and BlackPill (Tezgah S2-14 IWDG and reset flags); twins fail at step 4. ESP32 130 KB, BlackPill
+    7.8 KB. Not here: the window watchdog, watching several tasks.
+
 ## Not in Verino
 
 Engine adapter, device models, scenario runner, MCP server, hosted service: Tezgah (`docs/design.md` there).
