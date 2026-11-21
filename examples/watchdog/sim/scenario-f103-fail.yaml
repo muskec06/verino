@@ -1,0 +1,14 @@
+# Negative twin: expects the IWDG restart within 0.5 s of the hang (it takes 1 s); must fail at step 4.
+board:
+  name: bluepill-f103c8-watchdog
+  engine: renode
+  platform: platforms/cpus/stm32f103.repl
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'WDT start after power-on', within: 3s}
+  - expect: {uart: 'WDT fed 3', within: 3s}
+  - expect: {uart: 'WDT hang', within: 100ms, new: false}
+  - expect: {uart: 'WDT start after watchdog', within: 500ms}

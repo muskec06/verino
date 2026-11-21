@@ -1,0 +1,25 @@
+# Button example on a Blue Pill F103C8 (Renode). Build first: pio run -e bluepill_f103c8
+# A press (falling edge) toggles the LED; a release (rising edge) must not count.
+board:
+  name: bluepill-f103c8-button
+  engine: renode
+  platform: platforms/cpus/stm32f103.repl
+  uart: usart1
+  systick_hz: 72000000              # Verino runs the F103 at 72 MHz
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PA0: 1}                     # released: the pull-up holds the line high
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {PA0: 0}                     # press
+  - expect: {pin: {name: PC13, edge: rising}, within: 500ms}
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - at: 1.5s
+    drive: {PA0: 1}                     # release: no new press
+  - at: 2s
+    drive: {PA0: 0}                     # second press
+  - expect: {pin: {name: PC13, edge: falling}, within: 500ms}
+  - expect: {uart: 'BTN press 2 led off', within: 500ms, new: false}
+  - at: 3s
+    expect: {pin: {name: PC13, level: 0}}

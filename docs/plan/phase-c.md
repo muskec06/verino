@@ -255,6 +255,13 @@
   (I2C + interrupt), spi and pwm-hz spikes, all with twins; `tests/families` builds it. Not on G0 yet: DMA
   (SPI DMA, UART DMA receive, `vr::AnalogStream`), settings and sleep; `vr::AnalogIn` builds but is not checked
   in the simulator. Next: STM32F103 (Blue Pill), whose GPIO and AF model differ from F4/G0.
+- [x] **C-35 STM32F103 in stand-alone mode.** Done 2026-11-21 (D-061). Blue Pill F103C8 builds without a `.ioc`:
+  the AF generator writes AFIO remap masks and a kRemap table for F1 parts, the backend picks remaps from the
+  pins asked for (`f1_remap`), sets the pins a peripheral reads as inputs, gives outputs a speed (speed 0 is
+  input mode on F1), sets a chip select's idle level through ODR, runs 72 MHz, uses the F1 ADC and a 40 kHz LSI
+  for the watchdog. Checked in Tezgah S2-21: button, watchdog, modbus, accel, spi and pwm-hz (TIM2 on PA1 and
+  PB10 through partial remap 2), all with twins. Not on F1 yet: DMA, settings, sleep, CAN in the simulator
+  (stm32f103.repl has no CAN); `vr::AnalogIn` not checked in the simulator.
 
 ## Not in Verino
 

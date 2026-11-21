@@ -561,3 +561,13 @@ decisions:
       - grep: {paths: [chipdata/families.json], pattern: "STM32G071xx"}
       - grep: {paths: [src/backends/stm32cube.cpp], pattern: "EXTI4_15_IRQHandler"}
       - file: {path: examples/button/sim/scenario-g071.yaml}
+  - id: D-061
+    title: "STM32F103xB joins stand-alone mode (Blue Pill F103C8): F1 has no AF numbers, so the generated table holds for each pin the mask of AFIO_MAPR remap values that put it on its peripheral and kRemap lists each remap field; each routed pin narrows the values that serve all of a peripheral's pins and the field takes the lowest; pins a peripheral reads are inputs; 72 MHz from the 8 MHz crystal (64 MHz on HSI); no DMA yet; read_mv uses VREFINT's typical 1.20 V (F1 has no factory reading)"
+    since: "0.4"
+    phase: C
+    checks:
+      - file: {path: src/backends/stm32_af_f103.h}
+      - grep: {paths: [src/backends/stm32cube.cpp], pattern: "bool f1_remap"}
+      - grep: {paths: [chipdata/families.json], pattern: "bluepill_f103c8"}
+      - file: {path: examples/button/sim/scenario-f103.yaml}
+

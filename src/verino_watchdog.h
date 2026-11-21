@@ -11,7 +11,8 @@
 //   On a timeout the panic handler prints the hung task's backtrace and restarts the chip. The idle tasks are
 //   not watched by Verino's begin() (only the app). Timeout 1 ms .. ~1 h.
 // STM32: the independent watchdog (IWDG), clocked by the LSI. The LSI is not precise (F4: 17..47 kHz, nominal
-//   32 kHz), so the real timeout is between about half and one and a half times the one asked for: leave room.
+//   32 kHz; F1: 30..60 kHz, nominal 40 kHz), so the real timeout is between about half and one and a half
+//   times the one asked for: leave room.
 //   1 ms .. 32 s. It keeps running in STOP and STANDBY: a vr::sleep longer than the timeout restarts the chip.
 // Native: begin() and feed() are recorded; native::watchdog_expired() tells a test that the app missed a feed.
 // Header-only on hardware, like verino_sleep.h: only programs that include it link this code.
@@ -95,16 +96,21 @@ inline Reset reset_reason() {
 }
 
 namespace watchdog {
-// LSI nominal 32 kHz; prescaler 4 << PR (PR 0..6), reload 12 bits.
+// LSI nominal 32 kHz (F1: 40 kHz); prescaler 4 << PR (PR 0..6), reload 12 bits.
+#if defined(STM32F1)
+constexpr uint32_t kLsiHz = 40000;
+#else
+constexpr uint32_t kLsiHz = 32000;
+#endif
 inline Err begin(uint32_t timeout_ms) {
   if (timeout_ms == 0) return Err::Invalid;
   uint32_t pr = 0;
   uint32_t ticks = 0;
   for (; pr <= 6; ++pr) {
-    ticks = (uint64_t(timeout_ms) * 32000u / 1000u) >> (pr + 2);
+    ticks = (uint64_t(timeout_ms) * kLsiHz / 1000u) >> (pr + 2);
     if (ticks <= 0x1000) break;
   }
-  if (pr > 6) return Err::Invalid;   // > 32.768 s
+  if (pr > 6) return Err::Invalid;   // > 32.768 s (F1: 26.2 s)
   if (ticks == 0) ticks = 1;
   IWDG->KR = 0xCCCC;   // start (also starts the LSI)
   IWDG->KR = 0x5555;   // unlock PR and RLR

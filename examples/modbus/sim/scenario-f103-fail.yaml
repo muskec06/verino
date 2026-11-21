@@ -1,0 +1,28 @@
+# Negative twin: the voltage stays at 230.1 V, so no alarm; must fail at step 9.
+board:
+  name: bluepill-f103c8-modbus
+  engine: renode
+  platform: platforms/cpus/stm32f103.repl
+  uart: usart1
+  systick_hz: 100000000
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 2
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301, 500]}, holding: {start: 16, values: [0]},
+              coils: {start: 0, values: [0]}}
+steps:
+  - expect: {modbus: {device: meter, write: holding, addr: 16, value: 1000}, within: 3s}
+  - expect: {uart: 'MB config ok', within: 1s, new: false}
+  - expect: {pin: {name: PA1, edge: falling}, new: false}       # DE released after a frame
+  - expect: {uart: 'MB unit 9 timeout', within: 1s}
+  - expect: {modbus: {device: meter, exception: 2, addr: 100}, within: 1s, new: false}
+  - expect: {uart: 'MB exception 2', within: 1s, new: false}
+  - expect: {uart: 'MB meter 230\.1 V 50\.0 Hz', within: 2s}
+  - at: 3s
+    modbus: {device: meter, input: {start: 0, values: [2301]}}
+  - expect: {uart: 'MB meter 245\.5 V 50\.0 Hz', within: 1500ms}
+  - expect: {modbus: {device: meter, write: coils, addr: 0, value: 1}, within: 500ms, new: false}
+  - expect: {uart: 'MB alarm on', within: 500ms, new: false}
