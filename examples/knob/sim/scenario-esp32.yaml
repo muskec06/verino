@@ -1,0 +1,50 @@
+# Knob example on an ESP32 (QEMU, Simora's PCNT model). Build first: pio run -e esp32dev
+# Five falling edges on the pulse pin are counted in hardware; the encoder (quadrature on two pins, 4 counts per detent) moves the
+# LED brightness by 5 % per detent (the log shows the detent; Simora has no LEDC model for the classic ESP32 yet, so the duty is not measured).
+board:
+  name: esp32-knob
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 10s
+steps:
+  - drive: {GPIO25: 1, GPIO26: 1, GPIO27: 1}                 # idle: pull-ups hold every line high
+  - expect: {uart: 'pulses: 0 total', within: 2s}
+  - at: 3.00s
+    drive: {GPIO27: 0}
+  - at: 3.02s
+    drive: {GPIO27: 1}
+  - at: 3.10s
+    drive: {GPIO27: 0}
+  - at: 3.12s
+    drive: {GPIO27: 1}
+  - at: 3.20s
+    drive: {GPIO27: 0}
+  - at: 3.22s
+    drive: {GPIO27: 1}
+  - at: 3.30s
+    drive: {GPIO27: 0}
+  - at: 3.32s
+    drive: {GPIO27: 1}
+  - at: 3.40s
+    drive: {GPIO27: 0}
+  - at: 3.42s
+    drive: {GPIO27: 1}
+  - expect: {uart: 'pulses: 5 total', within: 3s}
+  - at: 5.50s
+    drive: {GPIO25: 0, GPIO26: 1}
+  - at: 5.52s
+    drive: {GPIO25: 0, GPIO26: 0}
+  - at: 5.54s
+    drive: {GPIO25: 1, GPIO26: 0}
+  - at: 5.56s
+    drive: {GPIO25: 1, GPIO26: 1}
+  - at: 5.58s
+    drive: {GPIO25: 0, GPIO26: 1}
+  - at: 5.60s
+    drive: {GPIO25: 0, GPIO26: 0}
+  - at: 5.62s
+    drive: {GPIO25: 1, GPIO26: 0}
+  - at: 5.64s
+    drive: {GPIO25: 1, GPIO26: 1}
+  - expect: {uart: 'knob: 2 / 20', within: 1s, new: false}
