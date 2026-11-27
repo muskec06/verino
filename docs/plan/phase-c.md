@@ -342,6 +342,7 @@
 - [x] **C-52 The knob scenarios check the pulse counter's glitch filter.** Done 2026-11-27. A 200 ns glitch on the pulse pin is dropped by Verino's 1 us filter on the ESP32 and the S3 (five pulses still counted).
   quadrature encoder reach the app (twin expects three). Not possible yet: BlackPill (Renode's timer has no external-clock or encoder mode) and the LED duty (no LEDC
   model on the classic ESP32). No Verino code change.
+- [x] **C-53 `examples/knob` runs on the BlackPill in the simulator.** Done 2026-11-27. Simora's Renode timer now follows the encoder and external clock modes (Simora S2-43): the counter reads 5 pulses, the encoder 2 detents, the LED 10 % at 1 kHz; the 200 ns glitch step is left out there (no input filter in the timer model).
 
 ## Not in Verino
 

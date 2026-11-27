@@ -9,6 +9,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `examples/analog` runs on the ESP32 in the simulator (Simora's SAR ADC model); knob and pwm-hz measure PWM on the ESP32 through the new LEDC model.
 - `examples/knob` runs on the ESP32-S3 too (env `esp32s3`, Simora's S3 PCNT model).
 - `examples/stream` runs in the simulator on the BlackPill (timer-triggered ADC with circular DMA through Simora's F4 models).
+- `examples/knob` runs on the BlackPill in the simulator (Simora's Renode timer with encoder and external clock modes).
 - `examples/dac` runs in the simulator on the ESP32 (ramp and sine pins read back through Simora's DAC model).
 - `examples/knob` runs in the simulator on the ESP32 (pulse counting and a quadrature encoder through Simora's PCNT model).
 - `examples/buses` runs in the simulator on BlackPill and ESP32 (flash id, Simora's GPS service on a UART).
