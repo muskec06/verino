@@ -284,7 +284,7 @@
   DMAMUX (G0: any free DMA1 channel) or fixed (F1). Route tables regenerated from stm32-data. Checked in Simora
   on generated F103, G071 and L476 platforms with its new channel-DMA model (S2-24): the spi spike (4 KiB read)
   and modbus (UART receive), with twins; both fail with the DMA model taken out, so they do use DMA. Not yet:
-  `vr::AnalogStream` outside F4, I2C by DMA (no family uses it).
+  `vr::AnalogStream` outside F4, F1, G0 and L4 (G4 has no backend), I2C by DMA (no family uses it).
 
 - [x] **C-39 `vr::Settings` on STM32F1, G0 and L4.** Done 2026-11-27. The log-structured store of C-16b now
   runs on every stand-alone family. Two areas of 8 KB at the end of the flash the board gives the program
@@ -343,7 +343,8 @@
   quadrature encoder reach the app (twin expects three). Not possible yet: BlackPill (Renode's timer has no external-clock or encoder mode) and the LED duty (no LEDC
   model on the classic ESP32). No Verino code change.
 - [x] **C-53 `examples/knob` runs on the BlackPill in the simulator.** Done 2026-11-27. Simora's Renode timer now follows the encoder and external clock modes (Simora S2-43): the counter reads 5 pulses, the encoder 2 detents, the LED 10 % at 1 kHz; the 200 ns glitch step is left out there (no input filter in the timer model).
-- [x] **C-54 `vr::AnalogStream` on the STM32F1.** Done 2026-11-27. ADC1 converts on the TRGO of TIM3 (EXTSEL 100), DMA1 channel 1 fills the ring, sampling time chosen from ADCCLK = PCLK2 / 6 (up to 239.5 cycles within 80 % of the period); `to_mv()` uses the same typical-VREFINT formula as `AnalogIn::read_mv()`. Blue Pill example scenario passes in Simora (20 000 samples/s, 1.65 V and 2.5 V). STM32G0 and STM32L4 still refuse it with a message.
+- [x] **C-54 `vr::AnalogStream` on the STM32F1.** Done 2026-11-27. ADC1 converts on the TRGO of TIM3 (EXTSEL 100), DMA1 channel 1 fills the ring, sampling time chosen from ADCCLK = PCLK2 / 6 (up to 239.5 cycles within 80 % of the period); `to_mv()` uses the same typical-VREFINT formula as `AnalogIn::read_mv()`. Blue Pill example scenario passes in Simora (20 000 samples/s, 1.65 V and 2.5 V). STM32G0 and STM32L4 still refuse it with a message (C-55 lifted that).
+- [x] **C-55 `vr::AnalogStream` on the STM32G0 and STM32L4.** Done 2026-11-28. ADC1 is armed with ADSTART and converts on the TRGO of TIM3 or TIM2 (EXTSEL from the HAL macros), CFGR.DMAEN and DMACFG feed a circular DMA channel (G0 DMAMUX request 5, L4 channel 1 request 0); sampling time from ADCCLK (G0 PCLK / 2 in SMPR.SMP1, L4 SYSCLK / 4) within 80 % of the period; `to_mv()` uses the factory VREFINT reading as on F4. `examples/stream` has envs `nucleo_g071rb` and `nucleo_l476rg` with scenarios that pass in Simora (20 000 samples/s, 1.65 V and 2.5 V) and twins that fail. ESP32 `adc_continuous` and the other STM32 families remain.
 
 ## Not in Verino
 

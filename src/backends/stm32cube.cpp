@@ -4,7 +4,7 @@
 // vr_hal.h stops the build with an #error pointing to CubeMX mode for every other chip.
 // Pins are checked against the generated AF table. STM32G0 differences (RM0444) are under #if defined(STM32G0):
 // GPIO clocks in IOPENR, one APB, I2C timing register, USART ISR/RDR, the G0 ADC, EXTI lines in pairs, DMA
-// channels routed through DMAMUX (vr::AnalogStream is F4 only and refused there). STM32F1 (RM0008)
+// channels routed through DMAMUX (vr::AnalogStream: ADC1 on a TIM2 or TIM3 trigger, circular DMA). STM32F1 (RM0008)
 // under #if defined(STM32F1): no AF numbers (AFIO_MAPR remaps a peripheral's pins as a group, see set_af),
 // input pins of a peripheral in input mode, GPIO clocks in APB2ENR, 16-bit TIM2, the F1 ADC, fixed DMA channels.
 // STM32L4 (RM0351) shares the G0's newer I2C, USART and SPI blocks (VR_STM32_V2_IP); under #if defined(STM32L4):
@@ -473,9 +473,7 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
 namespace {
 ADC_HandleTypeDef g_adc;
 bool g_adc_ready = false;
-#if !defined(VR_STM32_CHANNEL_DMA) || defined(STM32F1)
 bool g_adc_streaming = false;   // an AnalogStream owns ADC1: one-shot conversions are refused
-#endif
 
 #if defined(STM32G0)
 // G0 ADC (RM0444 chapter 15): PCLK / 2, 160.5-cycle sampling (5 us at 32 MHz; VREFINT needs 4 us), the
@@ -518,6 +516,7 @@ uint32_t adc_channel(uint8_t n) {
 }
 
 std::optional<uint16_t> adc_convert(uint32_t channel) {
+  if (g_adc_streaming) return std::nullopt;
   ADC_ChannelConfTypeDef c{};
   c.Channel = channel;
   c.Rank = ADC_REGULAR_RANK_1;
@@ -570,6 +569,7 @@ uint32_t adc_channel(uint8_t n) {
 }
 
 std::optional<uint16_t> adc_convert(uint32_t channel) {
+  if (g_adc_streaming) return std::nullopt;
   ADC_ChannelConfTypeDef c{};
   c.Channel = channel;
   c.Rank = ADC_REGULAR_RANK_1;
@@ -1330,15 +1330,6 @@ Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t*
 #define VR_ANALOG_STREAM_SAMPLES 256
 #endif
 static_assert(VR_ANALOG_STREAM_SAMPLES >= 16 && VR_ANALOG_STREAM_SAMPLES <= 65535, "VR_ANALOG_STREAM_SAMPLES: 16 .. 65535");
-#if defined(VR_STM32_CHANNEL_DMA) && !defined(STM32F1)
-Err AnalogStream::begin() {
-  log::error("vr::AnalogStream is not on this chip yet (STM32F4 and STM32F1; STM32G0, STM32L4: use vr::AnalogIn or a Timer)");
-  return Err::Invalid;
-}
-size_t AnalogStream::available() { return 0; }
-size_t AnalogStream::read(uint16_t*, size_t) { return 0; }
-uint16_t AnalogStream::to_mv(uint16_t raw) const { return uint16_t((uint32_t(raw) * 3300u + 2047u) / 4095u); }
-#else
 namespace {
 uint16_t g_stream_ring[VR_ANALOG_STREAM_SAMPLES];
 volatile uint32_t* g_stream_left = nullptr;   // NDTR of the circular stream
@@ -1385,6 +1376,24 @@ Err AnalogStream::begin() {
   uint32_t adcclk = pclk2() / 6, code = ADC_SAMPLETIME_1CYCLE_5;
   for (const auto& k : kSample)
     if (uint64_t(k.half + 25u) * hz_ * 10u <= uint64_t(adcclk) * 16u) { code = k.code; break; }
+#elif defined(STM32G0)
+  // ADCCLK = PCLK / 2; sampling in half cycles, conversion = sampling + 12.5 cycles; one common sampling time (SMPR.SMP1).
+  static const struct { uint16_t half; uint32_t code; } kSample[] = {
+      {319, ADC_SAMPLETIME_160CYCLES_5}, {159, ADC_SAMPLETIME_79CYCLES_5}, {79, ADC_SAMPLETIME_39CYCLES_5},
+      {39, ADC_SAMPLETIME_19CYCLES_5},   {25, ADC_SAMPLETIME_12CYCLES_5},  {15, ADC_SAMPLETIME_7CYCLES_5},
+      {7, ADC_SAMPLETIME_3CYCLES_5},     {3, ADC_SAMPLETIME_1CYCLE_5}};
+  uint32_t adcclk = HAL_RCC_GetPCLK1Freq() / 2u, code = ADC_SAMPLETIME_1CYCLE_5;
+  for (const auto& k : kSample)
+    if (uint64_t(k.half + 25u) * hz_ * 10u <= uint64_t(adcclk) * 16u) { code = k.code; break; }
+#elif defined(STM32L4)
+  // ADCCLK = SYSCLK / 4 (see adc_init); sampling in half cycles, conversion = sampling + 12.5 cycles.
+  static const struct { uint16_t half; uint32_t code; } kSample[] = {
+      {1281, ADC_SAMPLETIME_640CYCLES_5}, {495, ADC_SAMPLETIME_247CYCLES_5}, {185, ADC_SAMPLETIME_92CYCLES_5},
+      {95, ADC_SAMPLETIME_47CYCLES_5},    {49, ADC_SAMPLETIME_24CYCLES_5},   {25, ADC_SAMPLETIME_12CYCLES_5},
+      {13, ADC_SAMPLETIME_6CYCLES_5},     {5, ADC_SAMPLETIME_2CYCLES_5}};
+  uint32_t adcclk = SystemCoreClock / 4u, code = ADC_SAMPLETIME_2CYCLES_5;
+  for (const auto& k : kSample)
+    if (uint64_t(k.half + 25u) * hz_ * 10u <= uint64_t(adcclk) * 16u) { code = k.code; break; }
 #else
   static const struct { uint16_t cycles; uint32_t code; } kSample[] = {
       {480, ADC_SAMPLETIME_480CYCLES}, {144, ADC_SAMPLETIME_144CYCLES}, {112, ADC_SAMPLETIME_112CYCLES},
@@ -1395,10 +1404,23 @@ Err AnalogStream::begin() {
     if (uint64_t(k.cycles + 12u) * hz_ * 10u <= uint64_t(adcclk) * 8u) { code = k.code; break; }
 #endif
   ADC_ChannelConfTypeDef cc{};
-  cc.Channel = in->slot;
+  cc.Channel = adc_channel(in->slot);
+#if defined(STM32G0)
+  cc.Rank = ADC_REGULAR_RANK_1;
+  cc.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
+  if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
+  ADC1->SMPR = (ADC1->SMPR & ~ADC_SMPR_SMP1) | code;   // the ADC is disabled here: the common time takes effect at once
+#elif defined(STM32L4)
+  cc.Rank = ADC_REGULAR_RANK_1;
+  cc.SamplingTime = code;
+  cc.SingleDiff = ADC_SINGLE_ENDED;
+  cc.OffsetNumber = ADC_OFFSET_NONE;
+  if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
+#else
   cc.Rank = 1;
   cc.SamplingTime = code;
   if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
+#endif
   g_stream_vref = ref.value_or(0);
   g_adc_streaming = true;
   dma_start(d, &ADC1->DR, g_stream_ring, VR_ANALOG_STREAM_SAMPLES, true, true, true);
@@ -1406,6 +1428,18 @@ Err AnalogStream::begin() {
 #if defined(STM32F1)
   ADC1->CR2 = (ADC1->CR2 & ~(ADC_CR2_EXTSEL | ADC_CR2_CONT)) | ADC_CR2_DMA | ADC_CR2_EXTTRIG | ADC_CR2_EXTSEL_2 |
               ADC_CR2_ADON;
+#elif defined(STM32G0) || defined(STM32L4)
+  // TRGO of TIM3 or TIM2 (the HAL macros carry EXTSEL and the rising edge), circular DMA requests; ADSTART arms
+  // the ADC, the first conversion comes with the next update event.
+  const uint32_t trig = t == 3 ? ADC_EXTERNALTRIG_T3_TRGO : ADC_EXTERNALTRIG_T2_TRGO;
+#if defined(STM32G0)
+  ADC1->CFGR1 = (ADC1->CFGR1 & ~(ADC_CFGR1_EXTSEL | ADC_CFGR1_EXTEN | ADC_CFGR1_CONT)) | trig | ADC_CFGR1_DMAEN |
+                ADC_CFGR1_DMACFG;
+#else
+  ADC1->CFGR = (ADC1->CFGR & ~(ADC_CFGR_EXTSEL | ADC_CFGR_EXTEN | ADC_CFGR_CONT)) | trig | ADC_CFGR_DMAEN |
+               ADC_CFGR_DMACFG;
+#endif
+  if (HAL_ADC_Start(&g_adc) != HAL_OK) { g_adc_streaming = false; return Err::Busy; }
 #else
   ADC1->CR2 = (ADC1->CR2 & ~(ADC_CR2_EXTEN | ADC_CR2_EXTSEL | ADC_CR2_CONT)) | ADC_CR2_DMA | ADC_CR2_DDS |
               ADC_CR2_EXTEN_0 | (uint32_t(t == 3 ? 8 : 6) << ADC_CR2_EXTSEL_Pos) | ADC_CR2_ADON;
@@ -1446,7 +1480,6 @@ uint16_t AnalogStream::to_mv(uint16_t raw) const {
   return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * raw) / (uint64_t(g_stream_vref) * 4095u));
 #endif
 }
-#endif
 
 Err Spi::begin() {
   uint8_t n = bus_.port;
