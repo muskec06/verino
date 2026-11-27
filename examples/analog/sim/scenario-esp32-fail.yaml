@@ -1,0 +1,19 @@
+# Must fail (negative twin): the 0 V reading is expected to still show the old value.
+# Analog example on an ESP32 (QEMU, Simora's SENS model: 11 dB range 0..3900 mV, no eFuse calibration; PWM measured on the pins).
+# Build first: pio run -e esp32dev. The pot wiper on GPIO34 moves; the log shows the raw value, the millivolts and the LED duty.
+board:
+  name: esp32-analog
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 8s
+steps:
+  - analog: {GPIO34: 1.65}
+  - expect: {uart: 'pot: 1732 / 4095  1311 mV  led 422 per mille', within: 3s}   # 1.65 V of 3.9 V; read_mv() assumes 3.1 V
+  - expect: {pwm: {pin: GPIO2, duty: [41.7, 42.7], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
+  - at: 4s
+    analog: {GPIO34: 3.3}
+  - expect: {uart: 'pot: 3465 / 4095  2623 mV  led 846 per mille', within: 1s}
+  - at: 6s
+    analog: {GPIO34: 0}
+  - expect: {uart: 'pot: 3465 / 4095  2623 mV  led 846 per mille', within: 1s}
