@@ -1,0 +1,6 @@
+# Simulation build: QEMU has no radio; vr::espnow goes over QEMU's OpenCores Ethernet to Tezgah (D-054).
+CONFIG_ETH_USE_OPENETH=y
+CONFIG_ETH_USE_ESP32_EMAC=n
+CONFIG_ETH_USE_SPI_ETHERNET=n
+# 1 ms tick, as Arduino-ESP32: vr::delay_ms(n) then waits n .. n+1 ms (100 Hz: n .. n+10 ms)
+CONFIG_FREERTOS_HZ=1000

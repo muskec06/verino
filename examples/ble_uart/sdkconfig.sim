@@ -1,0 +1,10 @@
+# Simulation build: QEMU has no radio. The chip's BLE controller is off and NimBLE talks HCI over UART1 to
+# Tezgah's controller model, which also plays the phone (vr::ble, D-055). The application code is the same.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART_PORT=1
+CONFIG_UART_BAUDRATE_921600=y
+# 1 ms tick, as Arduino-ESP32: vr::delay_ms(n) then waits n .. n+1 ms (100 Hz: n .. n+10 ms)
+CONFIG_FREERTOS_HZ=1000
