@@ -343,6 +343,7 @@
   quadrature encoder reach the app (twin expects three). Not possible yet: BlackPill (Renode's timer has no external-clock or encoder mode) and the LED duty (no LEDC
   model on the classic ESP32). No Verino code change.
 - [x] **C-53 `examples/knob` runs on the BlackPill in the simulator.** Done 2026-11-27. Simora's Renode timer now follows the encoder and external clock modes (Simora S2-43): the counter reads 5 pulses, the encoder 2 detents, the LED 10 % at 1 kHz; the 200 ns glitch step is left out there (no input filter in the timer model).
+- [x] **C-54 `vr::AnalogStream` on the STM32F1.** Done 2026-11-27. ADC1 converts on the TRGO of TIM3 (EXTSEL 100), DMA1 channel 1 fills the ring, sampling time chosen from ADCCLK = PCLK2 / 6 (up to 239.5 cycles within 80 % of the period); `to_mv()` uses the same typical-VREFINT formula as `AnalogIn::read_mv()`. Blue Pill example scenario passes in Simora (20 000 samples/s, 1.65 V and 2.5 V). STM32G0 and STM32L4 still refuse it with a message.
 
 ## Not in Verino
 

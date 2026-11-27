@@ -1,0 +1,19 @@
+# Must fail (negative twin): the signal never reaches 3 V.
+# Stream example on a Blue Pill (Renode, Simora's STM32F1 ADC triggered by TIM3 and read by circular DMA). Build first: pio run -e bluepill_f103c8
+# PA1 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
+# Analog example on a Blue Pill (Renode, Simora's STM32F4 ADC model; PWM measured on the pins). Build first: pio run -e bluepill_f103c8
+# The pot wiper on PA1 moves; the log shows the raw value, the VREFINT-calibrated millivolts and the LED duty.
+board:
+  name: bluepill-f103c8-stream
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+  timer_hz: 72000000
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+steps:
+  - analog: {PA1: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 164\d \.\. 16[45]\d mV, mean 16[45]\d mV', within: 3s}
+  - at: 3s
+    analog: {PA1: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2\d\d\d \.\. 2[45]\d\d mV, mean 30\d\d mV', within: 2.5s}
