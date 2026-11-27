@@ -93,7 +93,7 @@
     with an FNV checksum, last record wins, tombstones, compaction into the other sector with its header written
     last (a torn copy never becomes active). Limits: 1 KB per value, 64 keys. Checked on Renode:
     `examples/settings` on BlackPill (1, 2, 3 across NVIC resets) and tests/renode `settings_store` (12 000
-    writes, two compactions, 1 KB value, removed key and namespace). Other series (page-based G0/L4) later.
+    writes, two compactions, 1 KB value, removed key and namespace). Other series: C-39.
 - [x] **C-17 RGB LED driver.** WS2812/SK6812 through ESP-IDF's RMT `led_strip` (the S3-DevKitC-1 has one on board).
   - Done 2026-11-20: `verino-drivers/drivers/ws2812` (`Ws2812<N>`, RGB colours, GRB or RGB on the wire,
     brightness at `show()`, no heap). ESP32: RMT TX channel with ESP-IDF's bytes encoder (no extra component).
@@ -253,7 +253,7 @@
   placeholder row for DMAMUX parts), 64 MHz clock tree, G0 paths in `stm32cube.cpp`. Checked in Simora S2-20
   (Renode stm32g0.repl with Simora's RCC, EXTI and IWDG): button, watchdog and modbus examples, and the accel
   (I2C + interrupt), spi and pwm-hz spikes, all with twins; `tests/families` builds it. Not on G0 yet: DMA
-  (SPI DMA, UART DMA receive, `vr::AnalogStream`), settings and sleep; `vr::AnalogIn` builds but is not checked
+  (SPI DMA, UART DMA receive, `vr::AnalogStream`), settings and sleep (settings and DMA: C-38, C-39); `vr::AnalogIn` builds but is not checked
   in the simulator. Next: STM32F103 (Blue Pill), whose GPIO and AF model differ from F4/G0.
 - [x] **C-35 STM32F103 in stand-alone mode.** Done 2026-11-21 (D-061). Blue Pill F103C8 builds without a `.ioc`:
   the AF generator writes AFIO remap masks and a kRemap table for F1 parts, the backend picks remaps from the
@@ -284,6 +284,19 @@
   on generated F103, G071 and L476 platforms with its new channel-DMA model (S2-24): the spi spike (4 KiB read)
   and modbus (UART receive), with twins; both fail with the DMA model taken out, so they do use DMA. Not yet:
   `vr::AnalogStream` outside F4, I2C by DMA (no family uses it).
+
+- [x] **C-39 `vr::Settings` on STM32F1, G0 and L4.** Done 2026-11-27. The log-structured store of C-16b now
+  runs on every stand-alone family. Two areas of 8 KB at the end of the flash the board gives the program
+  (`VR_FLASH_SIZE`, new in the generated `vr_hal.h`, from the board's `upload.maximum_size`): 8 pages of 1 KB on
+  F1, 4 pages of 2 KB on G0 and L4 (L4 parts of 512 KB and more: bank 2, page index within the bank). A unit is
+  programmed once, through a staging buffer: 4 bytes on F4 and F1 (two half-words), 8 bytes on G0 and L4 (a
+  double-word, ECC on L4), records and headers padded to it; the sector header goes in last (one unit on G0/L4).
+  Checked in Simora S2-25 (new flash controller model for F1, G0, L4): `examples/settings` on Blue Pill, Nucleo-G071RB
+  and Nucleo-L476RG (boot counter 1, 2, 3 across restarts, with twins) and the Simora spike `settings-stress`
+  (3 000 writes, many compactions, 1 KB value, removed key and namespace, a direct erase check). The stress run
+  found a real bug: the first L4 draft addressed bank 2 as bank 1, and the erase check caught it. Not modelled
+  in the simulator: that a double-word is erased before it is programmed. Open: `vr::sleep` (STOP/STANDBY) on
+  F1, G0, L4: each family has its own PWR, RTC wake-up (F1 only an alarm) and EXTI lines, plus Simora models.
 
 ## Not in Verino
 

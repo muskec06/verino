@@ -223,7 +223,7 @@ def drivers(env, fetch=False):
         env.Exit(1)
 
 
-def hal_header(stm, line, board_id, mode):
+def hal_header(stm, line, board_id, mode, flash_size=0):
     """Text of the generated vr_hal.h."""
     series = stm["series"].get(line[:7])
     sa = stm["standalone"].get(line)
@@ -248,6 +248,7 @@ def hal_header(stm, line, board_id, mode):
     out += [f'#define VR_STM32_AF_HEADER "stm32_af_{sa["af"]}.h"',
             f"#define VR_SYSCLK_HZ {sa['sysclk_hz']}u",
             f"#define VR_HSE_HZ {b.get('hse_hz', 0)}u   // 0: internal HSI",
+            f"#define VR_FLASH_SIZE {int(flash_size)}u   // bytes the board's linker script gives the program (0: unknown)",
             f"#define VR_VREFINT_CAL_ADDR {sa['vrefint_cal_addr']}u   // factory VREFINT reading (uint16_t)",
             f"#define VR_VREFINT_CAL_MV {sa['vrefint_cal_mv']}u      // VDDA during that reading",
             "#ifndef VR_LOG_UART_PORT",
@@ -270,7 +271,7 @@ if "stm32cube" in frameworks:
     board_id = env.subst("$BOARD")  # noqa: F821
     gen = Path(env.subst("$BUILD_DIR")) / "verino"  # noqa: F821
     gen.mkdir(parents=True, exist_ok=True)
-    text = hal_header(stm, line, board_id, mode)
+    text = hal_header(stm, line, board_id, mode, board.get("upload.maximum_size", 0))
     target = gen / "vr_hal.h"
     if not target.is_file() or target.read_text() != text:
         target.write_text(text)

@@ -8,8 +8,8 @@
 //
 // ESP32: ESP-IDF's NVS in the `nvs` partition (wear levelling, power-loss safe; every set is committed).
 // Native: in memory; native::reset() erases it; another Settings object with the same name sees earlier values
-// (a reboot). STM32F4: a log-structured store in the last two flash sectors (backends/stm32_settings.ipp:
-// power-loss safe, up to 1 KB per value; a full sector is compacted into the other one, 1..2 s once in a while).
+// (a reboot). STM32 (F4, F1, G0, L4): a log-structured store in the last two flash areas (backends/stm32_settings.ipp:
+// power-loss safe, up to 1 KB per value; a full area is compacted into the other one, up to 2 s on F4 once in a while).
 // Values are stored as bytes with their size: get<T> returns nothing when the key is absent or was stored
 // with another size or as a string. Keys are 1..15 characters. Header-only on purpose, like verino_net.h:
 // only programs that include it link the NVS code.
