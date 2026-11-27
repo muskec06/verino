@@ -19,7 +19,7 @@
     A Simora scenario takes it with `board: sim/board.yaml`; part names are the brief's device names.
 - [ ] **C-03 Driver scenarios.** Each driver example in verino-drivers gets a scenario next to it
   (BME280, SSD1306, LIS3DH first); nightly CI job once Simora S2 exists.
-  - Done 2026-11-27 for bme280 (examples/weather), ssd1306 (spikes/oled), lis3dh (spikes/accel) and mcp3008 (spikes/spi): all four pass on BlackPill and ESP32 and are at level `sim` in verino-drivers. Ads1115 and ina219 followed (spikes/i2c-meter, new Simora models), Mcp23017 and ds3231 followed (spikes/i2c-io-rtc, Simora models; the clock follows virtual time), eight drivers are at `sim` now. Remaining: the nightly CI job and the drivers without a Simora model (17).
+  - Done 2026-11-27 for bme280 (examples/weather), ssd1306 (spikes/oled), lis3dh (spikes/accel) and mcp3008 (spikes/spi): all four pass on BlackPill and ESP32 and are at level `sim` in verino-drivers. Ads1115 and ina219 followed (spikes/i2c-meter, new Simora models), Mcp23017 and ds3231 followed (spikes/i2c-io-rtc, Simora models; the clock follows virtual time), ten drivers are at `sim` now (sht3x and aht20 followed, spikes/i2c-env). Remaining: the nightly CI job and the drivers without a Simora model (17).
 - [ ] **C-04 Hardware rig (HIL).** One board per family on a USB hub, `tools/hwcheck.py` runs the A-12 kit
   unattended; results feed Simora's model parity. Needs hardware and the maintainer.
 - [x] **C-05 Interrupt callbacks without a parameter.** `on_falling([] { ... })` next to the `void*` form.
