@@ -30,6 +30,10 @@ steps:
     drive: {GPIO27: 0}
   - at: 3.42s
     drive: {GPIO27: 1}
+  - at: 3.50s
+    drive: {GPIO27: 0}
+  - at: 3.5000002s
+    drive: {GPIO27: 1}                  # a 200 ns glitch: the 1 us filter drops it
   - expect: {uart: 'pulses: 5 total', within: 3s}
   - at: 5.50s
     drive: {GPIO25: 0, GPIO26: 1}

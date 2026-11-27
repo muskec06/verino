@@ -338,6 +338,7 @@
 - [x] **C-49 `examples/knob` has a Simora scenario on the ESP32-S3.** Done 2026-11-27. Same checks as the ESP32 (five counted edges, two encoder detents) on GPIO4/5/6 through the S3 PCNT model; the twin expects three detents and fails.
 - [x] **C-50 PWM duty is measured on the classic ESP32.** Done 2026-11-27. The knob scenarios (ESP32 and S3) now check the LED pin: two detents give 10 % at 1 kHz.
 - [x] **C-51 `examples/analog` has a Simora scenario on the ESP32.** Done 2026-11-27. GPIO34 at 1.65 V reads 1732 raw, the LED pin shows 42.2 % at 1 kHz; 3.3 V and 0 V follow. Finding: without eFuse calibration `read_mv()` assumes 3100 mV full scale on every chip, but the classic ESP32 at 11 dB reaches about 3900 mV, so it shows 1311 mV for 1.65 V. Not changed (needs a measurement on a board, A-12).
+- [x] **C-52 The knob scenarios check the pulse counter's glitch filter.** Done 2026-11-27. A 200 ns glitch on the pulse pin is dropped by Verino's 1 us filter on the ESP32 and the S3 (five pulses still counted).
   quadrature encoder reach the app (twin expects three). Not possible yet: BlackPill (Renode's timer has no external-clock or encoder mode) and the LED duty (no LEDC
   model on the classic ESP32). No Verino code change.
 
