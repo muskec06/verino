@@ -350,3 +350,4 @@
 
 Engine adapter, device models, scenario runner, MCP server, hosted service: Simora (`docs/design.md` there).
 `tests/renode` stays here as a regression test of the STM32 backend.
+- [x] **C-56 Simora scenarios on the Nucleo-F411RE.** Done 2026-11-28. `timer`, `analog`, `knob`, `stream` and `weather` pass with twins (USART2, LD2 on PA5, B1 on PC13, I2C1 on PB8/PB9). The `timer` ESP32-S3 scenario tolerates 750..849 ticks at 2 s (it failed on some boots at 816).

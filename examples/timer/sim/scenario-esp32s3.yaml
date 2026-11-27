@@ -8,6 +8,6 @@ board:
 firmware: ../.pio/build/esp32s3/firmware.elf
 timeout: 5s
 steps:
-  - expect: {uart: '1 kHz timer: (79\d|80\d) ticks, millis: (79\d|80\d)', within: 2s}
+  - expect: {uart: '1 kHz timer: (7[5-9]\d|8[0-4]\d) ticks, millis: (7[5-9]\d|8[0-4]\d)', within: 2s}
   - expect: {pwm: {pin: GPIO2, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
   - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}

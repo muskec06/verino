@@ -1,0 +1,24 @@
+# Twin that must FAIL (step 5 expects a wrong temperature). Weather example on a Nucleo-F411RE (Renode): BME280 and SSD1306 on I2C1 (PB8/PB9). Build first: pio run -e nucleo_f411re
+# The log shows the BME280 reading once a second; the button (PC13, falling edge) flips the OLED page.
+board:
+  name: nucleo-f411-weather
+  engine: renode
+  platform: stm32:STM32F411RE
+  uart: usart2
+  systick_hz: 100000000
+  parts:
+    - {name: env, model: bme280, bus: i2c1, address: 0x76}
+    - {name: oled, model: ssd1306, bus: i2c1, address: 0x3C}
+firmware: ../.pio/build/nucleo_f411re/firmware.elf
+timeout: 8s
+steps:
+  - drive: {PC13: 1}
+  - expect: {uart: 'T: 25\.1 C  H: 55 %  P: 1006\.\d hPa', within: 3s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 50}, region: [0, 0, 128, 32]}}   # temperature and humidity, size 2
+  - at: 3s
+    set: {env: {temperature_c: 31.5, humidity_pct: 80}}
+  - expect: {uart: 'T: 99\.5 C  H: 80 %', within: 2s}
+  - at: 5s
+    drive: {PC13: 0}
+  - expect: {uart: 'button: page 1', within: 2s, new: false}
+  - expect: {display: {device: oled, lit: {min: 100, max: 300}, region: [0, 0, 128, 8]}}   # pressure line, size 1
