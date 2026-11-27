@@ -23,7 +23,10 @@ jobs:
         # espins-cli exits 1 on any warning or note too (strapping pins, GPIO-matrix routing), so the
         # job fails only on "Error:" lines; warnings and notes stay in the log.
         run: |
-          pip install "git+https://github.com/espressif/esp-gpio-tool@$(cat chipdata/espressif/UPSTREAM_COMMIT)"
+          # editable install: a regular install drops the targets/*.yaml data files
+          git clone -q https://github.com/espressif/esp-gpio-tool "$RUNNER_TEMP/esp-gpio-tool"
+          git -C "$RUNNER_TEMP/esp-gpio-tool" checkout -q "$(cat chipdata/espressif/UPSTREAM_COMMIT)"
+          pip install -e "$RUNNER_TEMP/esp-gpio-tool"
           fail=0
           for f in build/*.yaml; do
             echo "== $f"
