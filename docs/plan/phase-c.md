@@ -330,6 +330,8 @@
   the 1 kHz timer ticks once per millisecond (log compared with `millis()`), and the 2 Hz timer toggles the LED into a 1 Hz, 50 % square wave on the pin.
 - [x] **C-44 `examples/weather` has Simora scenarios.** Done 2026-11-27. BlackPill (I2C1) and ESP32 (I2C0) with twins: BME280 readings in the log, a changed
   temperature reaches the log, the button flips the OLED page (text pixels checked in two regions). No Verino code change.
+- [x] **C-45 `examples/buses` has Simora scenarios.** Done 2026-11-27. BlackPill (SPI1 flash, USART2 GPS) and ESP32 (SPI3 flash, UART2 GPS) with
+  twins: JEDEC id from the W25Q32 model, the PMTK command reaches the GPS, GGA sentences with the right position (and a moved position) come back through `read_line`.
 
 ## Not in Verino
 
