@@ -1,0 +1,18 @@
+# Stream example on a BlackPill (Renode, Simora's STM32F4 ADC triggered by TIM3 and read by circular DMA). Build first: pio run -e blackpill_f411ce
+# PA1 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
+# Analog example on a BlackPill (Renode, Simora's STM32F4 ADC model; PWM measured on the pins). Build first: pio run -e blackpill_f411ce
+# The pot wiper on PA1 moves; the log shows the raw value, the VREFINT-calibrated millivolts and the LED duty.
+board:
+  name: blackpill-stream
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  timer_hz: 100000000     # Verino's F411 setup: SYSCLK 100 MHz, every timer clocked at 100 MHz
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+steps:
+  - analog: {PA1: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 164\d \.\. 16[45]\d mV, mean 16[45]\d mV', within: 3s}
+  - at: 3s
+    analog: {PA1: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2\d\d\d \.\. 2[45]\d\d mV, mean 2[45]\d\d mV', within: 2.5s}
