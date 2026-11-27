@@ -1,0 +1,23 @@
+# at step 6: full scale gives 1000 per mille
+# Analog example on a Nucleo-L476RG (Renode, Simora's ADC model; PWM measured on the pins). Build first: pio run -e nucleo_l476rg
+# The pot wiper on PA1 moves; the log shows the raw value, the VREFINT-calibrated millivolts and the LED duty.
+board:
+  name: nucleo-l476rg-analog
+  engine: renode
+  platform: stm32:STM32L476RG
+  uart: usart2
+  systick_hz: 80000000
+  timer_hz: 80000000
+firmware: ../.pio/build/nucleo_l476rg/firmware.elf
+timeout: 6s
+steps:
+  - analog: {PA1: 1.65}
+  - expect: {uart: 'pot: 204[6-9] / 4095  16[45]\d mV  led (499|500) per mille', within: 2s}
+  - expect: {pwm: {pin: PB10, duty: [49, 51], hz: [990, 1010]}, within: 500ms}      # LED, 1 kHz
+  - expect: {pwm: {pin: PB6, duty: [7.3, 7.7], hz: [49.5, 50.5]}, within: 500ms}    # servo: 1.5 ms of 20 ms
+  - at: 2s
+    analog: {PA1: 3.3}
+  - expect: {uart: 'pot: 4095 / 4095  3[23]\d\d mV  led 999 per mille', within: 1s}
+  - at: 3.5s
+    analog: {PA1: 0}
+  - expect: {uart: 'pot: 0 / 4095  0 mV  led 0 per mille', within: 1s}
