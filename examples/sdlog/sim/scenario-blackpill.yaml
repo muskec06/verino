@@ -1,4 +1,4 @@
-# SD logger example on a BlackPill (Renode): Tezgah's SD card model (64 MiB, FAT16) on SPI1, chip select PA4.
+# SD logger example on a BlackPill (Renode): Simora's SD card model (64 MiB, FAT16) on SPI1, chip select PA4.
 # Build first: pio run -e blackpill_f411ce. CONFIG.TXT sets 200 ms; five lines end up in LOG.CSV.
 board:
   name: blackpill-sdlog

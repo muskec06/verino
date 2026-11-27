@@ -1,4 +1,4 @@
-# Watchdog example on a Nucleo-F401RE (Renode, Tezgah IWDG). Build first: pio run -e nucleo_f401re
+# Watchdog example on a Nucleo-F401RE (Renode, Simora IWDG). Build first: pio run -e nucleo_f401re
 # Three feeds 600 ms apart keep a 1 s watchdog quiet; after "hang" the IWDG restarts the chip about 1 s later.
 board:
   name: nucleo-f401re-watchdog

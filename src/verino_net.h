@@ -3,15 +3,15 @@
 // One call brings the network up (decision D-050, D-051):
 //   - ESP32 family on hardware: Wi-Fi station with the given credentials, reconnecting when the access
 //     point goes away;
-//   - an ESP32 build for simulation (CONFIG_ETH_USE_OPENETH, Tezgah/QEMU): the emulated Ethernet behind
-//     QEMU's NAT; the credentials are ignored. QEMU emulates no Wi-Fi radio (Tezgah docs/network.md);
+//   - an ESP32 build for simulation (CONFIG_ETH_USE_OPENETH, Simora/QEMU): the emulated Ethernet behind
+//     QEMU's NAT; the credentials are ignored. QEMU emulates no Wi-Fi radio (Simora docs/network.md);
 //   - STM32: Ethernet over a WIZnet W5500 on SPI, begin(W5500{spi, cs}). The chip runs TCP/IP itself; Verino
-//     adds DHCP, DNS and SNTP clients (backends/stm32_net.ipp). Tezgah models the W5500 (S2-08);
+//     adds DHCP, DNS and SNTP clients (backends/stm32_net.ipp). Simora models the W5500 (S2-08);
 //   - native: a simulated link the test drives (verino::native::net_link).
 // Tcp and Udp below are the same on every target. On ESP32 everything above esp_netif (lwIP sockets,
 // esp_http_client, MQTT, OTA) is also there as plain ESP-IDF; on STM32 Tcp and Udp are the whole stack.
 // MQTT on every target: verino_mqtt.h (vr::net::Mqtt over Tcp).
-// sync_time() sets the clock over SNTP; in Tezgah the scenario's sntp and dns services answer it.
+// sync_time() sets the clock over SNTP; in Simora the scenario's sntp and dns services answer it.
 // Keep credentials out of the code and the repository: pass them from the environment at build time
 // (examples/net_http/platformio.ini).
 #pragma once

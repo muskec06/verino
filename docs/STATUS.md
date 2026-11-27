@@ -3,8 +3,8 @@
 <!-- Rewritten by the coding session at the end of every session (/handoff). Keep under ~80 lines. -->
 
 - **Design version:** 0.4
-- **Phase:** C — sim level (via Tezgah), rig, loose ends
-- **Current task:** phase C: C-01/02, C-13..C-21, C-23 done; the Arduino-ESP32 review items are in; open C-12 SSD1306 font, C-16b, C-18b, C-19b, C-20b (STM32 and Tezgah-dependent follow-ups), C-22 launch text at publishing; A-12, B-12, C-04 wait for hardware
+- **Phase:** C — sim level (via Simora), rig, loose ends
+- **Current task:** phase C: C-01/02, C-13..C-21, C-23 done; the Arduino-ESP32 review items are in; open C-12 SSD1306 font, C-16b, C-18b, C-19b, C-20b (STM32 and Simora-dependent follow-ups), C-22 launch text at publishing; A-12, B-12, C-04 wait for hardware
 - **Last updated:** 2026-11-20
 
 ## Done since last design sync
@@ -94,7 +94,7 @@
   157 611 B (51 % of Arduino core 3.x). Found and fixed an ESP32 RAM regression: backend tables had lost constant
   initialization, so unused `g_spi`/`g_stream` stayed in RAM (-1 144 B). `--max-growth` now checks RAM too.
 - Phase C planned (D-049): emulator, device models and scenario runner go to a separate product repository
-  (Tezgah, codename), designed in its `docs/design.md` with lessons from this repository; Verino keeps the `sim`
+  (Simora, codename), designed in its `docs/design.md` with lessons from this repository; Verino keeps the `sim`
   level (reads `report.json`), the rig and `tests/renode`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 

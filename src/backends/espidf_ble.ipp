@@ -1,6 +1,6 @@
 // vr::ble on ESP-IDF's NimBLE (decision D-055), included by verino_ble.h only. Apache-2.0.
 // The same code on hardware (the chip's BLE controller) and in the simulator, where sdkconfig turns the
-// controller off and NimBLE's UART transport carries HCI to Tezgah's controller model on UART1.
+// controller off and NimBLE's UART transport carries HCI to Simora's controller model on UART1.
 #pragma once
 #include "host/ble_hs.h"
 #include "host/util/util.h"

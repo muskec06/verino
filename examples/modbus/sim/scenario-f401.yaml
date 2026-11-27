@@ -1,4 +1,4 @@
-# Modbus example on a Nucleo-F401RE (Renode): Tezgah's Modbus service plays the energy meter on USART1. Build first:
+# Modbus example on a Nucleo-F401RE (Renode): Simora's Modbus service plays the energy meter on USART1. Build first:
 # pio run -e nucleo_f401re. The voltage rises above 240 V at 3 s, so the app switches the alarm relay on.
 board:
   name: nucleo-f401re-modbus

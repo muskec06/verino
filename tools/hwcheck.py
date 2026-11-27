@@ -220,10 +220,10 @@ def promote(report: Path, drivers_repo: Path, confirm: bool) -> list[str]:
     return done
 
 
-# ------------------------------------------------------------------ simulator level (Tezgah)
+# ------------------------------------------------------------------ simulator level (Simora)
 
 def promote_sim(project: Path, reports: list[Path], drivers_repo: Path, only: list[str]) -> list[str]:
-    """Raise the drivers named in <project>/hwcheck.yaml to `sim` from Tezgah report.json files (format 1).
+    """Raise the drivers named in <project>/hwcheck.yaml to `sim` from Simora report.json files (format 1).
     Every report must have passed with no failed step and name its engine. No confirmation is asked:
     the simulator run is the evidence, and `sim` is below `hardware`."""
     spec = load_spec(project)
@@ -237,14 +237,14 @@ def promote_sim(project: Path, reports: list[Path], drivers_repo: Path, only: li
     entries = []
     for f in reports:
         rep = json.loads(f.read_text())
-        if rep.get("format") != 1 or "tezgah" not in rep:
-            raise SystemExit(f"hwcheck: {f} is not a Tezgah report (format 1)")
+        if rep.get("format") != 1 or "simora" not in rep:
+            raise SystemExit(f"hwcheck: {f} is not a Simora report (format 1)")
         bad = [x["step"] for x in rep.get("steps", []) if x["result"] == "fail"]
         if rep.get("result") != "pass" or bad or not rep.get("engine"):
             raise SystemExit(f"hwcheck: {f} did not pass cleanly (result {rep.get('result')}"
                              f"{', failed: ' + '; '.join(bad) if bad else ''}); nothing promoted")
         entries.append({"engine": rep["engine"].split(",")[0].strip(), "board": rep.get("board"),
-                        "scenario": Path(rep["scenario"]).name, "tezgah": rep["tezgah"],
+                        "scenario": Path(rep["scenario"]).name, "simora": rep["simora"],
                         "models": rep.get("models", {}), "example": spec.get("name", project.name),
                         "verino": git_commit(), "date": time.strftime("%Y-%m-%d")})
     if not entries:
@@ -259,8 +259,8 @@ def promote_sim(project: Path, reports: list[Path], drivers_repo: Path, only: li
             v["level"] = "sim"
         have = v.setdefault("sim", [])
         for e in entries:
-            if not any({k: x.get(k) for k in ("engine", "board", "scenario", "tezgah")} ==
-                       {k: e[k] for k in ("engine", "board", "scenario", "tezgah")} for x in have):
+            if not any({k: x.get(k) for k in ("engine", "board", "scenario", "simora")} ==
+                       {k: e[k] for k in ("engine", "board", "scenario", "simora")} for x in have):
                 have.append(e)
         f.write_text(json.dumps(m, indent=2) + "\n")
         done.append(d)
@@ -283,7 +283,7 @@ def main(argv=None) -> int:
     c.add_argument("--out")
     p = sub.add_parser("promote")
     p.add_argument("report"); p.add_argument("--drivers", required=True); p.add_argument("--confirm", action="store_true")
-    q = sub.add_parser("sim", help="raise drivers to the sim level from Tezgah report.json files")
+    q = sub.add_parser("sim", help="raise drivers to the sim level from Simora report.json files")
     q.add_argument("project"); q.add_argument("reports", nargs="+"); q.add_argument("--drivers", required=True)
     q.add_argument("--driver", action="append", default=[], help="a driver the scenario exercises (repeat)")
     a = ap.parse_args(argv)

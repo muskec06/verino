@@ -1,5 +1,5 @@
 # Negative twin: the device out of range must not get an acknowledgement; must fail at step 8.
-# Tezgah S2-12 / Verino D-054: ESP-NOW on a simulated ESP32. QEMU has no radio: the simulation build carries
+# Simora S2-12 / Verino D-054: ESP-NOW on a simulated ESP32. QEMU has no radio: the simulation build carries
 # the packets as UDP over QEMU's Ethernet to the runner's espnow service, which plays the other devices.
 # 24:6f:28:aa:bb:cc is in range (acknowledges unicast), 24:6f:28:99:99:99 is not. Build first: pio run -e esp32dev_sim
 board:

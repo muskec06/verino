@@ -1,4 +1,4 @@
-# Watchdog example on a Nucleo-L476RG (Renode, Tezgah IWDG). Build first: pio run -e nucleo_l476rg
+# Watchdog example on a Nucleo-L476RG (Renode, Simora IWDG). Build first: pio run -e nucleo_l476rg
 # Three feeds 600 ms apart keep a 1 s watchdog quiet; after "hang" the IWDG restarts the chip about 1 s later.
 board:
   name: nucleo-l476rg-watchdog

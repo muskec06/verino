@@ -1,4 +1,4 @@
-# Analog example on a BlackPill (Renode, Tezgah's STM32F4 ADC model; PWM measured on the pins). Build first: pio run -e blackpill_f411ce
+# Analog example on a BlackPill (Renode, Simora's STM32F4 ADC model; PWM measured on the pins). Build first: pio run -e blackpill_f411ce
 # The pot wiper on PA1 moves; the log shows the raw value, the VREFINT-calibrated millivolts and the LED duty.
 board:
   name: blackpill-analog

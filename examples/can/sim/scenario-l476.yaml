@@ -1,4 +1,4 @@
-# CAN example on a Nucleo-L476RG (STMCAN on CAN1 in the generated platform, Tezgah's bridge). Build first:
+# CAN example on a Nucleo-L476RG (STMCAN on CAN1 in the generated platform, Simora's bridge). Build first:
 # pio run -e nucleo_l476rg
 # The scenario plays the other nodes: it answers the engine-speed request and sends a setpoint at 1.5 s.
 board:

@@ -1,4 +1,4 @@
-# Modbus example on an ESP32 (QEMU): Tezgah's Modbus service plays the energy meter on UART2. Build first:
+# Modbus example on an ESP32 (QEMU): Simora's Modbus service plays the energy meter on UART2. Build first:
 # pio run -e esp32dev. The voltage rises above 240 V at 3 s, so the app switches the alarm relay on.
 board:
   name: esp32-modbus

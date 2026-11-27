@@ -1,4 +1,4 @@
-# CAN example on a Nucleo-F446RE (Renode's STMCAN on CAN1, Tezgah's bridge). Build first: pio run -e nucleo_f446re
+# CAN example on a Nucleo-F446RE (Renode's STMCAN on CAN1, Simora's bridge). Build first: pio run -e nucleo_f446re
 # The scenario plays the other nodes: it answers the engine-speed request and sends a setpoint at 1.5 s.
 board:
   name: nucleo-f446re-can

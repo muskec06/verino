@@ -1,4 +1,4 @@
-# Sleep example on an ESP32 (QEMU, Tezgah RTC sleep model, S2-01b): the BOOT button ends both sleeps.
+# Sleep example on an ESP32 (QEMU, Simora RTC sleep model, S2-01b): the BOOT button ends both sleeps.
 # Build first: pio run. Light sleep: GPIO wake-up; deep sleep: EXT0 wake-up on GPIO0 (RTC GPIO 11).
 board:
   name: esp32-sleep

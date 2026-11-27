@@ -1,4 +1,4 @@
-# Watchdog example on a Nucleo-G071RB (Renode, Tezgah IWDG). Build first: pio run -e nucleo_g071rb
+# Watchdog example on a Nucleo-G071RB (Renode, Simora IWDG). Build first: pio run -e nucleo_g071rb
 # Three feeds 600 ms apart keep a 1 s watchdog quiet; after "hang" the IWDG restarts the chip about 1 s later.
 board:
   name: nucleo-g071rb-watchdog

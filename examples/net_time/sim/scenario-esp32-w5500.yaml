@@ -1,5 +1,5 @@
 # S2-11: network time on an ESP32 (QEMU) with a W5500 on VSPI through ESP-IDF's driver: ESP-IDF's own DHCP,
-# DNS and SNTP (esp_netif_sntp) run on lwIP, their frames go through the W5500 model (MACRAW) to Tezgah's
+# DNS and SNTP (esp_netif_sntp) run on lwIP, their frames go through the W5500 model (MACRAW) to Simora's
 # frame network and the runner's dhcp, dns and sntp. Build first: pio run -e esp32dev_w5500_sim
 board:
   name: esp32-w5500-net-time

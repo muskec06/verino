@@ -40,5 +40,5 @@ bench/size/*/sdkconfig.*
 # hardware-check output (tools/hwcheck.py)
 hwcheck-out/
 
-# Tezgah simulator output next to scenarios
-.tezgah/
+# Simora simulator output next to scenarios
+.simora/

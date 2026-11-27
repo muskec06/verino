@@ -1,4 +1,4 @@
-# Tezgah scenario for the ESP32-S3 simulation build (pio run -e esp32s3_sim; QEMU esp32s3). The runner serves GET /hello at
+# Simora scenario for the ESP32-S3 simulation build (pio run -e esp32s3_sim; QEMU esp32s3). The runner serves GET /hello at
 # 10.0.2.100:80 inside the guest (services.http); no server to start by hand.
 board:
   name: esp32s3-net-http

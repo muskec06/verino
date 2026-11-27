@@ -1,4 +1,4 @@
-# CAN example on an ESP32-S3 (QEMU esp32s3's TWAI model on a CAN bus with Tezgah's bridge). Build first: pio run -e esp32s3
+# CAN example on an ESP32-S3 (QEMU esp32s3's TWAI model on a CAN bus with Simora's bridge). Build first: pio run -e esp32s3
 # The scenario plays the other nodes: it answers the engine-speed request and sends a setpoint at 1.5 s.
 board:
   name: esp32s3-can

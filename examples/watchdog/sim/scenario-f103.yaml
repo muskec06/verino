@@ -1,4 +1,4 @@
-# Watchdog example on a Blue Pill F103C8 (Renode, Tezgah IWDG). Build first: pio run -e bluepill_f103c8
+# Watchdog example on a Blue Pill F103C8 (Renode, Simora IWDG). Build first: pio run -e bluepill_f103c8
 # Three feeds 600 ms apart keep a 1 s watchdog quiet; after "hang" the IWDG restarts the chip about 1 s later.
 board:
   name: bluepill-f103c8-watchdog

@@ -7,35 +7,35 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - SPI (transfers of 32 bytes or more) and UART receive use DMA on STM32F1, STM32G0 and STM32L4 too, as on STM32F4:
   no gaps between SPI bytes at high clocks, no interrupt per received byte. `vr::AnalogStream` stays STM32F4-only.
 - New stand-alone family STM32L4: STM32L476xx (Nucleo-L476RG) and STM32L432xx (Nucleo-L432KC) at 80 MHz, with the L4
-  ADC, UART4/5 and TIM15..17; no settings or sleep there yet. Seven examples and spikes run on the L476 in Tezgah.
+  ADC, UART4/5 and TIM15..17; no settings or sleep there yet. Seven examples and spikes run on the L476 in Simora.
 - Fix: on STM32L4 (no POR flag) `vr::reset_reason()` called a power-on a brownout; it is now `Reset::PowerOn`.
 - New stand-alone lines STM32F401xC/xE (Nucleo-F401RE, BlackPill F401CC, 84 MHz): the F411 backend code, settings and sleep included. The button,
-  watchdog and modbus examples run on it in Tezgah, on a platform made from stm32-data.
+  watchdog and modbus examples run on it in Simora, on a platform made from stm32-data.
 - STM32 builds define `VR_BOARD_<BOARD>` (e.g. `VR_BOARD_NUCLEO_F401RE`) so one app can pick a board's pins.
-- The can example runs on the Blue Pill (CAN1 on PB9/PB8) in Tezgah.
-- New stand-alone line STM32F103xB (Blue Pill F103C8, 72 MHz): pins, I2C, SPI, UART with receive, PWM and `set_hz`, timers, EXTI, watchdog and ADC without a CubeMX project; AFIO pin remaps are chosen from the pins you pass. No DMA on F1 yet; settings and sleep stay STM32F4-only. The button, watchdog and modbus examples run on it in Tezgah.
-- New stand-alone line STM32G071xx (Nucleo-G071RB, 64 MHz): pins, I2C, SPI, UART with receive, PWM and `set_hz`, timers, EXTI, watchdog and ADC without a CubeMX project. No DMA on G0 yet (`vr::AnalogStream` returns `Err::Invalid`); settings and sleep stay STM32F4-only. The button, watchdog and modbus examples run on it in Tezgah.
-- ESP32-S3 simulation: watchdog, button, can, settings and net_http examples have `esp32s3` environments and Tezgah scenarios.
-- `verino_can.h`: `vr::Can` (classic CAN, filter, receive queue) on ESP32 (TWAI) and STM32 bxCAN; new stand-alone board Nucleo-F446RE (STM32F446xx). `examples/can` runs in Tezgah on both.
-- `verino_fs.h`: files on an SD card in SPI mode, `vr::fs::SdCard` and `vr::fs::File` over FatFs (8.3 names) on ESP32, STM32 and native. `examples/sdlog` runs in Tezgah on both families.
-- `verino_modbus.h`: `vr::Rs485` (DE pin around each write) and Modbus RTU `vr::modbus::Master` / `Slave` (function codes 1-6, 15, 16), header-only on every target. `vr::Uart::flush()` and `baud()`. `examples/modbus` runs in Tezgah on both families.
-- `verino_watchdog.h`: `vr::watchdog::begin(timeout_ms)` / `feed()` (ESP-IDF task watchdog on ESP32, IWDG on STM32), `vr::reset_reason()` with `vr::reset_name()`, and `vr::restart()`. `examples/watchdog` runs in Tezgah on both families.
-- `verino_ble.h`: `vr::ble`, a BLE peripheral with a serial line (Nordic UART Service) in one call: `begin(name)`, `print`/`write`, `read`/`available`, `connected`, `on_change`. In the simulator the same NimBLE code runs against Tezgah's BLE controller, which plays the phone. `examples/ble_uart`.
-- `verino_espnow.h`: `vr::espnow` (broadcast and acknowledged unicast, receive handler, MAC helpers) on ESP32; in the simulator the same code runs against Tezgah, which plays the other devices. `examples/espnow`.
+- The can example runs on the Blue Pill (CAN1 on PB9/PB8) in Simora.
+- New stand-alone line STM32F103xB (Blue Pill F103C8, 72 MHz): pins, I2C, SPI, UART with receive, PWM and `set_hz`, timers, EXTI, watchdog and ADC without a CubeMX project; AFIO pin remaps are chosen from the pins you pass. No DMA on F1 yet; settings and sleep stay STM32F4-only. The button, watchdog and modbus examples run on it in Simora.
+- New stand-alone line STM32G071xx (Nucleo-G071RB, 64 MHz): pins, I2C, SPI, UART with receive, PWM and `set_hz`, timers, EXTI, watchdog and ADC without a CubeMX project. No DMA on G0 yet (`vr::AnalogStream` returns `Err::Invalid`); settings and sleep stay STM32F4-only. The button, watchdog and modbus examples run on it in Simora.
+- ESP32-S3 simulation: watchdog, button, can, settings and net_http examples have `esp32s3` environments and Simora scenarios.
+- `verino_can.h`: `vr::Can` (classic CAN, filter, receive queue) on ESP32 (TWAI) and STM32 bxCAN; new stand-alone board Nucleo-F446RE (STM32F446xx). `examples/can` runs in Simora on both.
+- `verino_fs.h`: files on an SD card in SPI mode, `vr::fs::SdCard` and `vr::fs::File` over FatFs (8.3 names) on ESP32, STM32 and native. `examples/sdlog` runs in Simora on both families.
+- `verino_modbus.h`: `vr::Rs485` (DE pin around each write) and Modbus RTU `vr::modbus::Master` / `Slave` (function codes 1-6, 15, 16), header-only on every target. `vr::Uart::flush()` and `baud()`. `examples/modbus` runs in Simora on both families.
+- `verino_watchdog.h`: `vr::watchdog::begin(timeout_ms)` / `feed()` (ESP-IDF task watchdog on ESP32, IWDG on STM32), `vr::reset_reason()` with `vr::reset_name()`, and `vr::restart()`. `examples/watchdog` runs in Simora on both families.
+- `verino_ble.h`: `vr::ble`, a BLE peripheral with a serial line (Nordic UART Service) in one call: `begin(name)`, `print`/`write`, `read`/`available`, `connected`, `on_change`. In the simulator the same NimBLE code runs against Simora's BLE controller, which plays the phone. `examples/ble_uart`.
+- `verino_espnow.h`: `vr::espnow` (broadcast and acknowledged unicast, receive handler, MAC helpers) on ESP32; in the simulator the same code runs against Simora, which plays the other devices. `examples/espnow`.
 - W5500 on ESP32: with ESP-IDF's `espressif/w5500` component in the project, `vr::net::begin(vr::net::W5500{spi, cs})` brings Ethernet up through ESP-IDF's driver, so esp-mqtt, `esp_http_client`, SNTP and OTA work over it as over Wi-Fi. `examples/net_mqtt` and `examples/net_time` show it (env `esp32dev_w5500_sim`). `vr::Spi::bus()` gives a bus's port and pins.
 - `verino_mqtt.h`: `vr::net::Mqtt`, an MQTT 3.1.1 client (QoS 0/1, last will, keep-alive) over `vr::net::Tcp` that runs on ESP32, STM32 + W5500 and native. `examples/net_mqtt` uses it and runs on BlackPill + W5500 too.
 - `vr::net::Mqtt` on slow links: a pause inside a packet ends the connection only after `io_timeout_ms` without a byte (default 5 s); a broker that falls silent is found within 1.5 keep-alives even while the app keeps publishing.
 - Fixed: `vr::net::Tcp::available()` was always 0 on ESP32 (lwIP has no FIONREAD in ESP-IDF's default configuration).
-- `vr::net` on STM32 over a WIZnet W5500 Ethernet module on SPI: `vr::net::begin(vr::net::W5500{spi, cs})`, DHCP (with lease renewal), DNS, SNTP, `time()` / `gettimeofday()`, link changes through `on_change`. `vr::net::Tcp`, `vr::net::Udp` and `vr::net::resolve()` work the same on ESP32, STM32 and native. `examples/net_http` (now over `Tcp`) and `examples/net_time` run on BlackPill + W5500 too, checked in Tezgah's W5500 model.
+- `vr::net` on STM32 over a WIZnet W5500 Ethernet module on SPI: `vr::net::begin(vr::net::W5500{spi, cs})`, DHCP (with lease renewal), DNS, SNTP, `time()` / `gettimeofday()`, link changes through `on_change`. `vr::net::Tcp`, `vr::net::Udp` and `vr::net::resolve()` work the same on ESP32, STM32 and native. `examples/net_http` (now over `Tcp`) and `examples/net_time` run on BlackPill + W5500 too, checked in Simora's W5500 model.
 - `vr::Pwm::set_hz()`: change a PWM timer's frequency at run time (channels on that timer move together, each keeps its duty). Arduino layer: `tone()` / `noTone()`.
 - `vr::sleep` on STM32F4: `light()` in STOP mode (RTC wake-up timer, any pin), `deep()` in STANDBY (RTC, PA0).
 - `vr::Settings` on STM32F4: a power-loss-safe store in the last two flash sectors; `examples/settings` runs on BlackPill too.
-- `vr::net::sync_time()`, `time_synced()`, `unix_time()`: wall-clock time over SNTP; `examples/net_time` (runs in Tezgah with its SNTP and DNS services).
+- `vr::net::sync_time()`, `time_synced()`, `unix_time()`: wall-clock time over SNTP; `examples/net_time` (runs in Simora with its SNTP and DNS services).
 - `vr::format` / `vr::log`: length modifiers `h hh l ll j z t` (`%lld`, `%zu`, `%ld`). Before, `%lld` left its argument in place and a later `%s` crashed. +220 B flash on STM32.
 - `examples/sleep` waits for the button to be released before deep sleep (a held wake pin wakes the chip at once) and has a second simulator scenario: the button ends the light sleep (GPIO wake-up) and the deep sleep (EXT0).
-- CubeMX mode checked on STM32G0 and STM32L1 in the simulator (Tezgah `spikes/families`): console, `vr::Every`, Pin interrupts through the HAL EXTI callbacks.
-- STM32 DMA paths (SPI from 32 bytes, UART receive ring) checked for the first time, on Tezgah's DMA model: tests/renode with DMA on passes 8/8 there.
-- `examples/analog` runs in the simulator on BlackPill (Tezgah's STM32F4 ADC model; LED and servo PWM measured on the pins).
+- CubeMX mode checked on STM32G0 and STM32L1 in the simulator (Simora `spikes/families`): console, `vr::Every`, Pin interrupts through the HAL EXTI callbacks.
+- STM32 DMA paths (SPI from 32 bytes, UART receive ring) checked for the first time, on Simora's DMA model: tests/renode with DMA on passes 8/8 there.
+- `examples/analog` runs in the simulator on BlackPill (Simora's STM32F4 ADC model; LED and servo PWM measured on the pins).
 - Pin solver: board files for ESP32-C3-DevKitM-1 and ESP32-C6-DevKitC-1.
 - `verino_sleep.h`: `vr::sleep::light`, `deep`, `reason` and `VR_KEEP` (ESP32, native); `examples/sleep`.
 - `examples/ota`: over-the-air update with rollback protection, tested end to end in the simulator.
@@ -45,7 +45,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `verino_rtos.h`: `vr::Task`, `vr::Queue<T, N>`, `vr::Mutex`/`vr::Lock`, `vr::Signal` over FreeRTOS (ESP32, STM32 CubeMX with FreeRTOS) and the native backend; ms units, static memory, ISR-safe sends. `examples/rtos` uses it.
 - `vr::Pin::begin()` returns `Err` (was `bool`); `vr::Every` no longer drifts when checked late; `vr::log::warn`.
 - Fixed: `vr::delay_ms` could return early on ESP32 (100 Hz tick: `delay_ms(8)` after 0.8 ms); it now waits at least the time asked, also on STM32 with FreeRTOS. ESP32 templates and examples use a 1 ms tick.
-- Simulator contract with Tezgah: `tools/hwcheck.py sim` raises drivers to the `sim` level from a Tezgah report; `pio run -t sim-board` / `tools/pins.py sim-board` write Tezgah's board file (ESP32).
+- Simulator contract with Simora: `tools/hwcheck.py sim` raises drivers to the `sim` level from a Simora report; `pio run -t sim-board` / `tools/pins.py sim-board` write Simora's board file (ESP32).
 
 - Repository rebuilt for design v0.4: Core prototype (`src/`), project pre-script, ESP32 pin solver with Espressif esp-gpio-tool data, design check, project template, `verino` skill, weather example for BlackPill F411 and ESP32-DevKitC.
 - Native (host) backend with test hooks (`verino_native.h`): simulated clock and pins, I2C replay scripts, log capture; `tests/native` Unity suites with ASan + UBSan.
@@ -93,8 +93,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Phase C plan (`docs/plan/phase-c.md`, D-049): simulation moves to a separate repository; Verino keeps the `sim` level contract and the hardware rig.
 - `vr::Pin::on_falling` / `on_rising` and `vr::Timer` accept callbacks without a context: `btn.on_falling([] { pressed = true; })`.
 - `custom_verino_lto = yes` (STM32): link-time optimisation, weather on the BlackPill 14 448 -> 12 136 B. Off by default.
-- `vr::net` (`#include <verino_net.h>`): Wi-Fi on ESP32 hardware, emulated Ethernet in a simulation build, simulated link on native; `examples/net_http` with a Tezgah scenario. Programs without it do not grow.
-- `vr::net` reports a link drop at once (not after ESP-IDF's 120 s IP-lost timer); `examples/net_mqtt` with a Tezgah scenario.
+- `vr::net` (`#include <verino_net.h>`): Wi-Fi on ESP32 hardware, emulated Ethernet in a simulation build, simulated link on native; `examples/net_http` with a Simora scenario. Programs without it do not grow.
+- `vr::net` reports a link drop at once (not after ESP-IDF's 120 s IP-lost timer); `examples/net_mqtt` with a Simora scenario.
 - `vr::format`: `%.*s` (precision from the arguments).
 - Fix: `vr::format` `%.Ns` read one byte past data that has no NUL within N bytes.
-- `examples/button` with Tezgah scenarios for BlackPill and ESP32; the network link-loss scenario allows one retry period.
+- `examples/button` with Simora scenarios for BlackPill and ESP32; the network link-loss scenario allows one retry period.

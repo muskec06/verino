@@ -1,4 +1,4 @@
-# SD logger example on an ESP32 (QEMU): Tezgah's SD card model (64 MiB, FAT16) on VSPI, chip select GPIO5.
+# SD logger example on an ESP32 (QEMU): Simora's SD card model (64 MiB, FAT16) on VSPI, chip select GPIO5.
 # Build first: pio run -e esp32dev. CONFIG.TXT sets 200 ms; five lines end up in LOG.CSV.
 board:
   name: esp32-sdlog

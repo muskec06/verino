@@ -1,4 +1,4 @@
-# Tezgah scenario for the simulation build (pio run -e esp32dev_sim): the runner answers DNS for
+# Simora scenario for the simulation build (pio run -e esp32dev_sim): the runner answers DNS for
 # pool.ntp.org and SNTP with 09:00:00 UTC at the start of the run, running on with virtual time.
 board:
   name: esp32-net-time

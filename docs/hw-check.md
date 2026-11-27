@@ -52,11 +52,11 @@ turned into fixes and native tests.
 Built for every board and tested on the native backend, but never run on silicon. `tests/renode` runs part
 of the STM32 code on Renode's STM32F4 model (CI job `renode`): the SPI register loop (8 .. 70 000 bytes),
 UART receive through the RXNE ring and the Timer interrupt pass there. Renode (1.15.3 and 1.17.0) models neither SPI TX
-DMA, UART DMA nor the F4 ADC, so the DMA paths and AnalogIn / AnalogStream still need this table. (Tezgah adds
+DMA, UART DMA nor the F4 ADC, so the DMA paths and AnalogIn / AnalogStream still need this table. (Simora adds
 an F4 ADC model, PWM measurement and a DMA model: `examples/analog` passes there, and tests/renode with DMA on
 passes 8/8 there (SPI DMA from 32 bytes, the UART receive ring). AnalogStream (timer-triggered ADC) still needs
 the board. CubeMX mode on STM32G0 (Nucleo-G071RB) and STM32L1 (L152 Discovery) runs there too: console,
-`vr::Every` timing and Pin interrupts through the EXTI callbacks, Tezgah `spikes/families`.)
+`vr::Every` timing and Pin interrupts through the EXTI callbacks, Simora `spikes/families`.)
 Check them in the same session, each with its example, before calling Phase B done:
 
 | Feature | How | Expected |
@@ -71,14 +71,14 @@ Check them in the same session, each with its example, before calling Phase B do
 
 ## Simulator level (`sim`)
 
-A passing Tezgah run raises drivers to `sim` without a board:
+A passing Simora run raises drivers to `sim` without a board:
 
 ```bash
 python tools/pins.py sim-board verino.yaml --out sim/board.yaml     # or: pio run -t sim-board
-tezgah run sim/scenario.yaml                                         # board: board.yaml
-python tools/hwcheck.py sim examples/weather .tezgah/scenario/report.json --driver bme280 --drivers ../verino-drivers
+simora run sim/scenario.yaml                                         # board: board.yaml
+python tools/hwcheck.py sim examples/weather .simora/scenario/report.json --driver bme280 --drivers ../verino-drivers
 python tools/drivers.py index ../verino-drivers
 ```
 
-`sim` never replaces `hardware`: it records engine, Tezgah and model versions under `verino.sim`, and a driver already
+`sim` never replaces `hardware`: it records engine, Simora and model versions under `verino.sim`, and a driver already
 at `hardware` or `rig` keeps its level.

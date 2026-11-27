@@ -1,4 +1,4 @@
-# Modbus example on a BlackPill (Renode): Tezgah's Modbus service plays the energy meter on USART2. Build first:
+# Modbus example on a BlackPill (Renode): Simora's Modbus service plays the energy meter on USART2. Build first:
 # pio run -e blackpill_f411ce. The voltage rises above 240 V at 3 s, so the app switches the alarm relay on.
 board:
   name: blackpill-modbus

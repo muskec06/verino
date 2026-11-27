@@ -283,7 +283,7 @@ def test_spi_above_40_mhz_takes_io_mux_pins():
     assert solve("esp32dev", [dict(slow[0], gpio=4), slow[1]])["sck"].gpio == 4   # 20 MHz: any pin
 
 
-def test_sim_board_for_tezgah(tmp_path):
+def test_sim_board_for_simora(tmp_path):
     import yaml
     brief = {"project": "wx", "board": "esp32dev",
              "devices": [{"name": "env", "driver": "bme280", "bus": "i2c", "address": 0x76},

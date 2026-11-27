@@ -1,6 +1,6 @@
 // vr::espnow on ESP-IDF (decision D-054), included by verino_espnow.h only. Apache-2.0.
-// Hardware: esp_now over the Wi-Fi radio. Simulation build (CONFIG_ETH_USE_OPENETH): UDP to Tezgah's espnow
-// service over QEMU's Ethernet, datagram format in tezgah/services/espnow.py ("H" hello, "S" send, "A" ack,
+// Hardware: esp_now over the Wi-Fi radio. Simulation build (CONFIG_ETH_USE_OPENETH): UDP to Simora's espnow
+// service over QEMU's Ethernet, datagram format in simora/services/espnow.py ("H" hello, "S" send, "A" ack,
 // "D" data). Header-only like vr::net, so programs without ESP-NOW carry none of it.
 #pragma once
 #include "esp_mac.h"
@@ -78,7 +78,7 @@ inline Err start(uint8_t) {
   sockaddr_in sa;
   put_server(&sa);
   sendto(g_sock, hello, sizeof(hello), 0, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
-  log::info("espnow: started (simulated over Ethernet, Tezgah)");
+  log::info("espnow: started (simulated over Ethernet, Simora)");
   return Err::Ok;
 }
 

@@ -1,5 +1,5 @@
-# Sleep example on an ESP32 (QEMU with Tezgah's RTC sleep model, S2-01). Build first: pio run.
-# Light sleep 500 ms by the RTC timer (500..529 ms: the rest is icount shift 5, Tezgah S2-01c), then deep
+# Sleep example on an ESP32 (QEMU with Simora's RTC sleep model, S2-01). Build first: pio run.
+# Light sleep 500 ms by the RTC timer (500..529 ms: the rest is icount shift 5, Simora S2-01c), then deep
 # sleep 1 s twice; the start counter lives in RTC memory.
 board:
   name: esp32-sleep

@@ -178,7 +178,7 @@ def solve_pins(env, force=False):
 
 
 def sim_board(env):
-    """pio run -t sim-board: verino.yaml -> sim/board.yaml, the board file of a Tezgah scenario."""
+    """pio run -t sim-board: verino.yaml -> sim/board.yaml, the board file of a Simora scenario."""
     project = Path(env.subst("$PROJECT_DIR"))
     root = find_verino(env, "tools/pins.py")
     if not (project / "verino.yaml").is_file() or not root:
@@ -298,7 +298,7 @@ elif "espidf" in frameworks:
             title="Verino pinpicker", description="Pick pins by hand in a local web page (saves verino.yaml)")
         env.AddCustomTarget(  # noqa: F821
             "sim-board", None, lambda *args, **kwargs: sim_board(env),  # noqa: F821
-            title="Verino sim-board", description="Write sim/board.yaml (Tezgah board) from verino.yaml")
+            title="Verino sim-board", description="Write sim/board.yaml (Simora board) from verino.yaml")
 
 if str(env.GetProjectOption("custom_verino_arduino", "no")).strip().lower() in ("yes", "true", "on", "1"):  # noqa: F821
     root = find_verino(env, "src/arduino/Arduino.h")  # noqa: F821

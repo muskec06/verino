@@ -19,7 +19,7 @@ use a 1 ms FreeRTOS tick (`CONFIG_FREERTOS_HZ=1000`, as Arduino-ESP32 does), so 
 
 The ESP-IDF backend called `vTaskDelay(pdMS_TO_TICKS(ms))` (at least one tick). ESP-IDF's default tick is
 100 Hz, `pdMS_TO_TICKS` rounds down, and `vTaskDelay(n)` ends at the n-th tick interrupt, the first of which can
-come at once. Measured in QEMU (Tezgah, `-icount`), 40 calls each, starting at different points between ticks:
+come at once. Measured in QEMU (Simora, `-icount`), 40 calls each, starting at different points between ticks:
 
 | asked | before (100 Hz) | after (100 Hz) | after (1000 Hz) |
 | --- | --- | --- | --- |

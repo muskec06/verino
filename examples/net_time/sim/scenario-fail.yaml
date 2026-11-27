@@ -1,5 +1,5 @@
 # Negative twin: expects the clock 10 minutes later; must fail at step 4.
-# Tezgah scenario for the simulation build (pio run -e esp32dev_sim).
+# Simora scenario for the simulation build (pio run -e esp32dev_sim).
 board:
   name: esp32-net-time
   engine: qemu

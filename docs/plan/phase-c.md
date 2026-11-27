@@ -1,26 +1,26 @@
 # Phase C — sim level, rig and loose ends
 
 <!-- Source: design document, phase C direction, and decision D-049 (20 Nov 2026). The emulator, device
-     models and scenario runner are built in the separate Tezgah repository (codename; ../tezgah, S0..S2).
-     Verino's side of phase C is small: consume Tezgah's report, keep the hardware rig, close open items. -->
+     models and scenario runner are built in the separate Simora repository (codename; ../simora, S0..S2).
+     Verino's side of phase C is small: consume Simora's report, keep the hardware rig, close open items. -->
 
 ## Tasks
 
-- [x] **C-01 `sim` level contract.** Verino reads Tezgah's `report.json` (result, steps, engine and model
+- [x] **C-01 `sim` level contract.** Verino reads Simora's `report.json` (result, steps, engine and model
   versions); `tools/hwcheck.py` gains a `--sim` path that promotes a driver to `sim` when its scenario
-  passes. Waits for Tezgah S1 (formats fixed); a fake report in the tests until then.
+  passes. Waits for Simora S1 (formats fixed); a fake report in the tests until then.
   - Done 2026-11-20: `hwcheck.py sim <project> report.json... --driver <name> --drivers <repo>` (report format 1,
     pass with no failed step, engine named; only the drivers named with `--driver` and listed in hwcheck.yaml;
-    never lowers `hardware`; entries under `verino.sim`). Checked with a real Tezgah report (QEMU, ESP32, BME280).
-- [x] **C-02 Board file export.** `pio run -t sim-board` writes Tezgah's `board.yaml` from `verino.yaml` and
+    never lowers `hardware`; entries under `verino.sim`). Checked with a real Simora report (QEMU, ESP32, BME280).
+- [x] **C-02 Board file export.** `pio run -t sim-board` writes Simora's `board.yaml` from `verino.yaml` and
   the solved pins (chip, parts, buses, addresses).
   - Done 2026-11-20: `pio run -t sim-board` (ESP32 envs) writes `sim/board.yaml` through `tools/pins.py sim-board`;
     esp32 only (QEMU machine), I2C parts wired to the solved port, SPI parts left as a comment (need a chip select).
-    A Tezgah scenario takes it with `board: sim/board.yaml`; part names are the brief's device names.
+    A Simora scenario takes it with `board: sim/board.yaml`; part names are the brief's device names.
 - [ ] **C-03 Driver scenarios.** Each driver example in verino-drivers gets a scenario next to it
-  (BME280, SSD1306, LIS3DH first); nightly CI job once Tezgah S2 exists.
+  (BME280, SSD1306, LIS3DH first); nightly CI job once Simora S2 exists.
 - [ ] **C-04 Hardware rig (HIL).** One board per family on a USB hub, `tools/hwcheck.py` runs the A-12 kit
-  unattended; results feed Tezgah's model parity. Needs hardware and the maintainer.
+  unattended; results feed Simora's model parity. Needs hardware and the maintainer.
 - [x] **C-05 Interrupt callbacks without a parameter.** `on_falling([] { ... })` next to the `void*` form.
   - Done 2026-11-20: `Pin::on_falling/on_rising` and `Timer` take `[] { ... }`; the function pointer rides in the
     context slot (no heap); `nullptr` stays unambiguous, a null plain callback is refused like a null one.
@@ -30,7 +30,7 @@
     `-Os -ffunction-sections -fdata-sections` on the link line. Without the link-line flags LTO made the
     firmware 17 % bigger (code is generated at link time, so `--gc-sections` had one big section). Weather on
     the BlackPill 14 448 -> 12 136 B (-16 %); `tests/renode` 12 140 -> 10 972 B and 8/8 on the LTO ELF;
-    the Tezgah BME280 scenario passes on an LTO build (12 552 -> 9 952 B). Opt-in until A-12 checks it on
+    the Simora BME280 scenario passes on an LTO build (12 552 -> 9 952 B). Opt-in until A-12 checks it on
     hardware; ESP-IDF ignores it with a message.
 
 - [x] **C-07 Network API (`vr::net`, D-050).** One call brings the network up: Wi-Fi station on ESP32
@@ -42,29 +42,29 @@
     the hardware check (A-12 kit gets a Wi-Fi item).
 - [x] **C-08 Network example.** `examples/net_http`: HTTP GET with ESP-IDF's client; env `esp32dev`
   (Wi-Fi, credentials and URL from the environment at build time) and `esp32dev_sim` (`sdkconfig.sim`).
-  - Done 2026-11-20: `sim/scenario.yaml` passes on Tezgah (QEMU, `network: user`) in 2.2 s wall, its twin
+  - Done 2026-11-20: `sim/scenario.yaml` passes on Simora (QEMU, `network: user`) in 2.2 s wall, its twin
     fails at step 2. Sizes: Wi-Fi build 898 KB (86 % of the 1 MB app partition: larger apps need a bigger
     partition), simulation build 527 KB. Weather unchanged (157 623 B).
 - [x] **C-10 MQTT example and link loss.** `examples/net_mqtt` (ESP-IDF's MQTT client from the component
   registry: `src/idf_component.yml`) publishes "online" (retained) and a counter, logs commands.
-  - Done 2026-11-20: its Tezgah scenario (broker run by the scenario) passes with a twin; net_http got a
-    link-loss scenario (Tezgah S1-10). `vr::net` now reports a link drop at once (Wi-Fi disconnect /
+  - Done 2026-11-20: its Simora scenario (broker run by the scenario) passes with a twin; net_http got a
+    link-loss scenario (Simora S1-10). `vr::net` now reports a link drop at once (Wi-Fi disconnect /
     Ethernet disconnected event) instead of after ESP-IDF's 120 s "IP lost" timer. The first MQTT run
     showed `vr::format` lacked `%.*s` (added); its test found under ASan that `%.Ns` read one byte past
     data without a NUL (fixed: the limit is checked before the byte). Weather +28 B (BlackPill
     14 476 B), +48 B (ESP32 157 671 B).
 - [x] **C-11 Button example with simulation scenarios.** `examples/button`: a press (falling edge,
   interrupt) toggles the LED; BlackPill (PA0/PC13) and ESP32 (GPIO0/GPIO2).
-  - Done 2026-11-20: Tezgah scenarios for both boards check the LED edges, that a release does not count,
-    and the log; twins fail at step 9. Runs with Tezgah's `checks/verino_examples.py` together with the
+  - Done 2026-11-20: Simora scenarios for both boards check the LED edges, that a release does not count,
+    and the log; twins fail at step 9. Runs with Simora's `checks/verino_examples.py` together with the
     network examples. Renode note: EXTI routing (SYSCFG EXTICR) is not modelled, so a button on a port
     other than A gets no interrupt there; PA0 works.
 - [ ] **C-09 Network items in the hardware check.** A-12 kit: join a real access point, HTTP GET, access
   point off and on (reconnect), Wi-Fi with ADC2 (known conflict). Needs hardware.
 - [ ] **C-12 SSD1306 font defect (verino-drivers, to do).** `drivers/ssd1306/src/font5x8.h` was generated from
-  PIL's default font and loses the right column of many glyphs (seen in Tezgah's OLED picture, S1-05). Regenerate
+  PIL's default font and loses the right column of many glyphs (seen in Simora's OLED picture, S1-05). Regenerate
   from a 5x8 font whose licence fits Apache-2.0 (or draw it), check every glyph against a reference picture,
-  then refresh the Tezgah golden image (`spikes/oled`, sha256 changes on purpose).
+  then refresh the Simora golden image (`spikes/oled`, sha256 changes on purpose).
 - [x] **C-13 `delay_ms` never short.** Change 0008: at least the time asked on ESP32 and STM32 + FreeRTOS;
   `CONFIG_FREERTOS_HZ=1000` in the template and examples. Measured in QEMU before and after.
 - [x] **C-14 Small FreeRTOS layer.** `verino_rtos.h`: `Task`, `Queue<T, N>`,
@@ -73,7 +73,7 @@
   - Done 2026-11-20: `src/verino_rtos.h` (header only; objects created on first use under a critical section,
     so globals, members and locals work; ISR variants chosen by context; waits at least the time asked,
     `vr::kForever`). Native: single-threaded, waits move the simulated clock (6 tests); `Task::start()` refuses
-    there. `examples/rtos` rewritten, Tezgah scenario on ESP32 with a W25Q32 model passes with a twin; STM32
+    there. `examples/rtos` rewritten, Simora scenario on ESP32 with a W25Q32 model passes with a twin; STM32
     CubeMX + FreeRTOS build check in `tests/families` (f411_ioc_rtos).
 - [x] **C-15 Naming and time details.** `Pin::begin()` → `Err`; `Every` without drift; `uptime_us()`;
   `vr::log::warn`; the naming rules written into the design (same review).
@@ -85,7 +85,7 @@
   - Done 2026-11-20 (ESP32, native): `src/verino_settings.h`, header-only like `verino_net.h` (only programs that
     include it link NVS). Any trivially copyable value or struct (`set`/`get<T>` → `std::optional`), strings
     (`set_str`/`get_str`), `has`, `erase`, `erase_all`; names 1..15 characters; every set committed. Native: 6
-    tests. `examples/settings` restarts itself twice in QEMU and its Tezgah scenario sees the boot counter go
+    tests. `examples/settings` restarts itself twice in QEMU and its Simora scenario sees the boot counter go
     1, 2, 3 (real NVS code across restarts), with a twin. STM32 (flash page store) still open: C-16b.
 - [x] **C-16b `vr::Settings` on STM32.** A small log-structured store in the last flash sector(s), power-loss
   safe; F411 sectors are large (128 KB), so the design needs the sector map per family.
@@ -98,16 +98,16 @@
   - Done 2026-11-20: `verino-drivers/drivers/ws2812` (`Ws2812<N>`, RGB colours, GRB or RGB on the wire,
     brightness at `show()`, no heap). ESP32: RMT TX channel with ESP-IDF's bytes encoder (no extra component).
     Native: the frame is kept for tests (3 tests). ESP32 build checked (142 219 B flash with the example).
-    Not in Tezgah: Espressif's QEMU has no RMT model. STM32 (timer + DMA) open.
-- [x] **C-18 OTA.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Tezgah scenario that
+    Not in Simora: Espressif's QEMU has no RMT model. STM32 (timer + DMA) open.
+- [x] **C-18 OTA.** Example: update from an HTTP(S) URL (`esp_https_ota`) with a Simora scenario that
   serves the image.
   - Done 2026-11-20: `examples/ota`: version 1 (factory) downloads version 2, restarts into ota_0, version 2
     marks itself valid after its checks (rollback protection on). Two-OTA partition table
-    (`board_build.partitions`; PlatformIO ignores the sdkconfig choice). Tezgah serves the image
-    (`file:` route, Tezgah S1-12); the scenario passes with a twin. Hardware build: Wi-Fi, HTTPS with the
+    (`board_build.partitions`; PlatformIO ignores the sdkconfig choice). Simora serves the image
+    (`file:` route, Simora S1-12); the scenario passes with a twin. Hardware build: Wi-Fi, HTTPS with the
     certificate bundle, 780 KB in a 1 MB slot. No new Verino API: ESP-IDF's OTA API is already one call.
 - [x] **C-18b SNTP time.** `vr::net::sync_time(server, timeout_ms)`, `time_synced()`, `unix_time()` (ESP-IDF
-  `esp_netif_sntp`; native: `native::net_sntp_time`). Done 2026-11-20: `examples/net_time` passes in Tezgah with its
+  `esp_netif_sntp`; native: `native::net_sntp_time`). Done 2026-11-20: `examples/net_time` passes in Simora with its
   `dns` and `sntp` UDP services (S2-02), native test. On the way: `vr::format` gained the length modifiers (h hh l ll
   j z t): `%lld` printed "%lld" and left the 64-bit argument in place, so the next `%s` read it as a pointer
   (crash). Cost +220 B flash on STM32 (button example 7772 -> 7992 B).
@@ -118,22 +118,22 @@
   - Done 2026-11-21: `vr::Pwm::set_hz()` on native, ESP32 (LEDC timer set up again with the resolution the new
     frequency allows, every channel's duty re-applied), STM32 stand-alone and CubeMX mode (PSC/ARR, CCRs
     rescaled, update event). Duty is kept per channel in permille. Arduino layer: `tone(pin, hz[, ms])`,
-    `noTone`; a duration ends at the next delay/yield/millis. Native tests; Renode (Tezgah `spikes/pwm-hz`):
+    `noTone`; a duration ends at the next delay/yield/millis. Native tests; Renode (Simora `spikes/pwm-hz`):
     1 kHz -> 440 Hz with both channels of TIM2 moving and keeping 25 % / 75 %, then a 2 kHz tone.
 - [x] **C-20 `vr::sleep`.** Deep and light sleep, timer and pin wake-up, wake reason (ESP32; STM32 STOP later).
   - Done 2026-11-20 (ESP32, native): `src/verino_sleep.h` (`reason()`, `light()`, `deep()`, `VR_KEEP` for RTC
     memory; ext0 with the RTC pull resistor on ESP32/S2/S3, GPIO wake on C3/C6). Native: light sleep moves the
-    clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` passes its Tezgah scenario with
-    a twin since Tezgah S2-01 (QEMU RTC sleep model): light sleep by timer, two deep sleeps, the start counter in
-    RTC memory 1, 2, 3, wake-up cause timer. Pin wake-up is not in the simulator yet (Tezgah S2-01b).
+    clock and ends on the pin, deep sleep is recorded (5 tests). `examples/sleep` passes its Simora scenario with
+    a twin since Simora S2-01 (QEMU RTC sleep model): light sleep by timer, two deep sleeps, the start counter in
+    RTC memory 1, 2, 3, wake-up cause timer. Pin wake-up is not in the simulator yet (Simora S2-01b).
 - [x] **C-20b `vr::sleep` on STM32.** STOP mode with RTC wake-up timer or EXTI pin.
   - Done 2026-11-20 for STM32F4 (`backends/stm32_sleep.ipp`): `light()` = STOP with the RTC wake-up timer (LSI,
     0.5 ms steps up to 32 s, then 1 s) and/or a pin edge through EXTI, WFI with interrupts masked (no handler
     needed), clock tree restored, HAL tick moved on by the RTC time slept; `deep()` = STANDBY (RTC or PA0
     rising), `reason()` from PWR_CSR SBF. No `VR_KEEP` on F4 parts without backup SRAM (compile error pointing
-    to vr::Settings); not with FreeRTOS (Err::Busy). Checked on Renode (Tezgah `spikes/stm32-sleep`): timer
+    to vr::Settings); not with FreeRTOS (Err::Busy). Checked on Renode (Simora `spikes/stm32-sleep`): timer
     500 ms, two button wake-ups, millis() right within the RTC's 4 ms steps. STANDBY checked on Renode since
-    2026-11-21 (Tezgah's PWR model): 800 ms by the RTC timer and by a rising PA0, `reason()` timer / pin after
+    2026-11-21 (Simora's PWR model): 800 ms by the RTC timer and by a rising PA0, `reason()` timer / pin after
     each restart.
 - [x] **C-21 More ESP32 board files.** ESP32-C3, C6 and S3 DevKits from Espressif's board documentation.
   - Done 2026-11-20: `esp32-c3-devkitm-1` (C3FN4, GPIO11 = VDD_SPI) and `esp32-c6-devkitc-1` (WROOM-1, flash
@@ -152,7 +152,7 @@
     newlib's `_gettimeofday` reads (`time()`, `gmtime_r`), link changes and the hourly SNTP query looked after in
     `up()` and the socket calls (no task). `Tcp`/`Udp` over BSD sockets (`backends/bsd_sockets.ipp`) on ESP32
     (lwIP) and native. `examples/net_http` (now over `Tcp`, no `esp_http_client`) and `examples/net_time` run
-    unchanged on ESP32 and BlackPill+W5500 apart from the `begin()` line: Tezgah S2-08 scenarios with twins
+    unchanged on ESP32 and BlackPill+W5500 apart from the `begin()` line: Simora S2-08 scenarios with twins
     (DHCP 10.0.2.15, HTTP 200, cable out/in with `on_change`; DNS + SNTP + `time()`). net_http on BlackPill:
     15.5 KB flash. Native tests for Tcp/Udp/resolve on host sockets. Not yet: static address, LISTEN (server
     sockets), the INTn pin, W5500 on ESP32 (ESP-IDF has a driver).
@@ -163,7 +163,7 @@
     incoming QoS 0/1 with PUBACK, PINGREQ at half the keep-alive, `poll()` in the loop, reconnect by the app.
     Native tests against a scripted broker (packets checked byte by byte). `examples/net_mqtt` now uses it
     (reconnects every 3 s, last will "offline"): ESP32 and BlackPill+W5500 scenarios with twins against
-    Tezgah's broker. BlackPill: 17 KB flash with DHCP, DNS, SNTP and MQTT. Found on the way: lwIP in ESP-IDF
+    Simora's broker. BlackPill: 17 KB flash with DHCP, DNS, SNTP and MQTT. Found on the way: lwIP in ESP-IDF
     has no FIONREAD (CONFIG_LWIP_SO_RCVBUF off), so `Tcp::available()` peeks there; native Tcp/Udp waits
     move the simulated clock by the time really waited. Slow links (2026-11-21): the wait inside a packet is
     "no byte for `io_timeout_ms`" (default 5 s) instead of a fixed 2 s in total, and a ping also goes out after a
@@ -176,22 +176,22 @@
     Ethernet on in sdkconfig, `vr::net::begin(vr::net::W5500{spi, cs})` exists on ESP32 too: ESP-IDF's driver in
     polling mode (no INTn pin), the SPI bus of `vr::Spi` (new `Spi::bus()`), the MAC from eFuse, lwIP and the
     same events as the other links. `examples/net_mqtt` and `examples/net_time` have an `esp32dev_w5500_sim` env:
-    Tezgah S2-11 scenarios with twins (Verino's MQTT client over lwIP sockets; ESP-IDF's own DHCP, DNS and SNTP).
+    Simora S2-11 scenarios with twins (Verino's MQTT client over lwIP sockets; ESP-IDF's own DHCP, DNS and SNTP).
     358 KB flash for net_mqtt. The sim configs keep SPI Ethernet on (the component needs it).
 
 - [x] **C-27 ESP-NOW.** `vr::espnow` (`src/verino_espnow.h`): `begin()`, `send()` (broadcast; unicast waits
   for the peer's acknowledgement), `on_receive()`, `mac()`, MAC text helpers.
   - Done 2026-11-21 (D-054): hardware over ESP-IDF's esp_now (Wi-Fi started in station mode without connecting,
     or the Wi-Fi vr::net brought up); the simulation build carries the packets as UDP over QEMU's Ethernet to
-    Tezgah's espnow service (S2-12), which plays the other devices and acknowledges unicast to the scenario's
+    Simora's espnow service (S2-12), which plays the other devices and acknowledges unicast to the scenario's
     peers; native test hooks. `examples/espnow` (broadcast, ping -> pong with delivery result): scenario with
     twin. Hardware build 752 KB with Wi-Fi. Not here: encryption, long range, ESP-NOW v2's 1470 bytes.
-- [x] **C-28 BLE peripheral (`vr::ble`).** NimBLE; in the simulator over a UART HCI to Tezgah's controller model.
+- [x] **C-28 BLE peripheral (`vr::ble`).** NimBLE; in the simulator over a UART HCI to Simora's controller model.
   - Done 2026-11-21 (D-055): `src/verino_ble.h` + `backends/espidf_ble.ipp`: `begin(name)` (NimBLE host, GAP
     name, advertising with the Nordic UART Service UUID in the scan response), `write`/`print` as notifications
     in MTU-sized pieces, `read`/`available` from a 512-byte buffer, `connected`, `on_change`; advertising again
     after a disconnect. Same code on hardware (the chip's controller, 449 KB) and in the simulator
-    (`CONFIG_BT_CONTROLLER_DISABLED` + NimBLE's UART transport on UART1 to Tezgah S2-13). `examples/ble_uart`:
+    (`CONFIG_BT_CONTROLLER_DISABLED` + NimBLE's UART transport on UART1 to Simora S2-13). `examples/ble_uart`:
     connect, discover, echo, ticks, disconnect, advertising again; twin. Native tests with a simulated phone.
     Not yet: pairing/encryption, own services and characteristics, the central role, Classic Bluetooth.
 
@@ -204,7 +204,7 @@
     The RCC reset flags are read once and cleared (`stm32_boot_flags` in stm32_common.cpp, also used by
     `vr::sleep::reason()`). Native: begin/feed against the simulated clock, `native::watchdog_expired()`.
     `examples/watchdog` (feeds, hang, watchdog restart, software restart, quiet for 3 s) passes on ESP32 (QEMU's
-    TIMG watchdog) and BlackPill (Tezgah S2-14 IWDG and reset flags); twins fail at step 4. ESP32 130 KB, BlackPill
+    TIMG watchdog) and BlackPill (Simora S2-14 IWDG and reset flags); twins fail at step 4. ESP32 130 KB, BlackPill
     7.8 KB. Not here: the window watchdog, watching several tasks.
 - [x] **C-30 RS-485 and Modbus RTU (`verino_modbus.h`).** Second industrial gap.
   - Done 2026-11-21 (D-057): `vr::Rs485` (DE high for each write, `Uart::flush` waits for the last stop bit;
@@ -214,10 +214,10 @@
     "illegal address" answers). Frames by length, not by silence. Native: 8 tests (bytes, DE level while sending,
     exceptions, CRC, broadcast, half frames) on two wired simulated UARTs (`native::uart_on_write`,
     `uart_take`). `examples/modbus` (meter configured, unit 9 timeout, exception 2, readings, alarm coil when the
-    voltage rises) passes on ESP32 (QEMU UART2) and BlackPill (Renode USART2) against Tezgah S2-15's Modbus
+    voltage rises) passes on ESP32 (QEMU UART2) and BlackPill (Renode USART2) against Simora S2-15's Modbus
     devices; twins fail at step 9. ESP32 160 KB, BlackPill 9.6 KB. Found on the way: Renode feeds a socket
     terminal's bytes into the USART spread over time, so a strict 1.5-character gap failed every answer.
-    Not here: Modbus TCP, ASCII mode, the slave as a Tezgah scenario (the runner as master), parity settings.
+    Not here: Modbus TCP, ASCII mode, the slave as a Simora scenario (the runner as master), parity settings.
 - [x] **C-31 Files on an SD card (`verino_fs.h`).** Third industrial gap (logging, configuration files).
   - Done 2026-11-21 (D-058): `vr::fs::SdCard` (SD/SDHC in SPI mode: CMD0, CMD8, ACMD41, CMD58, CMD9 for the size,
     single-block CMD17/CMD24; 400 kHz init, then 10 MHz by default; `begin`, `format`, `exists`, `size`, `remove`,
@@ -226,7 +226,7 @@
     the bundled copy (`src/third_party/fatfs`, unchanged, compiled through `backends/fatfs.c`; NOTICE) on STM32 and
     native; 8.3 names everywhere. Native: 6 tests on a RAM card (format, append, remount after a restart, dirs,
     rename, seek, 8.3 refusal). `examples/sdlog` (CONFIG.TXT read, five lines appended to LOG.CSV) passes on ESP32
-    and BlackPill against Tezgah S2-16's SD card model, which checks the file's contents after the run; twins fail
+    and BlackPill against Simora S2-16's SD card model, which checks the file's contents after the run; twins fail
     at step 2. ESP32 181 KB, BlackPill 18.6 KB (FatFs ~10 KB; programs without vr::fs unchanged).
     Not here: long names, multi-block transfers, SDIO/SDMMC hosts, internal-flash file systems (LittleFS).
 - [x] **C-32 CAN bus (`verino_can.h`) and the Nucleo-F446RE.** Fourth industrial gap.
@@ -238,20 +238,20 @@
     generated by `tools/update_stm32_af.py`, which now also emits CAN pins; clock tree with the F446's APB limits;
     board `nucleo_f446re`: USART2 console, HSI). Native: 5 tests (bus, answer hook, filters, invalid frames,
     no acknowledgement, queue limit). `examples/can` (hello, engine-speed request/answer, setpoint, counter)
-    passes on ESP32 (QEMU's TWAI) and Nucleo-F446RE (Renode's STMCAN) against Tezgah S2-17; twins fail at step 3.
+    passes on ESP32 (QEMU's TWAI) and Nucleo-F446RE (Renode's STMCAN) against Simora S2-17; twins fail at step 3.
     ESP32 156 KB, F446 9.3 KB. Not here: CAN FD, several filters, CAN on hardware (no board yet).
 - [x] **C-33 ESP32-S3 in the simulator.** First platform step after the industrial gaps.
   - Done 2026-11-21: `esp32s3` / `esp32s3_sim` environments and `sim/scenario-esp32s3*.yaml` for watchdog, button,
-    can, settings and net_http, all passing with their twins on Tezgah S2-18's QEMU esp32s3 machine. No Verino
+    can, settings and net_http, all passing with their twins on Simora S2-18's QEMU esp32s3 machine. No Verino
     code change was needed: the S3 backend paths already existed; the work was in the simulator. Examples that
     need I2C, SPI, LEDC or RMT stay ESP32-only in simulation until QEMU's S3 has those models.
-  - C-33b, done 2026-11-21: Tezgah S2-19 adds the S3's I2C, GP-SPI (with GDMA) and LEDC. Verino's I2C (LIS3DH
-    with its interrupt), SPI (W25Q32 + MCP3008, DMA reads) and `Pwm::set_hz` pass on esp32s3 in Tezgah's
+  - C-33b, done 2026-11-21: Simora S2-19 adds the S3's I2C, GP-SPI (with GDMA) and LEDC. Verino's I2C (LIS3DH
+    with its interrupt), SPI (W25Q32 + MCP3008, DMA reads) and `Pwm::set_hz` pass on esp32s3 in Simora's
     accel, spi and pwm-hz spikes, again without Verino changes. RMT and ADC readings remain ESP32-only.
 - [x] **C-34 STM32G071 in stand-alone mode.** Done 2026-11-21 (D-060). Nucleo-G071RB builds without a `.ioc`:
   AF table from stm32-data (`tools/update_stm32_af.py` now reads selectable kernel clocks and writes a
-  placeholder row for DMAMUX parts), 64 MHz clock tree, G0 paths in `stm32cube.cpp`. Checked in Tezgah S2-20
-  (Renode stm32g0.repl with Tezgah's RCC, EXTI and IWDG): button, watchdog and modbus examples, and the accel
+  placeholder row for DMAMUX parts), 64 MHz clock tree, G0 paths in `stm32cube.cpp`. Checked in Simora S2-20
+  (Renode stm32g0.repl with Simora's RCC, EXTI and IWDG): button, watchdog and modbus examples, and the accel
   (I2C + interrupt), spi and pwm-hz spikes, all with twins; `tests/families` builds it. Not on G0 yet: DMA
   (SPI DMA, UART DMA receive, `vr::AnalogStream`), settings and sleep; `vr::AnalogIn` builds but is not checked
   in the simulator. Next: STM32F103 (Blue Pill), whose GPIO and AF model differ from F4/G0.
@@ -259,33 +259,33 @@
   the AF generator writes AFIO remap masks and a kRemap table for F1 parts, the backend picks remaps from the
   pins asked for (`f1_remap`), sets the pins a peripheral reads as inputs, gives outputs a speed (speed 0 is
   input mode on F1), sets a chip select's idle level through ODR, runs 72 MHz, uses the F1 ADC and a 40 kHz LSI
-  for the watchdog. Checked in Tezgah S2-21: button, watchdog, modbus, accel, spi and pwm-hz (TIM2 on PA1 and
+  for the watchdog. Checked in Simora S2-21: button, watchdog, modbus, accel, spi and pwm-hz (TIM2 on PA1 and
   PB10 through partial remap 2), all with twins. Not on F1 yet: DMA, settings, sleep; `vr::AnalogIn` not checked
   in the simulator. Update (S2-22): CAN now runs in the simulator too (examples/can scenario-f103, CAN1 remapped
   to PB9/PB8 by the backend; the simulator checks registers, not which pins carry CAN).
 - [x] **C-36 STM32F401 in stand-alone mode.** Done 2026-11-21 (D-062). Nucleo-F401RE and BlackPill F401CC build
   without a `.ioc`: AF table `stm32_af_f401.h` from stm32-data (F401CC/CE/RE), the F4 clock tree generalised
   (PLLN = 2 x SYSCLK in MHz; 84 MHz in voltage scale 2), board entries in families.json. Builds define
-  `VR_BOARD_<BOARD>` so the button example picks the Nucleo pins (PA5, PC13). Checked in Tezgah on a platform
+  `VR_BOARD_<BOARD>` so the button example picks the Nucleo pins (PA5, PC13). Checked in Simora on a platform
   generated from stm32-data with no hand work (S2-22): button, watchdog, modbus, with twins. The first line added
   this way: data in, scenarios pass.
 - [x] **C-37 STM32L4 in stand-alone mode.** Done 2026-11-21 (D-063). Nucleo-L476RG and Nucleo-L432KC build without
   a `.ioc`: AF tables from stm32-data, MSI 4 MHz -> PLL 80 MHz (or a 4-16 MHz crystal), the L4 ADC (SYSCLK / 4,
   calibrated, ASCR on L47x), UART4/5, TIM15..17 on the TIM1-shared vectors; I2C TIMINGR, USART ISR/RDR and the
   FIFO SPI shared with G0 (`VR_STM32_V2_IP`). The simulator found a real bug: L4 has no POR flag, so a power-on
-  read as Reset::Brownout; BORRSTF now means power-on where no POR/PWR flag exists. Checked in Tezgah on a
+  read as Reset::Brownout; BORRSTF now means power-on where no POR/PWR flag exists. Checked in Simora on a
   generated L476 platform (S2-23): button, watchdog, modbus, can and the accel, spi, pwm-hz spikes, all with twins.
   L432KC builds only (its 32-pin board needs its own pins). Not on L4 yet: DMA, settings (page flash), sleep;
   `vr::AnalogIn` not checked in the simulator (Renode has no L4 ADC model).
 - [x] **C-38 DMA on STM32F1, G0 and L4.** Done 2026-11-21 (D-064). SPI transfers of 32 bytes or more and UART
   receive run by DMA on every stand-alone family. One polled interface (`dma_take`, `dma_start`, `dma_state`,
   `dma_left`, `dma_stop`) over F4 streams and the channel DMA; the channel is selected in CSELR (L4), routed by
-  DMAMUX (G0: any free DMA1 channel) or fixed (F1). Route tables regenerated from stm32-data. Checked in Tezgah
+  DMAMUX (G0: any free DMA1 channel) or fixed (F1). Route tables regenerated from stm32-data. Checked in Simora
   on generated F103, G071 and L476 platforms with its new channel-DMA model (S2-24): the spi spike (4 KiB read)
   and modbus (UART receive), with twins; both fail with the DMA model taken out, so they do use DMA. Not yet:
   `vr::AnalogStream` outside F4, I2C by DMA (no family uses it).
 
 ## Not in Verino
 
-Engine adapter, device models, scenario runner, MCP server, hosted service: Tezgah (`docs/design.md` there).
+Engine adapter, device models, scenario runner, MCP server, hosted service: Simora (`docs/design.md` there).
 `tests/renode` stays here as a regression test of the STM32 backend.

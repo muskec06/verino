@@ -1,5 +1,5 @@
 # S2-11 / Verino D-053: the MQTT example on an ESP32 (QEMU) with a W5500 on VSPI through ESP-IDF's driver: the
-# W5500 model in MACRAW mode carries lwIP's frames to Tezgah's frame network (ARP, DHCP, TCP proxy to the
+# W5500 model in MACRAW mode carries lwIP's frames to Simora's frame network (ARP, DHCP, TCP proxy to the
 # broker at 10.0.2.100:1883). Same steps as the other MQTT scenarios. Build first: pio run -e esp32dev_w5500_sim
 board:
   name: esp32-w5500-mqtt

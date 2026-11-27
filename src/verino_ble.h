@@ -5,7 +5,7 @@
 // Bluetooth pages) know:
 //   - ESP32 hardware: ESP-IDF's NimBLE host on the chip's controller;
 //   - an ESP32 build for simulation (CONFIG_BT_CONTROLLER_DISABLED + NimBLE's UART transport): the same host
-//     talks HCI over UART1 to Tezgah's controller model, which also plays the phone (QEMU has no radio);
+//     talks HCI over UART1 to Simora's controller model, which also plays the phone (QEMU has no radio);
 //   - native: a simulated central the test drives (verino::native::ble_*).
 //
 //   vr::ble::begin("verino-demo");

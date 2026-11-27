@@ -1,4 +1,4 @@
-# Modbus example on a Nucleo-L476RG (Renode): Tezgah's Modbus service plays the energy meter on USART1. Build first:
+# Modbus example on a Nucleo-L476RG (Renode): Simora's Modbus service plays the energy meter on USART1. Build first:
 # pio run -e nucleo_l476rg. The voltage rises above 240 V at 3 s, so the app switches the alarm relay on.
 board:
   name: nucleo-l476rg-modbus

@@ -1,5 +1,5 @@
 // vr::net on ESP-IDF, included by verino_net.h only (D-050): Wi-Fi station on hardware, the emulated
-// OpenCores Ethernet in a simulation build (CONFIG_ETH_USE_OPENETH, Tezgah/QEMU).
+// OpenCores Ethernet in a simulation build (CONFIG_ETH_USE_OPENETH, Simora/QEMU).
 // Header-only on purpose: a .cpp in the library would make every ESP32 program link ESP-IDF's Wi-Fi
 // component, whose start-up code is kept even when unused (+2.5 KB flash, +48 B RAM on weather).
 // Only programs that include verino_net.h pay for the network.

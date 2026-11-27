@@ -1,4 +1,4 @@
-# Tezgah scenario for the simulation build (pio run -e esp32dev_sim). The runner serves GET /hello at
+# Simora scenario for the simulation build (pio run -e esp32dev_sim). The runner serves GET /hello at
 # 10.0.2.100:80 inside the guest (services.http); no server to start by hand.
 board:
   name: esp32-net-http
