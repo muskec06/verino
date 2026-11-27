@@ -304,8 +304,13 @@
   the RTC line, the flag clear) sit in a few inline helpers at the top of `stm32_sleep.ipp`. Checked in Simora
   S2-26 (L4 PWR model with STANDBY; the generated L476 platform gets Renode's F4 RTC, which has the L4 layout):
   the `stm32-sleep` spike, 16 steps, with a twin. Not checked: the STOP clock restore (the simulator does not
-  stop clocks), STOP2, WKUP2..5. Open: G0 (RTC with ICSR/SR/SCR and EXTI v2, PWR CR1.LPMS) and F1 (counter RTC
-  with an alarm only, PWR CR.PDDS): Renode has no RTC model for either, so Simora needs both.
+  stop clocks), STOP2, WKUP2..5. G0 is C-40b; F1 (counter RTC with an alarm only, PWR CR.PDDS) is open.
+
+- [x] **C-40b `vr::sleep` on STM32G0.** Done 2026-11-27. Same `stm32_sleep.ipp`: G0 differences (RTC v3 flags in
+  ICSR/SR/SCR, RTC line 19 as a direct line with only its mask, EXTI v2 with RPR1/FPR1 and byte-wide EXTICR in EXTI,
+  RTC_TAMP_IRQn, EXTI0_1/2_3/4_15) sit in the helper block at the top. STOP1 for `light()`, STANDBY with RTC timer
+  or WKUP1 (PA0, either level) for `deep()`. Checked in Simora S2-27 (new G0 RTC model): `stm32-sleep` spike on
+  Nucleo-G071RB, 16 steps, with a twin; F4 and L4 scenarios still pass. F1 sleep stays open.
 
 ## Not in Verino
 

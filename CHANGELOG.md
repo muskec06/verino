@@ -5,7 +5,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## Unreleased
 
 - `vr::Settings` (flash store) on STM32F1, STM32G0 and STM32L4, as on F4: two 8 KB areas at the end of the flash the board's linker script gives the program; the generated `vr_hal.h` has `VR_FLASH_SIZE`. Examples/settings runs on Blue Pill, Nucleo-G071RB and Nucleo-L476RG in Simora.
-- `vr::sleep` on STM32L4 (STOP1 and STANDBY, RTC timer or pin wake-up), checked in Simora. G0 and F1 sleep are still open.
+- `vr::sleep` on STM32L4 and STM32G0 (STOP1 and STANDBY, RTC timer or pin wake-up), checked in Simora. F1 sleep is still open.
 - SPI (transfers of 32 bytes or more) and UART receive use DMA on STM32F1, STM32G0 and STM32L4 too, as on STM32F4:
   no gaps between SPI bytes at high clocks, no interrupt per received byte. `vr::AnalogStream` stays STM32F4-only.
 - New stand-alone family STM32L4: STM32L476xx (Nucleo-L476RG) and STM32L432xx (Nucleo-L432KC) at 80 MHz, with the L4
