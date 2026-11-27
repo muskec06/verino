@@ -317,12 +317,12 @@
   Checked in Simora S2-28 (new F1 RTC model, F4 PWR model reused): `stm32-sleep` spike on Blue Pill, 16 steps, with a
   twin; F4, L4 and G0 scenarios still pass. Sleep now covers every stand-alone family.
 
-- [x] **C-41 `vr::AnalogIn` checked on STM32F1 and L4 in Simora.** Done 2026-11-27. No code change in Verino: the F1 and L4
+- [x] **C-41 `vr::AnalogIn` checked on STM32F1, G0 and L4 in Simora.** Done 2026-11-27. No code change in Verino: the F1 and L4
   ADC paths already built; Simora S2-29 gained one ADC model for both layouts, and `examples/analog` now has Blue Pill
   and Nucleo-L476RG envs, board pins and scenarios with twins (raw value, VREFINT-calibrated millivolts, LED duty and
   servo pulse). The scenarios agree with the formulas in `AnalogIn::read_mv()`: F1 without a factory reading (VREFINT
-  typical 1.20 V), L4 with the factory reading (VREFINT_CAL at 3.0 V). G0 has Renode's own ADC model (not driven by the
-  `analog` step yet); `vr::AnalogStream` stays F4-only.
+  typical 1.20 V), L4 with the factory reading (VREFINT_CAL at 3.0 V). G0 follows (S2-30): Renode's own G0 ADC fails the HAL's
+  sampling-time read-back, so the Simora model has a G0 layout too. `vr::AnalogStream` stays F4-only.
 
 ## Not in Verino
 
