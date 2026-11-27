@@ -24,9 +24,7 @@ jobs:
         # job fails only on "Error:" lines; warnings and notes stay in the log.
         run: |
           # editable install: a regular install drops the targets/*.yaml data files
-          git clone -q https://github.com/espressif/esp-gpio-tool "$RUNNER_TEMP/esp-gpio-tool"
-          git -C "$RUNNER_TEMP/esp-gpio-tool" checkout -q "$(cat chipdata/espressif/UPSTREAM_COMMIT)"
-          pip install -e "$RUNNER_TEMP/esp-gpio-tool"
+          pip install --src "$RUNNER_TEMP/src" -e "git+https://github.com/espressif/esp-gpio-tool@$(cat chipdata/espressif/UPSTREAM_COMMIT)#egg=esp-gpio-tool"
           fail=0
           for f in build/*.yaml; do
             echo "== $f"
