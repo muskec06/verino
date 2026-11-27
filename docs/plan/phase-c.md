@@ -326,6 +326,8 @@
 - [x] **C-42 `vr::AnalogIn` checked on ESP32-S3 in Simora.** Done 2026-11-27. `examples/analog` has an `esp32s3` env (pot on GPIO4, ADC1_CH3;
   `src/CMakeLists.txt` picks the board folder by IDF target) and a scenario with a twin: 1.65 V reads 2179 / 1650 mV (no eFuse calibration, nominal 12 dB
   range), 3.1 V saturates at 4095, 0 V reads 0; LED and servo PWM measured. No Verino code change.
+- [x] **C-43 `examples/timer` has Simora scenarios.** Done 2026-11-27. BlackPill, ESP32 and ESP32-S3 (new `esp32s3` env, same pins as esp32dev) with twins:
+  the 1 kHz timer ticks once per millisecond (log compared with `millis()`), and the 2 Hz timer toggles the LED into a 1 Hz, 50 % square wave on the pin.
 
 ## Not in Verino
 

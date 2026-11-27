@@ -1,0 +1,13 @@
+# Twin that must FAIL (expects ticks to run 50 % fast). Timer example on an ESP32 (QEMU). Build first: pio run -e esp32dev
+# The 2 Hz timer toggles the LED from its interrupt (a 1 Hz square wave, 50 % duty, measured on the pin); the 1 kHz timer ticks once per millisecond,
+# so the log shows as many ticks as milliseconds since the app started.
+board:
+  name: esp32-timer
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: 1500 ticks, millis: 1000', within: 2s}
+  - expect: {pwm: {pin: GPIO2, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}
