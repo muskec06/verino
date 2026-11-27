@@ -1,0 +1,50 @@
+# Knob example on an ESP32-S3 (QEMU, Simora's PCNT model). Build first: pio run -e esp32s3
+# Five falling edges on the pulse pin are counted in hardware; the encoder (quadrature on two pins, 4 counts per detent) moves the
+# LED brightness by 5 % per detent (the log shows the detent).
+board:
+  name: esp32s3-knob
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 10s
+steps:
+  - drive: {GPIO4: 1, GPIO5: 1, GPIO6: 1}                 # idle: pull-ups hold every line high
+  - expect: {uart: 'pulses: 0 total', within: 2s}
+  - at: 3.00s
+    drive: {GPIO6: 0}
+  - at: 3.02s
+    drive: {GPIO6: 1}
+  - at: 3.10s
+    drive: {GPIO6: 0}
+  - at: 3.12s
+    drive: {GPIO6: 1}
+  - at: 3.20s
+    drive: {GPIO6: 0}
+  - at: 3.22s
+    drive: {GPIO6: 1}
+  - at: 3.30s
+    drive: {GPIO6: 0}
+  - at: 3.32s
+    drive: {GPIO6: 1}
+  - at: 3.40s
+    drive: {GPIO6: 0}
+  - at: 3.42s
+    drive: {GPIO6: 1}
+  - expect: {uart: 'pulses: 5 total', within: 3s}
+  - at: 5.50s
+    drive: {GPIO4: 0, GPIO5: 1}
+  - at: 5.52s
+    drive: {GPIO4: 0, GPIO5: 0}
+  - at: 5.54s
+    drive: {GPIO4: 1, GPIO5: 0}
+  - at: 5.56s
+    drive: {GPIO4: 1, GPIO5: 1}
+  - at: 5.58s
+    drive: {GPIO4: 0, GPIO5: 1}
+  - at: 5.60s
+    drive: {GPIO4: 0, GPIO5: 0}
+  - at: 5.62s
+    drive: {GPIO4: 1, GPIO5: 0}
+  - at: 5.64s
+    drive: {GPIO4: 1, GPIO5: 1}
+  - expect: {uart: 'knob: 2 / 20', within: 1s, new: false}
