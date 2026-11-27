@@ -304,13 +304,18 @@
   the RTC line, the flag clear) sit in a few inline helpers at the top of `stm32_sleep.ipp`. Checked in Simora
   S2-26 (L4 PWR model with STANDBY; the generated L476 platform gets Renode's F4 RTC, which has the L4 layout):
   the `stm32-sleep` spike, 16 steps, with a twin. Not checked: the STOP clock restore (the simulator does not
-  stop clocks), STOP2, WKUP2..5. G0 is C-40b; F1 (counter RTC with an alarm only, PWR CR.PDDS) is open.
+  stop clocks), STOP2, WKUP2..5. G0 is C-40b, F1 is C-40c.
 
 - [x] **C-40b `vr::sleep` on STM32G0.** Done 2026-11-27. Same `stm32_sleep.ipp`: G0 differences (RTC v3 flags in
   ICSR/SR/SCR, RTC line 19 as a direct line with only its mask, EXTI v2 with RPR1/FPR1 and byte-wide EXTICR in EXTI,
   RTC_TAMP_IRQn, EXTI0_1/2_3/4_15) sit in the helper block at the top. STOP1 for `light()`, STANDBY with RTC timer
   or WKUP1 (PA0, either level) for `deep()`. Checked in Simora S2-27 (new G0 RTC model): `stm32-sleep` spike on
-  Nucleo-G071RB, 16 steps, with a twin; F4 and L4 scenarios still pass. F1 sleep stays open.
+  Nucleo-G071RB, 16 steps, with a twin; F4 and L4 scenarios still pass.
+- [x] **C-40c `vr::sleep` on STM32F1.** Done 2026-11-27. Same `stm32_sleep.ipp`; the F1 RTC is a 32-bit counter with an alarm
+  only, so Verino runs it as a 1 kHz counter (LSI ~40 kHz / 40) and the alarm is the wake-up timer (EXTI line 17,
+  RTC_Alarm_IRQn); `rtc_ms()` is the counter itself. WKUP on PA0 rising only, as on F4; pin routing through AFIO.
+  Checked in Simora S2-28 (new F1 RTC model, F4 PWR model reused): `stm32-sleep` spike on Blue Pill, 16 steps, with a
+  twin; F4, L4 and G0 scenarios still pass. Sleep now covers every stand-alone family.
 
 ## Not in Verino
 
