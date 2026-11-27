@@ -1,6 +1,6 @@
 # Knob example on an ESP32 (QEMU, Simora's PCNT model). Build first: pio run -e esp32dev
 # Five falling edges on the pulse pin are counted in hardware; the encoder (quadrature on two pins, 4 counts per detent) moves the
-# LED brightness by 5 % per detent (the log shows the detent; Simora has no LEDC model for the classic ESP32 yet, so the duty is not measured).
+# LED brightness by 5 % per detent (the log shows the detent; the LED pin is measured too).
 board:
   name: esp32-knob
   engine: qemu
@@ -48,3 +48,4 @@ steps:
   - at: 5.64s
     drive: {GPIO25: 1, GPIO26: 1}
   - expect: {uart: 'knob: 2 / 20', within: 1s, new: false}
+  - expect: {pwm: {pin: GPIO2, duty: [9.5, 10.5], hz: [990, 1010]}, within: 500ms}   # 2 detents x 5 %, 1 kHz
