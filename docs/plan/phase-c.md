@@ -323,6 +323,9 @@
   servo pulse). The scenarios agree with the formulas in `AnalogIn::read_mv()`: F1 without a factory reading (VREFINT
   typical 1.20 V), L4 with the factory reading (VREFINT_CAL at 3.0 V). G0 follows (S2-30): Renode's own G0 ADC fails the HAL's
   sampling-time read-back, so the Simora model has a G0 layout too. `vr::AnalogStream` stays F4-only.
+- [x] **C-42 `vr::AnalogIn` checked on ESP32-S3 in Simora.** Done 2026-11-27. `examples/analog` has an `esp32s3` env (pot on GPIO4, ADC1_CH3;
+  `src/CMakeLists.txt` picks the board folder by IDF target) and a scenario with a twin: 1.65 V reads 2179 / 1650 mV (no eFuse calibration, nominal 12 dB
+  range), 3.1 V saturates at 4095, 0 V reads 0; LED and servo PWM measured. No Verino code change.
 
 ## Not in Verino
 

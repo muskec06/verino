@@ -1,0 +1,19 @@
+# Twin that must FAIL (step 8 expects the old reading after the pot went to 0 V). Analog example on an ESP32-S3 (QEMU, Simora's SENS model: 12 dB range 0..3100 mV, no eFuse calibration; PWM measured on the pins).
+# Build first: pio run -e esp32s3. The pot wiper on GPIO4 moves; the log shows the raw value, the millivolts and the LED duty.
+board:
+  name: esp32s3-analog
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 8s
+steps:
+  - analog: {GPIO4: 1.65}
+  - expect: {uart: 'pot: 2179 / 4095  1650 mV  led 532 per mille', within: 3s}
+  - expect: {pwm: {pin: GPIO2, duty: [52.7, 53.7], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
+  - expect: {pwm: {pin: GPIO18, duty: [7.3, 7.7], hz: [49.5, 50.5]}, within: 500ms}   # servo: 1.5 ms of 20 ms
+  - at: 4s
+    analog: {GPIO4: 3.1}
+  - expect: {uart: 'pot: 4095 / 4095  3100 mV  led 1000 per mille', within: 1s}
+  - at: 6s
+    analog: {GPIO4: 0}
+  - expect: {uart: 'pot: 4095 / 4095  3100 mV  led 1000 per mille', within: 1s}
