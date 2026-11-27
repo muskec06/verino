@@ -1,22 +1,23 @@
-// vr::sleep on STM32F4 (plan C-20b), included by verino_sleep.h only. Apache-2.0.
+// vr::sleep on STM32F4 and L4 (plan C-20b, C-40), included by verino_sleep.h only. Apache-2.0.
 //
 // light(): STOP mode (low-power regulator). Clocks stop, RAM, registers and pins are kept. Wake-up by the RTC
 // wake-up timer (clocked by the LSI, ~32 kHz: RTC/16 = 0.5 ms steps up to 32 s, then 1 s steps) and/or by a
-// pin edge through EXTI. The CPU waits in WFI with interrupts masked, so no handler is needed: the pending
+// pin edge through EXTI (RTC line 22 on F4, 20 on L4; the L4 RTC has the F4 register layout). The CPU waits in WFI with interrupts masked, so no handler is needed: the pending
 // EXTI line wakes it, and Verino clears the RTC's line before interrupts come back (a Pin callback on the wake
 // pin still runs). After wake-up the clock tree (HSE, PLL, SYSCLK source) is restored as it was and the HAL
-// tick is moved on by the time slept, measured with the RTC's calendar (4 ms steps).
-// deep(): STANDBY. RAM is lost and the chip restarts; wake-up by the RTC timer or the WKUP pin (PA0, rising
-// edge: wake_level true). VR_KEEP has no place on F4 parts without backup SRAM: keep values in vr::Settings.
+// tick is moved on by the time slept, measured with the RTC's calendar (4 ms steps). L4 enters STOP1 (HAL's
+// low-power regulator choice) and wakes on MSI: the PLL is switched back on like on F4.
+// deep(): STANDBY. RAM is lost and the chip restarts; wake-up by the RTC timer or the WKUP pin (PA0: rising
+// edge, wake_level true, on F4; on L4 WKUP1 = PA0 takes either level). VR_KEEP has no place on F4 parts without backup SRAM: keep values in vr::Settings.
 // Not with an RTOS (its tick is SysTick, stopped in STOP): Err::Busy.
 #pragma once
 #include "vr_hal.h"
 
-#if !defined(STM32F4)
-#error "vr::sleep on STM32 covers the F4 family so far (C-20b)"
+#if !defined(VR_STM32_SERIES_F4) && !defined(VR_STM32_SERIES_L4)
+#error "vr::sleep on STM32 covers the F4 and L4 series so far (C-20b, C-40)"
 #endif
 
-#define VR_KEEP static_assert(false, "VR_KEEP: STM32F4 keeps no RAM in STANDBY; store the value with vr::Settings");
+#define VR_KEEP static_assert(false, "VR_KEEP: STM32 F4 and L4 keep no RAM in STANDBY; store the value with vr::Settings");
 
 namespace verino::detail { uint32_t stm32_boot_flags(); }   // stm32_common.cpp
 
@@ -31,13 +32,32 @@ inline GPIO_TypeDef* port_of(PinId p) {
 }
 inline bool level_of(PinId p) { return (port_of(p)->IDR >> (p % 16)) & 1; }
 
+// Family differences in one place: the backup-domain write enable, the EXTI registers, the RTC wake-up line.
+#if defined(VR_STM32_SERIES_F4)
+constexpr unsigned kRtcLine = 22;
+inline void backup_write_enable() { PWR->CR |= PWR_CR_DBP; }
+inline volatile uint32_t& exti_imr() { return EXTI->IMR; }
+inline volatile uint32_t& exti_rtsr() { return EXTI->RTSR; }
+inline volatile uint32_t& exti_ftsr() { return EXTI->FTSR; }
+inline volatile uint32_t& exti_pr() { return EXTI->PR; }
+inline void clear_standby_flags() { PWR->CR |= PWR_CR_CSBF | PWR_CR_CWUF; }
+#else   // L4
+constexpr unsigned kRtcLine = 20;
+inline void backup_write_enable() { PWR->CR1 |= PWR_CR1_DBP; }
+inline volatile uint32_t& exti_imr() { return EXTI->IMR1; }
+inline volatile uint32_t& exti_rtsr() { return EXTI->RTSR1; }
+inline volatile uint32_t& exti_ftsr() { return EXTI->FTSR1; }
+inline volatile uint32_t& exti_pr() { return EXTI->PR1; }
+inline void clear_standby_flags() { PWR->SCR = PWR_SCR_CSBF | PWR_SCR_CWUF; }
+#endif
+
 inline void rtc_unlock() { RTC->WPR = 0xCA; RTC->WPR = 0x53; }
 inline void rtc_lock() { RTC->WPR = 0xFF; }
 
 // LSI on, RTC clocked by it, prescalers for 1 Hz (PREDIV_A 127, PREDIV_S 249: SSR counts 249..0 per second).
 inline bool rtc_ready() {
   __HAL_RCC_PWR_CLK_ENABLE();
-  PWR->CR |= PWR_CR_DBP;
+  backup_write_enable();
   RCC->CSR |= RCC_CSR_LSION;
   for (uint32_t t = HAL_GetTick(); !(RCC->CSR & RCC_CSR_LSIRDY);)
     if (HAL_GetTick() - t > 10) return false;
@@ -94,9 +114,9 @@ inline bool wakeup_timer(uint32_t ms) {
     RTC->CR |= RTC_CR_WUTE | RTC_CR_WUTIE;
   }
   rtc_lock();
-  EXTI->PR = EXTI_PR_PR22;
-  if (ms) { EXTI->IMR |= EXTI_IMR_MR22; EXTI->RTSR |= EXTI_RTSR_TR22; }
-  else EXTI->IMR &= ~EXTI_IMR_MR22;
+  exti_pr() = 1u << kRtcLine;
+  if (ms) { exti_imr() |= 1u << kRtcLine; exti_rtsr() |= 1u << kRtcLine; }
+  else exti_imr() &= ~(1u << kRtcLine);
   return true;
 }
 
@@ -121,7 +141,7 @@ inline Wake reason() {
     g_reason_read = true;
     if (verino::detail::stm32_boot_flags() & 1u) {   // read before SBF is cleared here (vr::reset_reason)
       g_reason = (RTC->ISR & RTC_ISR_WUTF) ? Wake::Timer : Wake::Pin;
-      PWR->CR |= PWR_CR_CSBF | PWR_CR_CWUF;
+      clear_standby_flags();
     }
   }
   return g_reason;
@@ -143,13 +163,13 @@ inline Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) 
     return Err::Busy;
   }
   unsigned line = wake_pin % 16;
-  uint32_t imr = EXTI->IMR, rtsr = EXTI->RTSR, ftsr = EXTI->FTSR, cr = 0;
+  uint32_t imr = exti_imr(), rtsr = exti_rtsr(), ftsr = exti_ftsr(), cr = 0;
   if (wake_pin != kNoPin) {
     __HAL_RCC_SYSCFG_CLK_ENABLE();
     cr = SYSCFG->EXTICR[line / 4];
     SYSCFG->EXTICR[line / 4] = (cr & ~(0xFu << (4 * (line % 4)))) | (uint32_t(wake_pin / 16) << (4 * (line % 4)));
-    if (wake_level) EXTI->RTSR |= 1u << line; else EXTI->FTSR |= 1u << line;
-    EXTI->IMR |= 1u << line;
+    if (wake_level) exti_rtsr() |= 1u << line; else exti_ftsr() |= 1u << line;
+    exti_imr() |= 1u << line;
   }
   bool rtc_on = NVIC_GetEnableIRQ(RTC_WKUP_IRQn), pin_on = wake_pin != kNoPin && NVIC_GetEnableIRQ(exti_irq(line));
   __disable_irq();
@@ -170,12 +190,12 @@ inline Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) 
   NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
   if (!rtc_on) NVIC_DisableIRQ(RTC_WKUP_IRQn);
   if (wake_pin != kNoPin) {
-    EXTI->IMR = (EXTI->IMR & ~(1u << line)) | (imr & (1u << line));
-    EXTI->RTSR = (EXTI->RTSR & ~(1u << line)) | (rtsr & (1u << line));
-    EXTI->FTSR = (EXTI->FTSR & ~(1u << line)) | (ftsr & (1u << line));
+    exti_imr() = (exti_imr() & ~(1u << line)) | (imr & (1u << line));
+    exti_rtsr() = (exti_rtsr() & ~(1u << line)) | (rtsr & (1u << line));
+    exti_ftsr() = (exti_ftsr() & ~(1u << line)) | (ftsr & (1u << line));
     SYSCFG->EXTICR[line / 4] = cr;
     if (!pin_on) {   // nobody else listens on this line: drop the edge that woke us
-      EXTI->PR = 1u << line;
+      exti_pr() = 1u << line;
       NVIC_ClearPendingIRQ(exti_irq(line));
       NVIC_DisableIRQ(exti_irq(line));
     }
@@ -184,18 +204,31 @@ inline Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) 
   return Err::Ok;
 }
 
-// Does not return on success. Err::Invalid: no wake source, or a pin other than PA0 / a falling level.
+// Does not return on success. Err::Invalid: no wake source, or a pin other than PA0 (F4: and a falling level).
 inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
   using namespace detail_stm32;
   if (ms == kNoTimer && wake_pin == kNoPin) return Err::Invalid;
+#if defined(VR_STM32_SERIES_F4)
   if (wake_pin != kNoPin && (wake_pin != 0 || !wake_level)) {
     log::error("sleep: STANDBY wakes only on PA0 (WKUP) rising: use light() for other pins");
     return Err::Invalid;
   }
+#else
+  if (wake_pin != kNoPin && wake_pin != 0) {
+    log::error("sleep: STANDBY wakes only on PA0 (WKUP1) here: use light() for other pins");
+    return Err::Invalid;
+  }
+#endif
   if (!rtc_ready() || !wakeup_timer(ms)) return Err::Busy;
   __HAL_RCC_PWR_CLK_ENABLE();
+#if defined(VR_STM32_SERIES_F4)
   if (wake_pin != kNoPin) PWR->CSR |= PWR_CSR_EWUP; else PWR->CSR &= ~PWR_CSR_EWUP;
   PWR->CR |= PWR_CR_CWUF;
+#else
+  HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN1);
+  PWR->SCR = PWR_SCR_CWUF;   // all wake-up flags
+  if (wake_pin != kNoPin) HAL_PWR_EnableWakeUpPin(wake_level ? PWR_WAKEUP_PIN1_HIGH : PWR_WAKEUP_PIN1_LOW);
+#endif
   HAL_PWR_EnterSTANDBYMode();
   return Err::Busy;
 }

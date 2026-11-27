@@ -298,6 +298,15 @@
   in the simulator: that a double-word is erased before it is programmed. Open: `vr::sleep` (STOP/STANDBY) on
   F1, G0, L4: each family has its own PWR, RTC wake-up (F1 only an alarm) and EXTI lines, plus Simora models.
 
+- [x] **C-40 `vr::sleep` on STM32L4.** Done 2026-11-27. `light()` enters STOP1 (RTC wake-up timer on line 20, any pin
+  through EXTI, the PLL switched back on after the wake-up on MSI); `deep()` is STANDBY with the RTC timer or WKUP1
+  (PA0, either level). One code path with F4: family differences (backup-domain write enable, EXTI register names,
+  the RTC line, the flag clear) sit in a few inline helpers at the top of `stm32_sleep.ipp`. Checked in Simora
+  S2-26 (L4 PWR model with STANDBY; the generated L476 platform gets Renode's F4 RTC, which has the L4 layout):
+  the `stm32-sleep` spike, 16 steps, with a twin. Not checked: the STOP clock restore (the simulator does not
+  stop clocks), STOP2, WKUP2..5. Open: G0 (RTC with ICSR/SR/SCR and EXTI v2, PWR CR1.LPMS) and F1 (counter RTC
+  with an alarm only, PWR CR.PDDS): Renode has no RTC model for either, so Simora needs both.
+
 ## Not in Verino
 
 Engine adapter, device models, scenario runner, MCP server, hosted service: Simora (`docs/design.md` there).
