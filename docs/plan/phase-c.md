@@ -333,6 +333,7 @@
 - [x] **C-45 `examples/buses` has Simora scenarios.** Done 2026-11-27. BlackPill (SPI1 flash, USART2 GPS) and ESP32 (SPI3 flash, UART2 GPS) with
   twins: JEDEC id from the W25Q32 model, the PMTK command reaches the GPS, GGA sentences with the right position (and a moved position) come back through `read_line`.
 - [x] **C-46 `examples/knob` has a Simora scenario on the ESP32.** Done 2026-11-27. Five falling edges on the pulse pin are counted by PCNT and two detents of a
+- [x] **C-47 `examples/dac` has a Simora scenario on the ESP32.** Done 2026-11-27. The ramp pin steps 0 to 1000 mV (996 mV at 8 bits) and the sine pin swings over the full range, read through Simora's DAC model (`expect: dac`); the twin expects a ramp above 3 V and fails.
   quadrature encoder reach the app (twin expects three). Not possible yet: BlackPill (Renode's timer has no external-clock or encoder mode) and the LED duty (no LEDC
   model on the classic ESP32). No Verino code change.
 

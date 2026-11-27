@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 - `vr::Settings` (flash store) on STM32F1, STM32G0 and STM32L4, as on F4: two 8 KB areas at the end of the flash the board's linker script gives the program; the generated `vr_hal.h` has `VR_FLASH_SIZE`. Examples/settings runs on Blue Pill, Nucleo-G071RB and Nucleo-L476RG in Simora.
 - `vr::sleep` on STM32L4, STM32G0 and STM32F1 (STOP and STANDBY, RTC timer or pin wake-up; on F1 the RTC alarm is the timer, 1 ms steps), checked in Simora.
+- `examples/dac` runs in the simulator on the ESP32 (ramp and sine pins read back through Simora's DAC model).
 - `examples/knob` runs in the simulator on the ESP32 (pulse counting and a quadrature encoder through Simora's PCNT model).
 - `examples/buses` runs in the simulator on BlackPill and ESP32 (flash id, Simora's GPS service on a UART).
 - `examples/weather` runs in the simulator on BlackPill and ESP32 (BME280 and SSD1306 models, button page flip).

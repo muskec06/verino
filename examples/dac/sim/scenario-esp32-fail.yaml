@@ -1,0 +1,15 @@
+# Must fail: the ramp is at 1000 mV, not above 3 V (negative twin of scenario-esp32.yaml).
+# DAC example on an ESP32 (QEMU, Simora's RTC_IO DAC model). Build first: pio run -e esp32dev
+# GPIO25 (WAVE) plays a 64-step sine at 1 Hz from 0 to 3.3 V; GPIO26 (RAMP) steps 0 -> 3.3 V in 100 mV every 500 ms.
+board:
+  name: esp32-dac
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'ramp: 0 mV', within: 3s}
+  - expect: {dac: {pin: GPIO26, mv: [0, 10]}}
+  - expect: {uart: 'ramp: 1000 mV', within: 6s}
+  - expect: {dac: {pin: GPIO26, mv: [3000, 3300]}}                       # 77 of 255 codes = 996 mV
+  - expect: {dac: {pin: GPIO25, min: [0, 30], max: [3270, 3300]}, within: 2s}   # the sine swings over the full range
