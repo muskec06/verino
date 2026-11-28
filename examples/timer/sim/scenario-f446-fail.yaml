@@ -1,0 +1,17 @@
+# Twin that must FAIL (expects ticks to run 50 % fast). Timer example on a Nucleo-F446RE (Renode). Build first: pio run -e nucleo_f446re
+# The 2 Hz timer toggles the LED from its interrupt (a 1 Hz square wave, 50 % duty, measured on the pin); the 1 kHz timer ticks once per millisecond,
+# so the log shows as many ticks as milliseconds since the app started.
+board:
+  name: nucleo-f446-timer
+  engine: renode
+  platform: stm32:STM32F446RE
+  uart: usart2
+  systick_hz: 100000000
+  timer_hz: 50000000         # F446 setup: SYSCLK 100 MHz, APB1 /4: the APB1 timers run at 50 MHz
+  timer_hz_apb2: 100000000   # APB2 /2: the APB2 timers run at 100 MHz
+firmware: ../.pio/build/nucleo_f446re/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: 1500 ticks, millis: 1000', within: 2s}
+  - expect: {pwm: {pin: PA5, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}
