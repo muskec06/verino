@@ -1,0 +1,18 @@
+# SD logger example on a MIMXRT1064-EVK (Renode): Simora's SD card model (64 MiB, FAT16) on LPSPI1, chip select GPIO1_IO04.
+# Build first: pio run -e mimxrt1064_evk. CONFIG.TXT sets 200 ms; five lines end up in LOG.CSV.
+board:
+  name: mimxrt1064-sdlog
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  parts:
+    - {name: sd, model: sdcard, bus: lpspi1, cs: GPIO1_IO04}
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 8s
+steps:
+  - file: {device: sd, path: /CONFIG.TXT, data: "# logger\ninterval_ms=200\n"}
+  - expect: {uart: 'SD card 64 MB, \d+ KB free', within: 3s}
+  - expect: {uart: 'SD interval 200 ms', within: 500ms, new: false}
+  - expect: {uart: 'SD logged 5', within: 2s}
+  - expect: {uart: 'SD done, LOG\.CSV \d+ bytes', within: 500ms, new: false}
+  - expect: {file: {device: sd, path: /LOG.CSV, contains: '^sample,ms\n1,\d+\n2,\d+\n3,\d+\n4,\d+\n5,\d+\n$'}}

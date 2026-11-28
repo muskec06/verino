@@ -513,7 +513,18 @@ void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); 
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); for (;;) {} }
 }  // namespace log
 
+// Pwm is not implemented on the i.MX RT yet: Renode's IMXRT_PWM is a register stub with no output, and Simora has
+// no FlexPWM model (C-65). These stand-ins keep programs that link Pwm (the Arduino layer's analogWrite and tone)
+// building; every call fails and begin() says why.
+Err Pwm::begin() {
+  log::error("Pwm is not available on the i.MX RT yet");
+  return Err::Invalid;
+}
+bool Pwm::set_duty_permille(uint16_t) { return false; }
+Err Pwm::set_hz(uint32_t) { return Err::Invalid; }
+
 namespace detail {
+void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: Serial
 void system_init() {
   LPUART_Type* u = kUarts[VR_LOG_UART_PORT];
   u->CTRL = LPUART_CTRL_TE_MASK | LPUART_CTRL_RE_MASK;
