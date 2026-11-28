@@ -1,0 +1,23 @@
+# Button example on an ESP32-C3 (QEMU esp32c3). Build first: pio run -e esp32c3
+# A press (falling edge) toggles the LED; a release (rising edge) must not count.
+board:
+  name: esp32c3-button
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 5s
+steps:
+  - drive: {GPIO0: 1}                     # released: the pull-up holds the line high
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {GPIO0: 0}                     # press
+  - expect: {pin: {name: GPIO2, edge: rising}, within: 500ms}
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - at: 1.5s
+    drive: {GPIO0: 1}                     # release: no new press
+  - at: 2s
+    drive: {GPIO0: 0}                     # second press
+  - expect: {pin: {name: GPIO2, edge: falling}, within: 500ms}
+  - expect: {uart: 'BTN press 2 led off', within: 500ms, new: false}
+  - at: 3s
+    expect: {pin: {name: GPIO2, level: 0}}

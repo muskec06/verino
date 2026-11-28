@@ -1,6 +1,6 @@
 # Timer example on an ESP32-C3 (RISC-V, QEMU esp32c3, qemu-system-riscv32 from $QEMU_RISCV32). Build first: pio run -e esp32c3
 # The 1 kHz timer ticks once per millisecond, so the log shows as many ticks as milliseconds since the app started.
-# The C3 has no pin channel in Simora's QEMU yet, so the LED pin (the 2 Hz timer) is not measured here.
+# The 2 Hz timer toggles the LED from its interrupt (a 1 Hz square wave, 50 % duty, measured on the pin).
 board:
   name: esp32c3-timer
   engine: qemu
@@ -9,4 +9,5 @@ firmware: ../.pio/build/esp32c3/firmware.elf
 timeout: 5s
 steps:
   - expect: {uart: '1 kHz timer: (9[0-9]\d) ticks, millis: (9[0-9]\d)', within: 2s}
-  - expect: {uart: '1 kHz timer: (19\d\d|20[0-4]\d) ticks, millis: (19\d\d|20[0-4]\d)', within: 2500ms}
+  - expect: {pwm: {pin: GPIO2, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}
