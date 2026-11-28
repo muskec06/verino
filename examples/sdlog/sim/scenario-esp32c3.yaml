@@ -1,0 +1,17 @@
+# SD logger example on an ESP32-C3 (QEMU): Simora's SD card model (64 MiB, FAT16) on SPI2, chip select GPIO10.
+# Build first: pio run -e esp32c3. CONFIG.TXT sets 200 ms; five lines end up in LOG.CSV.
+board:
+  name: esp32c3-sdlog
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: sd, model: sdcard, bus: spi2, cs: GPIO10}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - file: {device: sd, path: /CONFIG.TXT, data: "# logger\ninterval_ms=200\n"}
+  - expect: {uart: 'SD card 64 MB, \d+ KB free', within: 3s}
+  - expect: {uart: 'SD interval 200 ms', within: 500ms, new: false}
+  - expect: {uart: 'SD logged 5', within: 2s}
+  - expect: {uart: 'SD done, LOG\.CSV \d+ bytes', within: 500ms, new: false}
+  - expect: {file: {device: sd, path: /LOG.CSV, contains: '^sample,ms\n1,\d+\n2,\d+\n3,\d+\n4,\d+\n5,\d+\n$'}}
