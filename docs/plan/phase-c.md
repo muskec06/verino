@@ -62,10 +62,11 @@
     other than A gets no interrupt there; PA0 works.
 - [ ] **C-09 Network items in the hardware check.** A-12 kit: join a real access point, HTTP GET, access
   point off and on (reconnect), Wi-Fi with ADC2 (known conflict). Needs hardware.
-- [ ] **C-12 SSD1306 font defect (verino-drivers, to do).** `drivers/ssd1306/src/font5x8.h` was generated from
-  PIL's default font and loses the right column of many glyphs (seen in Simora's OLED picture, S1-05). Regenerate
-  from a 5x8 font whose licence fits Apache-2.0 (or draw it), check every glyph against a reference picture,
-  then refresh the Simora golden image (`spikes/oled`, sha256 changes on purpose).
+- [x] **C-12 SSD1306 font defect (verino-drivers).** The old `font5x8.h` (PIL default font) lost the right column of
+  many glyphs. Replaced by an original 5x8 font drawn for Verino (Apache-2.0): glyph pictures and the generator are in
+  `drivers/ssd1306/tools/gen_font5x8.py` (`--preview` prints all 95 glyphs). Checked in Simora's OLED picture; golden
+  sha256 in `spikes/oled` refreshed to `3f0bbd78...`; the six oled scenarios and the weather example pass on BlackPill,
+  ESP32 and i.MX RT.
 - [x] **C-13 `delay_ms` never short.** Change 0008: at least the time asked on ESP32 and STM32 + FreeRTOS;
   `CONFIG_FREERTOS_HZ=1000` in the template and examples. Measured in QEMU before and after.
 - [x] **C-14 Small FreeRTOS layer.** `verino_rtos.h`: `Task`, `Queue<T, N>`,
