@@ -396,6 +396,116 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   return e;
 }
 
+// I2c on LPI2C1..4, master, polled, through the command FIFO (MTDR). Pad mux is not done and the LPI2C root
+// clock is assumed to be VR_MCUX_I2C_CLK_HZ (default 60 MHz, the SDK board setting) because the clock tree is
+// not set up yet (C-65); the SCL timing below follows the reference manual's period formula but is NOT checked
+// on a real board. Renode has no LPI2C model: Simora supplies one (ImxrtLpi2c.cs).
+#ifndef VR_MCUX_I2C_CLK_HZ
+#define VR_MCUX_I2C_CLK_HZ 60000000u
+#endif
+namespace {
+LPI2C_Type* const kI2cs[] = {nullptr, LPI2C1, LPI2C2, LPI2C3, LPI2C4};
+constexpr uint32_t kCmdTx = 0u << 8, kCmdRx = 1u << 8, kCmdStop = 3u << 8, kCmdStart = 4u << 8;
+constexpr uint32_t kMsrErr = 0x7F00u & ~LPI2C_MSR_SDF_MASK & ~(1u << 8);   // NDF, ALF, FEF, PLTF, DMF
+
+bool i2c_wait(LPI2C_Type* i, uint32_t mask) {
+  for (uint32_t n = 0; n < 400000u; ++n)
+    if (i->MSR & (mask | kMsrErr)) return true;
+  return false;
+}
+
+// Pushes a command word once the FIFO has room; stops on a bus error flag.
+Err i2c_cmd(LPI2C_Type* i, uint32_t word) {
+  if (!i2c_wait(i, LPI2C_MSR_TDF_MASK)) return Err::Timeout;
+  if (i->MSR & kMsrErr) return (i->MSR & LPI2C_MSR_NDF_MASK) ? Err::Nack : Err::Busy;
+  i->MTDR = word;
+  return Err::Ok;
+}
+
+Err i2c_finish(LPI2C_Type* i, Err e) {
+  if (e == Err::Ok) {
+    e = i2c_cmd(i, kCmdStop);
+    if (e == Err::Ok) {
+      for (uint32_t n = 0; n < 400000u && !(i->MSR & (LPI2C_MSR_SDF_MASK | kMsrErr)); ++n) {}
+      if (i->MSR & kMsrErr) e = (i->MSR & LPI2C_MSR_NDF_MASK) ? Err::Nack : Err::Busy;
+    }
+  } else {
+    i->MTDR = kCmdStop;   // a NACK or error: the FIFO is flushed on the chip, STOP releases the bus
+    for (uint32_t n = 0; n < 400000u && !(i->MSR & LPI2C_MSR_SDF_MASK); ++n) {}
+  }
+  i->MSR = 0x7F00u;   // clear the flags
+  return e;
+}
+
+Err i2c_start(LPI2C_Type* i, uint8_t addr, bool read) { return i2c_cmd(i, kCmdStart | (uint32_t(addr) << 1) | (read ? 1u : 0u)); }
+
+Err i2c_rx(LPI2C_Type* i, uint8_t* r, size_t rn) {
+  while (rn) {
+    size_t chunk = rn > 256 ? 256 : rn;
+    Err e = i2c_cmd(i, kCmdRx | uint32_t(chunk - 1));
+    if (e != Err::Ok) return e;
+    for (size_t k = 0; k < chunk; ++k) {
+      uint32_t v = 0;
+      uint32_t n = 0;
+      do {
+        v = i->MRDR;
+        if (!(v & (1u << 14))) break;
+        if (i->MSR & kMsrErr) return Err::Busy;
+      } while (++n < 400000u);
+      if (v & (1u << 14)) return Err::Timeout;
+      *r++ = uint8_t(v);
+    }
+    rn -= chunk;
+  }
+  return Err::Ok;
+}
+}  // namespace
+
+Err I2c::begin() {
+  if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  CCM->CCGR2 |= 3u << (2u * (bus_.port - 1u) + 6u);   // CG3..CG6 = LPI2C1..4
+  LPI2C_Type* i = kI2cs[bus_.port];
+  i->MCR = LPI2C_MCR_RST_MASK;
+  i->MCR = 0;
+  uint32_t cycles = VR_MCUX_I2C_CLK_HZ / (hz_ ? hz_ : 100000u);
+  if (cycles < 12u) cycles = 12u;
+  uint32_t lo = (cycles - 2u) * 2u / 3u;
+  uint32_t hi = (cycles - 2u) - lo;
+  uint32_t presc = 0;
+  while ((lo > 63u || hi > 63u) && presc < 7u) { ++presc; lo = (cycles >> presc); lo = (lo - 2u) * 2u / 3u; hi = ((cycles >> presc) - 2u) - lo; }
+  if (lo > 63u) lo = 63u;
+  if (hi > 63u) hi = 63u;
+  i->MCFGR1 = presc;
+  i->MCCR0 = LPI2C_MCCR0_CLKLO(lo) | LPI2C_MCCR0_CLKHI(hi) | LPI2C_MCCR0_SETHOLD(hi > 2u ? hi : 2u) | LPI2C_MCCR0_DATAVD(lo / 2u);
+  i->MCR = LPI2C_MCR_MEN_MASK;
+  return Err::Ok;
+}
+
+Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) {
+  if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  LPI2C_Type* i = kI2cs[bus_.port];
+  i->MSR = 0x7F00u;
+  Err e = i2c_start(i, addr, false);
+  for (size_t k = 0; k < n && e == Err::Ok; ++k) e = i2c_cmd(i, kCmdTx | data[k]);
+  return i2c_finish(i, e);
+}
+
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+  if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  LPI2C_Type* i = kI2cs[bus_.port];
+  i->MSR = 0x7F00u;
+  Err e = Err::Ok;
+  if (wn) {
+    e = i2c_start(i, addr, false);
+    for (size_t k = 0; k < wn && e == Err::Ok; ++k) e = i2c_cmd(i, kCmdTx | w[k]);
+  }
+  if (e == Err::Ok && rn) {
+    e = i2c_start(i, addr, true);   // a repeated START when bytes were written
+    if (e == Err::Ok) e = i2c_rx(i, r, rn);
+  }
+  return i2c_finish(i, e);
+}
+
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
 void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
