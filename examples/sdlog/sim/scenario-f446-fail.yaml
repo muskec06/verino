@@ -1,0 +1,17 @@
+# Negative twin: no CONFIG.TXT, so the period stays 1000 ms; must fail at step 2.
+board:
+  name: nucleo-f446re-sdlog
+  engine: renode
+  platform: stm32:STM32F446RE
+  uart: usart2
+  systick_hz: 100000000
+  parts:
+    - {name: sd, model: sdcard, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_f446re/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SD card 64 MB, \d+ KB free', within: 3s}
+  - expect: {uart: 'SD interval 200 ms', within: 3s}
+  - expect: {uart: 'SD logged 5', within: 2s}
+  - expect: {uart: 'SD done, LOG\.CSV \d+ bytes', within: 500ms, new: false}
+  - expect: {file: {device: sd, path: /LOG.CSV, contains: '^sample,ms\n1,\d+\n2,\d+\n3,\d+\n4,\d+\n5,\d+\n$'}}

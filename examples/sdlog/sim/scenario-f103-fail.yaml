@@ -1,0 +1,17 @@
+# Negative twin: no CONFIG.TXT, so the period stays 1000 ms; must fail at step 2.
+board:
+  name: bluepill-f103c8-sdlog
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+  parts:
+    - {name: sd, model: sdcard, bus: spi1, cs: PA4}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SD card 64 MB, \d+ KB free', within: 3s}
+  - expect: {uart: 'SD interval 200 ms', within: 3s}
+  - expect: {uart: 'SD logged 5', within: 2s}
+  - expect: {uart: 'SD done, LOG\.CSV \d+ bytes', within: 500ms, new: false}
+  - expect: {file: {device: sd, path: /LOG.CSV, contains: '^sample,ms\n1,\d+\n2,\d+\n3,\d+\n4,\d+\n5,\d+\n$'}}

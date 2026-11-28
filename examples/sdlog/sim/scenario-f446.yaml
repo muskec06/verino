@@ -1,0 +1,19 @@
+# SD logger example on a Nucleo-F446RE (Renode): Simora's SD card model (64 MiB, FAT16) on SPI1, chip select PA4.
+# Build first: pio run -e nucleo_f446re. CONFIG.TXT sets 200 ms; five lines end up in LOG.CSV.
+board:
+  name: nucleo-f446re-sdlog
+  engine: renode
+  platform: stm32:STM32F446RE
+  uart: usart2
+  systick_hz: 100000000
+  parts:
+    - {name: sd, model: sdcard, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_f446re/firmware.elf
+timeout: 8s
+steps:
+  - file: {device: sd, path: /CONFIG.TXT, data: "# logger\ninterval_ms=200\n"}
+  - expect: {uart: 'SD card 64 MB, \d+ KB free', within: 3s}
+  - expect: {uart: 'SD interval 200 ms', within: 500ms, new: false}
+  - expect: {uart: 'SD logged 5', within: 2s}
+  - expect: {uart: 'SD done, LOG\.CSV \d+ bytes', within: 500ms, new: false}
+  - expect: {file: {device: sd, path: /LOG.CSV, contains: '^sample,ms\n1,\d+\n2,\d+\n3,\d+\n4,\d+\n5,\d+\n$'}}
