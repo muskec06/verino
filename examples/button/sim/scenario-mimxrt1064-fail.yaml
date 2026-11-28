@@ -1,0 +1,21 @@
+# Button example on the MIMXRT1064-EVK (Renode, RAM link). Build first: pio run -e mimxrt1064_evk
+# A press (falling edge on GPIO5_IO00, the USER button) toggles the LED on GPIO1_IO09; a release (rising edge) must not count.
+board:
+  name: mimxrt1064-button
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 5s
+steps:
+  - drive: {GPIO5_IO00: 1}              # released
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {GPIO5_IO00: 0}              # press
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - expect: {pin: {name: GPIO1_IO09, level: 1}, within: 100ms}
+  - at: 1.5s
+    drive: {GPIO5_IO00: 1}              # release: no new press
+  - at: 2s
+    drive: {GPIO5_IO00: 0}              # second press
+  - expect: {uart: 'BTN press 3 led off', within: 500ms, new: false}
