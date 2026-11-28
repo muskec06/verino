@@ -336,6 +336,66 @@ std::optional<uint16_t> AnalogIn::read_mv() {
   return uint16_t((uint32_t(*raw) * 3300u + 2047u) / 4095u);
 }
 
+// Spi on LPSPI1..4, master, polled, one byte per frame. Chip select is a GPIO (the Spi API drives it). The
+// LPSPI root clock is assumed to be VR_MCUX_SPI_CLK_HZ (default 60 MHz) because the clock tree is not set up
+// yet (C-65); pad mux is not done either. Not checked on a real board.
+#ifndef VR_MCUX_SPI_CLK_HZ
+#define VR_MCUX_SPI_CLK_HZ 60000000u
+#endif
+namespace {
+LPSPI_Type* const kSpis[] = {nullptr, LPSPI1, LPSPI2, LPSPI3, LPSPI4};
+
+bool spi_wait(volatile uint32_t* sr, uint32_t mask) {
+  for (uint32_t i = 0; i < 200000u; ++i)
+    if (*sr & mask) return true;
+  return false;
+}
+}  // namespace
+
+Err Spi::begin() {
+  if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  CCM->CCGR1 |= 3u << (2u * (bus_.port - 1u));   // CG0..CG3 = LPSPI1..4
+  LPSPI_Type* s = kSpis[bus_.port];
+  s->CR = LPSPI_CR_RST_MASK;
+  s->CR = 0;
+  s->CFGR1 = LPSPI_CFGR1_MASTER_MASK;
+  s->CR = LPSPI_CR_MEN_MASK;
+  return Err::Ok;
+}
+
+Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn,
+                  bool duplex) {
+  if (bus_.port < 1 || bus_.port > 4 || hz == 0) return Err::Invalid;
+  LPSPI_Type* s = kSpis[bus_.port];
+  uint32_t div = VR_MCUX_SPI_CLK_HZ / hz;
+  div = div > 2u ? div - 2u : 0u;
+  if (div > 255u) div = 255u;
+  s->CR &= ~LPSPI_CR_MEN_MASK;
+  s->CCR = LPSPI_CCR_SCKDIV(div);
+  s->CR |= LPSPI_CR_MEN_MASK;
+  s->TCR = LPSPI_TCR_FRAMESZ(7) | LPSPI_TCR_CPOL((mode >> 1) & 1u) | LPSPI_TCR_CPHA(mode & 1u);
+  s->SR = 0x3F00u;   // clear the status flags
+  GPIO_Type* g = cs == kNoPin ? nullptr : kGpio[cs >> 5];
+  const uint32_t bit = cs == kNoPin ? 0u : 1u << (cs & 31u);
+  if (g) {
+    if (!(g->GDIR & bit)) { g->DR |= bit; g->GDIR |= bit; }   // idle high before the first select
+    g->DR &= ~bit;   // plain DR writes: Renode's IMXRT_GPIO does not report DR_SET/DR_CLEAR to connected lines here
+  }
+  Err e = Err::Ok;
+  const size_t total = duplex ? wn : wn + rn;
+  for (size_t i = 0; i < total && e == Err::Ok; ++i) {
+    uint8_t out = i < wn ? (w ? w[i] : 0u) : 0u;
+    if (!spi_wait(&s->SR, LPSPI_SR_TDF_MASK)) { e = Err::Timeout; break; }
+    s->TDR = out;
+    if (!spi_wait(&s->SR, LPSPI_SR_RDF_MASK)) { e = Err::Timeout; break; }
+    uint8_t in = uint8_t(s->RDR);
+    if (r && duplex) r[i] = in;
+    else if (r && i >= wn) r[i - wn] = in;
+  }
+  if (g) g->DR |= bit;
+  return e;
+}
+
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
 void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
