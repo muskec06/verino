@@ -1,0 +1,22 @@
+# Twin that must FAIL (step 1 expects the wrong flash id). Buses example on an ESP32-C3 (QEMU esp32c3): a W25Q32 flash on SPI2 (CS GPIO10) and Simora's GPS service on UART1. Build first: pio run -e esp32c3
+# The app reads the flash's JEDEC id, sends a PMTK command to the GPS and logs the GGA sentences it reads back.
+board:
+  name: esp32c3-buses
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: flash, model: w25q32, bus: spi2, cs: GPIO10}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+services:
+  gps:
+    uart: 1
+    fix: {lat: 41.0082, lon: 28.9784, alt: 40.0, sats: 8}
+steps:
+  - expect: {uart: 'flash JEDEC id ef 40 17', within: 3s}
+  - expect: {gps: {received: '^\$PMTK220,1000\*1F'}, within: 2s, new: false}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,4100\.4920,N,02858\.7040,E,1,08,0\.9,40\.0,M', within: 3s}
+  - at: 3s
+    gps: {lat: 39.93, lon: 32.86}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,3955\.8000,N,03251\.6000,E', within: 3s}
+  - expect: {uart: '[1-9]\d* sentences', within: 6s}
