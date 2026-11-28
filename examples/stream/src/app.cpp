@@ -12,6 +12,7 @@ VR_APP() {
   uint16_t lo = 0xFFFF, hi = 0, buf[64];
   for (;;) {
     size_t n = signal.read(buf, 64);
+    if (n == 0) vr::delay_ms(1);   // nothing yet: let the idle task run (it feeds the task watchdog)
     for (size_t i = 0; i < n; ++i) {
       lo = buf[i] < lo ? buf[i] : lo;
       hi = buf[i] > hi ? buf[i] : hi;
