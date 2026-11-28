@@ -1,0 +1,24 @@
+# Buses example on a Nucleo-F411RE (Renode): a W25Q32 flash on SPI1 (CS PA4) and Simora's GPS service on USART2. Build first: pio run -e nucleo_f411re
+# The app reads the flash's JEDEC id, sends a PMTK command to the GPS and logs the GGA sentences it reads back.
+board:
+  name: nucleo-f411re-buses
+  engine: renode
+  platform: stm32:STM32F411RE
+  uart: usart2
+  systick_hz: 100000000
+  parts:
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_f411re/firmware.elf
+timeout: 8s
+services:
+  gps:
+    uart: 1
+    fix: {lat: 41.0082, lon: 28.9784, alt: 40.0, sats: 8}
+steps:
+  - expect: {uart: 'flash JEDEC id ef 40 16', within: 3s}
+  - expect: {gps: {received: '^\$PMTK220,1000\*1F'}, within: 2s, new: false}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,4100\.4920,N,02858\.7040,E,1,08,0\.9,40\.0,M', within: 3s}
+  - at: 3s
+    gps: {lat: 39.93, lon: 32.86}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,3955\.8000,N,03251\.6000,E', within: 3s}
+  - expect: {uart: '[1-9]\d* sentences', within: 6s}
