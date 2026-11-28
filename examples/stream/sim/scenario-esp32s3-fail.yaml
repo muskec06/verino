@@ -1,0 +1,14 @@
+# Must fail: the second level is expected to read 9xx mV but it is 2.5 V (step "expect uart ... mean 9"). Twin of scenario-esp32s3.yaml.
+# GPIO4 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
+board:
+  name: esp32s3-stream
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 8s
+steps:
+  - analog: {GPIO4: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 16\d\d \.\. 16\d\d mV, mean 16\d\d mV', within: 4s}
+  - at: 4s
+    analog: {GPIO4: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2[45]\d\d \.\. 2[45]\d\d mV, mean 9\d\d mV', within: 3s}
