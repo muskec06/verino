@@ -1,0 +1,22 @@
+# Twin: expects a wrong value after full scale, so the run must fail.
+# Pot example on the MIMXRT1064-EVK (Renode's IMXRT_ADC, RAM link). Build first: pio run -e mimxrt1064_evk
+# The wiper on GPIO_AD_B1_11 (GPIO1_IO27, ADC1 channel 0) moves; the LED on GPIO1_IO09 follows half scale.
+# The pad to channel table is from the Teensy 4 core and not checked on a real RT1064 (see mcuxpresso.cpp).
+board:
+  name: mimxrt1064-pot
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 6s
+steps:
+  - analog: {GPIO1_IO27: 1.65}
+  - expect: {uart: 'pot: 20[34]\d / 4095  16[45]\d mV', within: 2s}
+  - at: 2s
+    analog: {GPIO1_IO27: 3.3}
+  - expect: {uart: 'pot: 2000 / 4095  1600 mV', within: 1s}
+  - expect: {pin: {name: GPIO1_IO09, level: 1}, within: 500ms}
+  - at: 3.5s
+    analog: {GPIO1_IO27: 0}
+  - expect: {uart: 'pot: 0 / 4095  0 mV', within: 1s}
+  - expect: {pin: {name: GPIO1_IO09, level: 0}, within: 500ms}

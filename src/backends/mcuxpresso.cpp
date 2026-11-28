@@ -274,6 +274,68 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   return k;
 }
 
+// AnalogIn on ADC1 and ADC2, 12 bit, software-triggered. The pad to channel table is not in the SDK header;
+// it comes from the Teensy 4 core (PaulStoffregen/cores, teensy4/analog.c, RT1062: same pads and ADC IP as
+// the RT1064) and agrees with the NXP forum for AD_B0_12/13 and with Zephyr's mimxrt1064_evk board doc for
+// AD_B1_11 = ADC1 channel 0. UNVERIFIED on a real RT1064 board and not checked against the RT1064 reference
+// manual (task C-65 step 7). Zephyr's doc also lists AD_B1_10 as channel 1; Teensy says 15. Teensy wins here.
+// Pad GPIO_AD_B0_n is GPIO1_IOn, GPIO_AD_B1_n is GPIO1_IO(16+n).
+namespace {
+struct AdcPad { uint8_t io; uint8_t unit; uint8_t ch; };
+constexpr AdcPad kAdcPads[] = {
+    {12, 1, 1},  {13, 1, 2},                       // AD_B0_12, AD_B0_13
+    {16 + 0, 1, 5},  {16 + 1, 1, 6},  {16 + 2, 1, 7},  {16 + 3, 1, 8},  {16 + 4, 1, 9},   {16 + 5, 1, 10},
+    {16 + 6, 1, 11}, {16 + 7, 1, 12}, {16 + 8, 1, 13}, {16 + 9, 1, 14}, {16 + 10, 1, 15}, {16 + 11, 1, 0},
+    {16 + 12, 2, 1}, {16 + 13, 2, 2}, {16 + 14, 2, 3}, {16 + 15, 2, 4},                  // ADC2 as in the Teensy core
+};
+ADC_Type* adc_base(uint8_t unit) { return unit == 1 ? ADC1 : ADC2; }
+bool adc_ready[3];
+
+bool adc_wait(volatile uint32_t* reg, uint32_t mask, bool set) {
+  for (uint32_t i = 0; i < 200000u; ++i)
+    if (((*reg & mask) != 0) == set) return true;
+  return false;
+}
+}  // namespace
+
+Err AnalogIn::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  const AdcPad* pad = nullptr;
+  if (pin_ < 32)   // GPIO1 only: the pads with an ADC input are all on GPIO1
+    for (const AdcPad& a : kAdcPads)
+      if (a.io == pin_) pad = &a;
+  if (!pad) {
+    log::error("GPIO1_IO%02u has no ADC input", unsigned(pin_ & 31u));
+    return Err::Invalid;
+  }
+  ADC_Type* a = adc_base(pad->unit);
+  if (!adc_ready[pad->unit]) {
+    if (pad->unit == 1) CCM->CCGR1 |= CCM_CCGR1_CG8_MASK; else CCM->CCGR1 |= CCM_CCGR1_CG4_MASK;
+    a->CFG = ADC_CFG_MODE(2) | ADC_CFG_ADICLK(3) | ADC_CFG_ADIV(1) | ADC_CFG_ADHSC_MASK;   // 12 bit, async clock
+    a->GC = ADC_GC_CAL_MASK;
+    if (!adc_wait(&a->GC, ADC_GC_CAL_MASK, false)) return Err::Timeout;
+    adc_ready[pad->unit] = true;
+  }
+  unit_ = pad->unit;
+  channel_ = pad->ch;
+  return Err::Ok;
+}
+
+std::optional<uint16_t> AnalogIn::read_raw() {
+  if (channel_ == 0xFF) return std::nullopt;
+  ADC_Type* a = adc_base(unit_);
+  a->HC[0] = ADC_HC_ADCH(channel_);
+  if (!adc_wait(&a->HS, ADC_HS_COCO0_MASK, true)) return std::nullopt;
+  return uint16_t(a->R[0] & 0xFFFu);
+}
+
+// Raw against a 3.3 V reference: the board's VREFH is not measured and there is no factory calibration.
+std::optional<uint16_t> AnalogIn::read_mv() {
+  auto raw = read_raw();
+  if (!raw) return std::nullopt;
+  return uint16_t((uint32_t(*raw) * 3300u + 2047u) / 4095u);
+}
+
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
 void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
