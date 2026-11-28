@@ -1,0 +1,20 @@
+# Analog example on an ESP32-S3 (QEMU, Simora's one-shot APB_SARADC model: 12 dB range 0..2500 mV, no eFuse calibration; PWM measured on the pins).
+# Build first: pio run -e esp32c3. The pot wiper on GPIO3 moves; the log shows the raw value, the millivolts and the LED duty.
+# The millivolt figure comes from ESP-IDF's curve fitting on the blank eFuse of QEMU, so only the raw value and the duty are checked.
+board:
+  name: esp32c3-analog
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - analog: {GPIO3: 1.65}
+  - expect: {uart: 'pot: 2702 / 4095  \d+ mV  led 659 per mille', within: 3s}
+  - expect: {pwm: {pin: GPIO2, duty: [65.4, 66.4], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
+  - expect: {pwm: {pin: GPIO6, duty: [7.9, 8.5], hz: [49.5, 50.5]}, within: 500ms}   # servo: 1.64 ms of 20 ms (pot at 66 %)
+  - at: 4s
+    analog: {GPIO3: 2.5}
+  - expect: {uart: 'pot: 4095 / 4095  \d+ mV  led 1000 per mille', within: 1s}
+  - at: 6s
+    analog: {GPIO3: 0}
+  - expect: {uart: 'pot: 0 / 4095  \d+ mV  led 0 per mille', within: 1s}
