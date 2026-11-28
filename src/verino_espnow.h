@@ -70,7 +70,7 @@ inline void text(const Mac& m, char out[18]) {
 
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_espnow.ipp"
-#elif !defined(USE_HAL_DRIVER) && !defined(VR_MODE_IOC)
+#elif !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX) && !defined(VR_MODE_IOC)
 // native: test hooks
 namespace verino::native {
 struct EspNowPacket {

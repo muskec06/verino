@@ -28,8 +28,10 @@ GPT and ADC conversions.
 
 ## Impact
 
-- New backend and build glue; PlatformIO's `nxpimxrt` platform offers only Zephyr and Mbed, so the SDK
-  files are fetched by `verino_pre.py` (pinned commit of mcux-sdk, licence checked: BSD-3-Clause).
+- New backend and build glue; PlatformIO's `nxpimxrt` platform offers only Zephyr and Mbed, so the SoC
+  files are vendored under `chipdata/nxp/` (device header, startup and linker script: component "SDK_Device" of
+  mcux-sdk, BSD-3-Clause per file and in the SDK's content register; CMSIS Core, Apache-2.0). The SDK repository
+  as a whole is under NXP's own software licence, so nothing else from it is copied.
 - Renode has no LPI2C and no eDMA model: Simora needs an LPI2C model before I2C examples run, and the UART
   and SPI paths stay polled or interrupt driven at first.
 - Hardware facts (clock tree, boot header, pin mux) come from NXP's SDK and the reference manual; anything

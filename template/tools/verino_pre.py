@@ -287,6 +287,31 @@ if "stm32cube" in frameworks:
           f"board={board_note}, data={source}")
     if mode != "ioc" and line not in stm["standalone"]:
         print(f"verino: {line} needs CubeMX mode (custom_verino_pins = ioc); the build will stop at vr_hal.h")
+elif env.get("PIOPLATFORM") == "nxpimxrt":  # noqa: F821
+    # NXP i.MX RT without a framework: the SoC files are vendored in chipdata/nxp/<soc>/ (change note 0010).
+    root = find_verino(env, "chipdata/nxp/README.md")  # noqa: F821
+    if not root:
+        print("verino: ERROR the i.MX RT backend needs the Verino library (chipdata/nxp); run `pio pkg install` once")
+        env.Exit(1)  # noqa: F821
+    nxp = strip_comments(json.loads((root / "chipdata" / "families.json").read_text())["nxp"])  # noqa: F821
+    board_id = env.subst("$BOARD")  # noqa: F821
+    soc = next((k for k, v in nxp["socs"].items() if board_id in v["boards"]), None)
+    if not soc:
+        print(f"verino: ERROR board {board_id} is not in chipdata/families.json (nxp.socs)")
+        env.Exit(1)  # noqa: F821
+    base = root / "chipdata" / "nxp" / soc
+    fpu = nxp["fpu"].get(board.get("build.cpu", ""), [])
+    defines = [nxp["socs"][soc]["define"], "VR_BACKEND_MCUX", "__NO_SYSTEM_INIT", ("__START", "vr_start")]
+    env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=nxp["cxxflags"], CPPDEFINES=defines,  # noqa: F821
+               CPPPATH=[str(base / "include")], ASFLAGS=fpu)
+    # custom_verino_link = ram (default; code and data in TCM/OCRAM, for the simulator) | flash (FlexSPI NOR)
+    link = env.GetProjectOption("custom_verino_link", "ram")  # noqa: F821
+    ld = base / "gcc" / ("MIMXRT1064xxxxx_ram.ld" if link == "ram" else "MIMXRT1064xxxxx_flexspi_nor.ld")
+    env.Replace(LDSCRIPT_PATH=str(ld))  # noqa: F821
+    env.Append(LINKFLAGS=["-Wl,--gc-sections"])  # noqa: F821
+    env.BuildSources(str(Path(env.subst("$BUILD_DIR")) / "verino_startup"), str(base / "gcc"),  # noqa: F821
+                     "-<*> +<startup_*.S>")
+    print(f"verino: nxpimxrt {soc}, cpu={board.get('build.cpu', '')}, link={link}")
 elif "espidf" in frameworks:
     print("verino: espidf (compiler flags left to ESP-IDF; see template sdkconfig.defaults)")
     if env.GetProjectOption("custom_verino_pins", "auto") == "auto":  # noqa: F821

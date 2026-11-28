@@ -180,5 +180,29 @@
       "CONFIG_COMPILER_OPTIMIZATION_SIZE=y"
     ],
     "pin_data": "chipdata/espressif (esp-gpio-tool targets, Apache-2.0)"
+  },
+  "nxp": {
+    "_comment": "NXP i.MX RT (change note 0010, plan C-65). Vendored SoC files under chipdata/nxp/<soc>/: SDK_Device (BSD-3-Clause) and CMSIS Core (Apache-2.0), see chipdata/nxp/README.md.",
+    "cxxflags": [
+      "-std=gnu++17",
+      "-fno-exceptions",
+      "-fno-rtti",
+      "-fno-threadsafe-statics",
+      "-fno-use-cxa-atexit"
+    ],
+    "fpu": {
+      "cortex-m7": [
+        "-mfloat-abi=hard",
+        "-mfpu=fpv5-d16"
+      ]
+    },
+    "socs": {
+      "mimxrt1064": {
+        "define": "CPU_MIMXRT1064DVL6A",
+        "boards": [
+          "mimxrt1064_evk"
+        ]
+      }
+    }
   }
 }

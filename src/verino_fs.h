@@ -103,7 +103,7 @@ class File {
 
 }  // namespace verino::fs
 
-#if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER)
+#if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX)
 namespace verino::native {
 // The simulated card behind vr::fs::SdCard on the host: a blank card with this many 512-byte sectors (0: no
 // card); call it in setUp, then begin() and format(). At program start: a blank 8 MiB card.

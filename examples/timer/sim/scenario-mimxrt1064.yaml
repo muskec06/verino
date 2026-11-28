@@ -1,0 +1,12 @@
+# Timer example on the MIMXRT1064-EVK (Renode, RAM link; the LED pin is not measured yet). Build first: pio run -e mimxrt1064_evk
+# The 1 kHz timer (GPT) ticks once per millisecond, so the log shows as many ticks as milliseconds since the app started.
+board:
+  name: mimxrt1064-timer
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: (999|1000) ticks, millis: 1000', within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}

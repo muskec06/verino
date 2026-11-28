@@ -1,6 +1,6 @@
 // Native (host) backend: runs Core and drivers on the PC for unit tests. Apache-2.0.
 // Not used on hardware, so it may use the standard library and the heap.
-#if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER)
+#if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX)
 #include "verino.h"
 #include "verino_native.h"
 #include "verino_net.h"
