@@ -25,6 +25,7 @@ constexpr uint32_t kNoTimer = 0;                            // ms = 0: no timer 
 
 #if defined(ESP_PLATFORM)
 #include "esp_attr.h"
+#include "esp_idf_version.h"
 #include "esp_sleep.h"
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
@@ -78,8 +79,13 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
     if (wake_level) { rtc_gpio_pullup_dis(gpio_num_t(wake_pin)); rtc_gpio_pulldown_en(gpio_num_t(wake_pin)); }
     else { rtc_gpio_pulldown_dis(gpio_num_t(wake_pin)); rtc_gpio_pullup_en(gpio_num_t(wake_pin)); }
 #elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+#if ESP_IDF_VERSION_MAJOR >= 6   // renamed in ESP-IDF 6
+    if (esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ull << wake_pin, wake_level ? ESP_GPIO_WAKEUP_GPIO_HIGH
+                                                                       : ESP_GPIO_WAKEUP_GPIO_LOW) != ESP_OK) {
+#else
     if (esp_deep_sleep_enable_gpio_wakeup(1ull << wake_pin, wake_level ? ESP_GPIO_WAKEUP_GPIO_HIGH
                                                                        : ESP_GPIO_WAKEUP_GPIO_LOW) != ESP_OK) {
+#endif
       log::error("sleep: GPIO%u cannot wake the chip from deep sleep", unsigned(wake_pin));
       return Err::Invalid;
     }
