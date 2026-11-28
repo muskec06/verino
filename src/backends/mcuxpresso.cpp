@@ -189,6 +189,91 @@ void Timer::start() {
   if (unit_ != 0xFF) g_timer[unit_].gpt->CR |= GPT_CR_EN_MASK;
 }
 
+// ---- Uart: LPUART1..8, receive into a ring filled by the RX interrupt ----
+// The baud divider assumes the LPUART root clock VR_MCUX_UART_CLK_HZ (no clock tree yet: checked on hardware in C-65 step 7).
+#ifndef VR_MCUX_UART_CLK_HZ
+#define VR_MCUX_UART_CLK_HZ 80000000u
+#endif
+#ifndef VR_UART_RX_BUFFER
+#define VR_UART_RX_BUFFER 256
+#endif
+static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
+namespace {
+struct Ring {
+  volatile uint8_t buf[VR_UART_RX_BUFFER];
+  volatile uint16_t head, tail;
+};
+Ring g_rings[9];
+bool g_uart_open[9];
+}  // namespace
+
+void uart_isr(uint8_t n) {
+  LPUART_Type* u = kUarts[n];
+  Ring& r = g_rings[n];
+  if (u->STAT & LPUART_STAT_OR_MASK) u->STAT = LPUART_STAT_OR_MASK;   // overrun: write 1 to clear
+  while (u->STAT & LPUART_STAT_RDRF_MASK) {
+    uint8_t b = uint8_t(u->DATA);
+    uint16_t next = uint16_t((r.head + 1) % VR_UART_RX_BUFFER);
+    if (next != r.tail) { r.buf[r.head] = b; r.head = next; }   // a full ring drops the byte
+  }
+}
+
+Err Uart::begin() {
+  if (bus_.port < 1 || bus_.port > 8 || baud_ == 0) return Err::Invalid;
+  if (g_uart_open[bus_.port]) return Err::Ok;
+  LPUART_Type* u = kUarts[bus_.port];
+  // baud = clock / (OSR + 1) / SBR, OSR 15 (16x oversampling)
+  uint32_t sbr = (VR_MCUX_UART_CLK_HZ + 8u * baud_) / (16u * baud_);
+  if (sbr < 1 || sbr > 0x1FFF) return Err::Invalid;
+  u->CTRL = 0;
+  u->BAUD = (u->BAUD & ~(LPUART_BAUD_SBR_MASK | LPUART_BAUD_OSR_MASK)) | LPUART_BAUD_SBR(sbr) | LPUART_BAUD_OSR(15);
+  u->CTRL = LPUART_CTRL_TE_MASK | (bus_.rx != kNoPin ? (LPUART_CTRL_RE_MASK | LPUART_CTRL_RIE_MASK) : 0u);
+  if (bus_.rx != kNoPin) {
+    IRQn_Type irq = IRQn_Type(LPUART1_IRQn + bus_.port - 1);
+    NVIC_SetPriority(irq, 6);
+    NVIC_EnableIRQ(irq);
+  }
+  g_uart_open[bus_.port] = true;
+  return Err::Ok;
+}
+size_t Uart::write(const uint8_t* d, size_t n) {
+  if (bus_.port < 1 || bus_.port > 8 || !g_uart_open[bus_.port]) return 0;
+  LPUART_Type* u = kUarts[bus_.port];
+  uint32_t t0 = millis(), limit = uint32_t(n * 10000u / baud_) + 10;
+  for (size_t i = 0; i < n; ++i) {
+    while (!(u->STAT & LPUART_STAT_TDRE_MASK)) if (millis() - t0 > limit) return i;
+    u->DATA = d[i];
+  }
+  return n;
+}
+Err Uart::flush(uint32_t timeout_ms) {
+  if (bus_.port < 1 || bus_.port > 8) return Err::Invalid;
+  LPUART_Type* u = kUarts[bus_.port];
+  for (uint32_t t = millis(); !(u->STAT & LPUART_STAT_TC_MASK);)
+    if (millis() - t > timeout_ms) return Err::Timeout;
+  return Err::Ok;
+}
+size_t Uart::available() {
+  if (bus_.port < 1 || bus_.port > 8) return 0;
+  Ring& r = g_rings[bus_.port];
+  return (r.head + VR_UART_RX_BUFFER - r.tail) % VR_UART_RX_BUFFER;
+}
+size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
+  if (bus_.port < 1 || bus_.port > 8) return 0;
+  Ring& r = g_rings[bus_.port];
+  uint32_t start = millis();
+  size_t k = 0;
+  while (k < n) {
+    if (r.tail != r.head) {
+      buf[k++] = r.buf[r.tail];
+      r.tail = uint16_t((r.tail + 1) % VR_UART_RX_BUFFER);
+    } else if (millis() - start >= timeout_ms) {
+      break;
+    }
+  }
+  return k;
+}
+
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
 void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
@@ -219,6 +304,14 @@ extern "C" void vr_start() {
   main();
   for (;;) {}
 }
+extern "C" void LPUART1_IRQHandler() { verino::uart_isr(1); }
+extern "C" void LPUART2_IRQHandler() { verino::uart_isr(2); }
+extern "C" void LPUART3_IRQHandler() { verino::uart_isr(3); }
+extern "C" void LPUART4_IRQHandler() { verino::uart_isr(4); }
+extern "C" void LPUART5_IRQHandler() { verino::uart_isr(5); }
+extern "C" void LPUART6_IRQHandler() { verino::uart_isr(6); }
+extern "C" void LPUART7_IRQHandler() { verino::uart_isr(7); }
+extern "C" void LPUART8_IRQHandler() { verino::uart_isr(8); }
 extern "C" void SysTick_Handler() { ++verino::g_ms; }
 extern "C" void GPIO1_Combined_0_15_IRQHandler() { verino::gpio_isr(0, 0x0000FFFFu); }
 extern "C" void GPIO1_Combined_16_31_IRQHandler() { verino::gpio_isr(0, 0xFFFF0000u); }

@@ -1,0 +1,18 @@
+# GPS example on the MIMXRT1064-EVK (Renode, RAM link): LPUART2 talks to the GPS model. Build first: pio run -e mimxrt1064_evk
+board:
+  name: mimxrt1064-gps
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 8s
+services:
+  gps:
+    uart: 2
+    fix: {lat: 41.0082, lon: 28.9784, alt: 40.0, sats: 8}
+steps:
+  - expect: {gps: {received: '^\$PMTK220,1000\*1F'}, within: 2s}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,4100\.4921,N,02858\.7040,E,1,08,0\.9,40\.0,M', within: 3s}
+  - at: 3s
+    gps: {lat: 39.93, lon: 32.86}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,3955\.8000,N,03251\.6000,E', within: 3s}
