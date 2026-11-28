@@ -1,0 +1,19 @@
+# S2-11: network time on an ESP32-C3 (QEMU) with a W5500 on SPI2 through ESP-IDF's driver: ESP-IDF's own DHCP,
+# DNS and SNTP (esp_netif_sntp) run on lwIP, their frames go through the W5500 model (MACRAW) to Simora's
+# frame network and the runner's dhcp, dns and sntp. Build first: pio run -e esp32c3_w5500_sim
+board:
+  name: esp32c3-w5500-net-time
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: eth, model: w5500, bus: spi2, cs: GPIO10}
+services:
+  dns: {names: [pool.ntp.org]}
+  sntp: {time: "2026-11-20T09:00:00Z"}
+firmware: ../.pio/build/esp32c3_w5500_sim/firmware.elf
+timeout: 16s
+steps:
+  - expect: {uart: "net: up 10\\.0\\.2\\.15 on ethernet \\(w5500\\)", within: 6s}
+  - expect: {uart: "net: time 17951652\\d\\d from pool\\.ntp\\.org", within: 6s}   # ESP-IDF's SNTP waits before its first query
+  - expect: {uart: "TIME 2026-11-20 09:00:\\d\\d UTC", within: 3s, new: false}
+  - expect: {uart: "TIME 2026-11-20 09:00:\\d\\d UTC", within: 3s}            # the clock moves on, every 2 s

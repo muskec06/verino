@@ -16,8 +16,15 @@ namespace {
 vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};   // SCK PA5, MOSI PA7, MISO PA6; CS PA4
 constexpr vr::PinId kEthCs = 0 * 16 + 4;
 #elif defined(NET_USE_W5500)
-vr::Spi spi{{3, 18, 23, 19}};                           // ESP32 VSPI: SCK 18, MOSI 23, MISO 19; CS 5
-constexpr vr::PinId kEthCs = 5;
+#ifndef NET_W5500_BUS   // ESP32 VSPI: SCK 18, MOSI 23, MISO 19; CS 5 (the ESP32-C3 env sets its own)
+#define NET_W5500_BUS 3
+#define NET_W5500_SCK 18
+#define NET_W5500_MOSI 23
+#define NET_W5500_MISO 19
+#define NET_W5500_CS 5
+#endif
+vr::Spi spi{{NET_W5500_BUS, NET_W5500_SCK, NET_W5500_MOSI, NET_W5500_MISO}};
+constexpr vr::PinId kEthCs = NET_W5500_CS;
 #endif
 }  // namespace
 

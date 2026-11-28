@@ -1,0 +1,21 @@
+# S2-11 / Verino D-053: the MQTT example on an ESP32-C3 (QEMU) with a W5500 on SPI2 through ESP-IDF's driver: the
+# W5500 model in MACRAW mode carries lwIP's frames to Simora's frame network (ARP, DHCP, TCP proxy to the
+# broker at 10.0.2.100:1883). Same steps as the other MQTT scenarios. Build first: pio run -e esp32c3_w5500_sim
+board:
+  name: esp32c3-w5500-mqtt
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: eth, model: w5500, bus: spi2, cs: GPIO10}
+services:
+  mqtt: {}
+firmware: ../.pio/build/esp32c3_w5500_sim/firmware.elf
+timeout: 14s
+steps:
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 8s}
+  - expect: {uart: 'MQTT connected', within: 2s, new: false}
+  - expect: {mqtt: {topic: verino/demo/status, payload: '^online$'}, within: 2s, new: false}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^1$'}, within: 3s, new: false}
+  - send: {mqtt: {topic: verino/demo/cmd, payload: led on}}
+  - expect: {uart: 'MQTT cmd led on', within: 1s}
+  - expect: {mqtt: {topic: 'verino/demo/#', payload: '^99$'}, within: 5s}
