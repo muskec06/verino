@@ -1,0 +1,17 @@
+# Arduino BME280 example on a BlackPill (Renode): the unchanged Adafruit BME280 library through Verino's Wire layer. Build first: pio run -e blackpill_f411ce
+# The log shows the reading every 2 s; the sensor's temperature and humidity change at 3 s.
+board:
+  name: blackpill-bme280
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: env, model: bme280, bus: i2c1, address: 0x76}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'T: 25\.1 C  H: 55 %  P: 1006\.\d hPa', within: 3s}
+  - at: 3s
+    set: {env: {temperature_c: 31.5, humidity_pct: 80}}
+  - expect: {uart: 'T: 31\.5 C  H: 80 %', within: 3s}

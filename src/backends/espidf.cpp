@@ -158,6 +158,12 @@ Err I2c::begin() {
   return map(i2c_new_master_bus(&c, &p.bus));
 }
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
+  // A write of no bytes is an address probe (Arduino's beginTransmission + endTransmission, used by
+  // Adafruit BusIO); ESP-IDF's transmit refuses it, its probe call does the same on the wire.
+  if (n == 0) {
+    if (!g_i2c[bus_.port].bus) return Err::Invalid;
+    return map(i2c_master_probe(g_i2c[bus_.port].bus, addr, kBusTimeoutMs));
+  }
   auto h = i2c_dev(bus_.port, addr);
   if (!h) return Err::Invalid;
   return map(i2c_master_transmit(h, d, n, kBusTimeoutMs));
