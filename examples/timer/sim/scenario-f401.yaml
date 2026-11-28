@@ -1,0 +1,16 @@
+# Timer example on a Nucleo-F401RE (Renode). Build first: pio run -e nucleo_f401re
+# The 2 Hz timer toggles the LED from its interrupt (a 1 Hz square wave, 50 % duty, measured on the pin); the 1 kHz timer ticks once per millisecond,
+# so the log shows as many ticks as milliseconds since the app started.
+board:
+  name: nucleo-f401-timer
+  engine: renode
+  platform: stm32:STM32F401RE
+  uart: usart2
+  systick_hz: 84000000
+  timer_hz: 84000000
+firmware: ../.pio/build/nucleo_f401re/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: 1000 ticks, millis: 1000', within: 2s}
+  - expect: {pwm: {pin: PA5, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}
