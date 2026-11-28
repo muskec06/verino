@@ -119,9 +119,8 @@ void gpio_isr(uint8_t inst, uint32_t mask) {
 }
 }  // namespace
 
-void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
-void Pin::on_rising(Callback cb, void* ctx) { attach(cb, ctx, 1); }
-void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
+namespace {
+void attach_gpio(uint8_t id_, Pin::Callback cb, void* ctx, uint8_t edge) {   // edge: 0 falling, 1 rising, 2 both
   GPIO_Type* g = kGpio[id_ >> 5];
   const uint32_t n = id_ & 31u, bit = 1u << n;
   uint8_t slot = g_pin_isr_n;
@@ -138,12 +137,17 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
   g_pin_isr[slot] = {id_, cb, ctx};
   volatile uint32_t& icr = n < 16 ? g->ICR1 : g->ICR2;
   const uint32_t sh = (n & 15u) * 2u;
-  icr = (icr & ~(3u << sh)) | ((edge ? 2u : 3u) << sh);
-  g->EDGE_SEL &= ~bit;
+  icr = (icr & ~(3u << sh)) | ((edge == 1 ? 2u : 3u) << sh);
+  if (edge == 2) g->EDGE_SEL |= bit; else g->EDGE_SEL &= ~bit;   // 2: both edges
   g->ISR = bit;
   g->IMR |= bit;
   NVIC_EnableIRQ(n < 16 ? kGpioIrqLow[id_ >> 5] : kGpioIrqHigh[id_ >> 5]);
 }
+}  // namespace
+
+void Pin::on_falling(Callback cb, void* ctx) { attach_gpio(id_, cb, ctx, 0); }
+void Pin::on_rising(Callback cb, void* ctx) { attach_gpio(id_, cb, ctx, 1); }
+void Pin::attach(Callback cb, void* ctx, uint8_t edge) { attach_gpio(id_, cb, ctx, edge); }
 
 // vr::Timer on GPT1 and GPT2: free-running counter, output compare 1 moves on by one period in each interrupt
 // (Renode's GPT ignores restart mode).
@@ -504,6 +508,69 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
     if (e == Err::Ok) e = i2c_rx(i, r, rn);
   }
   return i2c_finish(i, e);
+}
+
+// vr::Counter and vr::Encoder in software on the GPIO edge interrupts (the QTimer's counters are not used yet):
+// a pulse train faster than the interrupt latency loses counts, unlike the hardware counters on STM32 and ESP32.
+namespace {
+struct CounterSlot {
+  uint8_t pin;
+  volatile uint32_t n;
+};
+CounterSlot g_counter[4];
+uint8_t g_counter_n = 0;
+struct EncoderSlot {
+  uint8_t a, b;
+  uint8_t state;
+  volatile int32_t pos;
+};
+EncoderSlot g_encoder[2];
+uint8_t g_encoder_n = 0;
+bool level(uint8_t id) { return (kGpio[id >> 5]->PSR >> (id & 31u)) & 1u; }
+void counter_isr(void* ctx) { ++static_cast<CounterSlot*>(ctx)->n; }
+void encoder_isr(void* ctx) {
+  EncoderSlot* e = static_cast<EncoderSlot*>(ctx);
+  const uint8_t now = uint8_t((level(e->a) << 1) | level(e->b));
+  // 2-bit Gray code: A falling first (3 -> 1 -> 0 -> 2 -> 3) counts up, the other way down
+  static const int8_t kStep[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+  e->pos += kStep[(e->state << 2) | now];
+  e->state = now;
+}
+void edge_input(uint8_t id, Pin::Callback cb, void* ctx, uint8_t edge) {
+  kGpio[id >> 5]->GDIR &= ~(1u << (id & 31u));
+  attach_gpio(id, cb, ctx, edge);
+}
+}  // namespace
+
+Err Counter::begin() {
+  if (g_counter_n >= 4) {
+    log::error("Counter: all 4 software counters are in use");
+    return Err::Busy;
+  }
+  unit_ = g_counter_n++;
+  g_counter[unit_] = {uint8_t(pin_), 0};
+  edge_input(uint8_t(pin_), counter_isr, &g_counter[unit_], edge_ == Edge::Rising ? 1 : edge_ == Edge::Falling ? 0 : 2);
+  return Err::Ok;
+}
+uint32_t Counter::count() { return unit_ == 0xFF ? 0 : g_counter[unit_].n; }
+void Counter::reset() {
+  if (unit_ != 0xFF) g_counter[unit_].n = 0;
+}
+
+Err Encoder::begin() {
+  if (g_encoder_n >= 2) {
+    log::error("Encoder: both software encoders are in use");
+    return Err::Busy;
+  }
+  unit_ = g_encoder_n++;
+  g_encoder[unit_] = {uint8_t(a_), uint8_t(b_), uint8_t((level(uint8_t(a_)) << 1) | level(uint8_t(b_))), 0};
+  edge_input(uint8_t(a_), encoder_isr, &g_encoder[unit_], 2);
+  edge_input(uint8_t(b_), encoder_isr, &g_encoder[unit_], 2);
+  return Err::Ok;
+}
+int32_t Encoder::position() { return unit_ == 0xFF ? 0 : g_encoder[unit_].pos; }
+void Encoder::reset() {
+  if (unit_ != 0xFF) g_encoder[unit_].pos = 0;
 }
 
 namespace log {

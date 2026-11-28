@@ -1,0 +1,52 @@
+# Knob example on the MIMXRT1064-EVK (Renode, RAM link; Verino counts the edges in software on the GPIO interrupts). Build first: pio run -e mimxrt1064_evk
+# Five falling edges on the pulse pin are counted; the encoder (quadrature on two pins, 4 counts per detent) moves the
+# LED brightness by 5 % per detent (the log shows the detent; the LED pin is measured too).
+board:
+  name: mimxrt1064-knob
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 10s
+steps:
+  - drive: {GPIO1_IO04: 1, GPIO1_IO05: 1, GPIO1_IO06: 1}                 # idle: pull-ups hold every line high
+  - expect: {uart: 'pulses: 0 total', within: 2s}
+  - at: 3.00s
+    drive: {GPIO1_IO06: 0}
+  - at: 3.02s
+    drive: {GPIO1_IO06: 1}
+  - at: 3.10s
+    drive: {GPIO1_IO06: 0}
+  - at: 3.12s
+    drive: {GPIO1_IO06: 1}
+  - at: 3.20s
+    drive: {GPIO1_IO06: 0}
+  - at: 3.22s
+    drive: {GPIO1_IO06: 1}
+  - at: 3.30s
+    drive: {GPIO1_IO06: 0}
+  - at: 3.32s
+    drive: {GPIO1_IO06: 1}
+  - at: 3.40s
+    drive: {GPIO1_IO06: 0}
+  - at: 3.42s
+    drive: {GPIO1_IO06: 1}
+  - expect: {uart: 'pulses: 5 total', within: 3s}
+  - at: 5.50s
+    drive: {GPIO1_IO04: 0, GPIO1_IO05: 1}
+  - at: 5.52s
+    drive: {GPIO1_IO04: 0, GPIO1_IO05: 0}
+  - at: 5.54s
+    drive: {GPIO1_IO04: 1, GPIO1_IO05: 0}
+  - at: 5.56s
+    drive: {GPIO1_IO04: 1, GPIO1_IO05: 1}
+  - at: 5.58s
+    drive: {GPIO1_IO04: 0, GPIO1_IO05: 1}
+  - at: 5.60s
+    drive: {GPIO1_IO04: 0, GPIO1_IO05: 0}
+  - at: 5.62s
+    drive: {GPIO1_IO04: 1, GPIO1_IO05: 0}
+  - at: 5.64s
+    drive: {GPIO1_IO04: 1, GPIO1_IO05: 1}
+  - expect: {uart: 'knob: 2 / 20', within: 1s, new: false}
+  - expect: {pwm: {pin: GPIO4_IO04, duty: [9.5, 10.5], hz: [990, 1010]}, within: 500ms}   # 2 detents x 5 %, 1 kHz
