@@ -1,0 +1,55 @@
+# Twin that must FAIL at step 22 (two detents turned, three expected).
+# Knob example on a Nucleo-F446RE (Renode, Simora's timer with encoder and external clock modes). Build first: pio run -e nucleo_f446re
+# Five falling edges on the pulse pin are counted in hardware; the encoder (quadrature on two pins, 4 counts per detent) moves the
+# LED brightness by 5 % per detent (the log shows the detent; the LED pin is measured too).
+board:
+  name: nucleo-f446-knob
+  engine: renode
+  platform: stm32:STM32F446RE
+  uart: usart2
+  systick_hz: 100000000             # Verino runs the F446 at 100 MHz
+  timer_hz: 50000000      # F446 setup: SYSCLK 100 MHz, APB1 /4: the APB1 timers (TIM2..TIM7, TIM12..14) run at 50 MHz
+firmware: ../.pio/build/nucleo_f446re/firmware.elf
+timeout: 10s
+steps:
+  - drive: {PB6: 1, PB7: 1, PA6: 1}                 # idle: pull-ups hold every line high
+  - expect: {uart: 'pulses: 0 total', within: 2s}
+  - at: 3.00s
+    drive: {PA6: 0}
+  - at: 3.02s
+    drive: {PA6: 1}
+  - at: 3.10s
+    drive: {PA6: 0}
+  - at: 3.12s
+    drive: {PA6: 1}
+  - at: 3.20s
+    drive: {PA6: 0}
+  - at: 3.22s
+    drive: {PA6: 1}
+  - at: 3.30s
+    drive: {PA6: 0}
+  - at: 3.32s
+    drive: {PA6: 1}
+  - at: 3.40s
+    drive: {PA6: 0}
+  - at: 3.42s
+    drive: {PA6: 1}
+  - expect: {uart: 'pulses: 5 total', within: 3s}
+  - at: 5.50s
+    drive: {PB6: 0, PB7: 1}
+  - at: 5.52s
+    drive: {PB6: 0, PB7: 0}
+  - at: 5.54s
+    drive: {PB6: 1, PB7: 0}
+  - at: 5.56s
+    drive: {PB6: 1, PB7: 1}
+  - at: 5.58s
+    drive: {PB6: 0, PB7: 1}
+  - at: 5.60s
+    drive: {PB6: 0, PB7: 0}
+  - at: 5.62s
+    drive: {PB6: 1, PB7: 0}
+  - at: 5.64s
+    drive: {PB6: 1, PB7: 1}
+  - expect: {uart: 'knob: 3 / 20', within: 1s, new: false}
+  - expect: {pwm: {pin: PA5, duty: [9.5, 10.5], hz: [990, 1010]}, within: 500ms}   # 2 detents x 5 %, 1 kHz
