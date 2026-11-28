@@ -513,15 +513,110 @@ void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); 
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); for (;;) {} }
 }  // namespace log
 
-// Pwm is not implemented on the i.MX RT yet: Renode's IMXRT_PWM is a register stub with no output, and Simora has
-// no FlexPWM model (C-65). These stand-ins keep programs that link Pwm (the Arduino layer's analogWrite and tone)
-// building; every call fails and begin() says why.
-Err Pwm::begin() {
-  log::error("Pwm is not available on the i.MX RT yet");
-  return Err::Invalid;
+// Pwm on FlexPWM1..4, submodules 0..3, channels A and B (edge-aligned, INIT 0, VAL2/VAL4 0, the duty in VAL3/VAL5).
+// The pad to submodule table is from the Teensy 4 core (teensy4/pwm.c, RT1062: same pads and IP as the RT1064; the X
+// channel is left out) and is NOT checked against the RT1064 reference manual or on a board. The pad mux (the
+// IOMUXC alternate that routes the pad to the PWM) is not done yet (C-65), so on a real board nothing reaches
+// the pin; in Renode Simora's FlexPWM model drives the pin. The FlexPWM clock is assumed to be
+// VR_MCUX_PWM_CLK_HZ (default 150 MHz, the IPG clock of the SDK board setting). Pins of one submodule share its
+// period: begin() with another frequency on a used submodule fails, set_hz moves both channels.
+#ifndef VR_MCUX_PWM_CLK_HZ
+#define VR_MCUX_PWM_CLK_HZ 150000000u
+#endif
+namespace {
+struct PwmPad { uint8_t pin; uint8_t module; uint8_t sm; uint8_t ch; };   // ch: 0 = A, 1 = B
+constexpr uint8_t gp(uint8_t inst, uint8_t bit) { return uint8_t((inst - 1u) * 32u + bit); }
+constexpr PwmPad kPwmPads[] = {
+    {gp(4, 4), 4, 2, 0},  {gp(4, 5), 4, 2, 1},  {gp(4, 6), 2, 0, 0},  {gp(4, 8), 2, 1, 0},  {gp(2, 10), 2, 2, 0},
+    {gp(2, 17), 1, 3, 1}, {gp(2, 16), 1, 3, 0}, {gp(2, 11), 2, 2, 1}, {gp(1, 24), 4, 0, 0}, {gp(1, 25), 4, 1, 0},
+    {gp(3, 18), 3, 1, 1}, {gp(4, 31), 3, 1, 0}, {gp(4, 7), 2, 0, 1},  {gp(3, 12), 1, 0, 0}, {gp(3, 13), 1, 0, 1},
+    {gp(3, 14), 1, 1, 0}, {gp(3, 15), 1, 1, 1}, {gp(3, 16), 1, 2, 0}, {gp(3, 17), 1, 2, 1},
+};
+PWM_Type* const kPwms[] = {nullptr, PWM1, PWM2, PWM3, PWM4};
+bool g_pwm_sm[5][4];
+
+uint16_t pwm_counts(uint32_t hz, uint8_t* prsc) {
+  uint32_t n = hz ? VR_MCUX_PWM_CLK_HZ / hz : 65535u;
+  uint8_t p = 0;
+  while (n > 65535u && p < 7) { ++p; n = (VR_MCUX_PWM_CLK_HZ >> p) / (hz ? hz : 1u); }
+  if (n > 65535u) n = 65535u;
+  if (n < 2u) n = 2u;
+  *prsc = p;
+  return uint16_t(n);
 }
-bool Pwm::set_duty_permille(uint16_t) { return false; }
-Err Pwm::set_hz(uint32_t) { return Err::Invalid; }
+}  // namespace
+
+Err Pwm::begin() {
+  if (timer_ != 0xFF) return Err::Ok;
+  const PwmPad* pad = nullptr;
+  for (const PwmPad& a : kPwmPads)
+    if (a.pin == pin_) pad = &a;
+  if (!pad) {
+    log::error("GPIO%u_IO%02u has no PWM output", unsigned(pin_ / 32u + 1u), unsigned(pin_ & 31u));
+    return Err::Invalid;
+  }
+  if (hz_ == 0) return Err::Invalid;
+  PWM_Type* p = kPwms[pad->module];
+  uint8_t prsc = 0;
+  uint16_t counts = pwm_counts(hz_, &prsc);
+  if (g_pwm_sm[pad->module][pad->sm]) {
+    uint8_t cur = uint8_t((p->SM[pad->sm].CTRL >> 4) & 7u);
+    uint32_t have = (VR_MCUX_PWM_CLK_HZ >> cur) / (uint32_t(p->SM[pad->sm].VAL1) + 1u);
+    if (have != (VR_MCUX_PWM_CLK_HZ >> prsc) / counts) {
+      log::error("PWM%u submodule %u already runs at %u Hz", unsigned(pad->module), unsigned(pad->sm), unsigned(have));
+      return Err::Busy;
+    }
+  } else {
+    CCM->CCGR4 |= 3u << (2u * (pad->module - 1u) + 16u);   // CG8..CG11 = PWM1..4
+    p->SM[pad->sm].CTRL = PWM_CTRL_FULL_MASK | PWM_CTRL_PRSC(prsc);
+    p->SM[pad->sm].INIT = 0;
+    p->SM[pad->sm].VAL0 = 0;
+    p->SM[pad->sm].VAL1 = uint16_t(counts - 1u);
+    p->SM[pad->sm].VAL2 = 0;
+    p->SM[pad->sm].VAL3 = 0;
+    p->SM[pad->sm].VAL4 = 0;
+    p->SM[pad->sm].VAL5 = 0;
+    p->MCTRL |= PWM_MCTRL_LDOK(1u << pad->sm);
+    p->MCTRL |= PWM_MCTRL_RUN(1u << pad->sm);
+    g_pwm_sm[pad->module][pad->sm] = true;
+  }
+  p->OUTEN |= pad->ch == 0 ? PWM_OUTEN_PWMA_EN(1u << pad->sm) : PWM_OUTEN_PWMB_EN(1u << pad->sm);
+  timer_ = uint8_t(pad->module * 4u + pad->sm);
+  channel_ = pad->ch;
+  top_ = counts;
+  return Err::Ok;
+}
+
+bool Pwm::set_duty_permille(uint16_t permille) {
+  if (timer_ == 0xFF) return false;
+  PWM_Type* p = kPwms[timer_ / 4u];
+  const uint8_t sm = timer_ % 4u;
+  if (permille > 1000u) permille = 1000u;
+  uint32_t top = uint32_t(p->SM[sm].VAL1) + 1u;
+  uint16_t v = uint16_t((uint32_t(permille) * top + 500u) / 1000u);
+  p->MCTRL |= PWM_MCTRL_CLDOK(1u << sm);
+  if (channel_ == 0) p->SM[sm].VAL3 = v; else p->SM[sm].VAL5 = v;
+  p->MCTRL |= PWM_MCTRL_LDOK(1u << sm);
+  return true;
+}
+
+Err Pwm::set_hz(uint32_t hz) {
+  if (timer_ == 0xFF || hz == 0) return Err::Invalid;
+  PWM_Type* p = kPwms[timer_ / 4u];
+  const uint8_t sm = timer_ % 4u;
+  uint8_t prsc = 0;
+  uint16_t counts = pwm_counts(hz, &prsc);
+  uint32_t old = uint32_t(p->SM[sm].VAL1) + 1u;
+  p->MCTRL |= PWM_MCTRL_CLDOK(1u << sm);
+  p->SM[sm].CTRL = PWM_CTRL_FULL_MASK | PWM_CTRL_PRSC(prsc);
+  p->SM[sm].VAL1 = uint16_t(counts - 1u);
+  p->SM[sm].VAL3 = uint16_t(uint32_t(p->SM[sm].VAL3) * counts / old);   // both channels keep their duty
+  p->SM[sm].VAL5 = uint16_t(uint32_t(p->SM[sm].VAL5) * counts / old);
+  p->MCTRL |= PWM_MCTRL_LDOK(1u << sm);
+  hz_ = hz;
+  top_ = counts;
+  return Err::Ok;
+}
 
 namespace detail {
 void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: Serial
