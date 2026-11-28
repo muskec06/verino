@@ -301,7 +301,7 @@ elif env.get("PIOPLATFORM") == "nxpimxrt":  # noqa: F821
         env.Exit(1)  # noqa: F821
     base = root / "chipdata" / "nxp" / soc
     fpu = nxp["fpu"].get(board.get("build.cpu", ""), [])
-    defines = [nxp["socs"][soc]["define"], "VR_BACKEND_MCUX", "__NO_SYSTEM_INIT", ("__START", "vr_start")]
+    defines = [nxp["socs"][soc]["define"], "VR_BACKEND_MCUX", "__NO_SYSTEM_INIT", "__STARTUP_CLEAR_BSS", ("__START", "vr_start")]
     env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=nxp["cxxflags"], CPPDEFINES=defines,  # noqa: F821
                CPPPATH=[str(base / "include")], ASFLAGS=fpu)
     # custom_verino_link = ram (default; code and data in TCM/OCRAM, for the simulator) | flash (FlexSPI NOR)

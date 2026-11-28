@@ -1,0 +1,14 @@
+# Negative twin: expects the WDOG1 restart within 0.5 s of the hang (it takes 1 s); must fail at step 4.
+board:
+  name: mimxrt1064-watchdog
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'WDT start after power-on', within: 3s}
+  - expect: {uart: 'WDT fed 3', within: 3s}
+  - expect: {uart: 'WDT hang', within: 100ms, new: false}
+  - expect: {uart: 'WDT start after watchdog', within: 1500ms}
+  - expect: {uart: 'WDT start after watchdog', within: 500ms}

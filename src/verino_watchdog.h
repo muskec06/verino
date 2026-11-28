@@ -63,6 +63,47 @@ inline void feed() { esp_task_wdt_reset(); }
 }  // namespace watchdog
 }  // namespace verino
 
+#elif defined(VR_BACKEND_MCUX)
+#include "fsl_device_registers.h"
+
+namespace verino {
+// SRC->SRSR keeps its bits across resets until they are written back as 1, so the first call reads them and
+// clears them: the next restart then shows only its own cause. A call after the first returns the same answer.
+inline Reset reset_reason() {
+  static bool read = false;
+  static Reset why = Reset::Other;
+  if (!read) {
+    read = true;
+    const uint32_t f = SRC->SRSR;
+    SRC->SRSR = f;
+    if (f & (SRC_SRSR_WDOG_RST_B_MASK | SRC_SRSR_WDOG3_RST_B_MASK)) why = Reset::Watchdog;
+    else if (f & SRC_SRSR_LOCKUP_SYSRESETREQ_MASK) why = Reset::Software;
+    else if (f & SRC_SRSR_IPP_RESET_B_MASK) why = Reset::PowerOn;
+    else if (f & SRC_SRSR_IPP_USER_RESET_B_MASK) why = Reset::Pin;
+  }
+  return why;
+}
+[[noreturn]] inline void restart() {
+  NVIC_SystemReset();
+}
+
+namespace watchdog {
+// WDOG1, 0.5 s per count: 500 ms .. 128 s. The timeout is rounded up. WDE cannot be cleared once set.
+inline Err begin(uint32_t timeout_ms) {
+  if (timeout_ms == 0 || timeout_ms > 128000u) return Err::Invalid;
+  const uint32_t counts = (timeout_ms + 499u) / 500u;
+  WDOG1->WCR = static_cast<uint16_t>(WDOG_WCR_WT(counts - 1u) | WDOG_WCR_WDA_MASK | WDOG_WCR_SRS_MASK | WDOG_WCR_WDE_MASK);
+  WDOG1->WSR = 0x5555;
+  WDOG1->WSR = 0xAAAA;
+  return Err::Ok;
+}
+inline void feed() {
+  WDOG1->WSR = 0x5555;
+  WDOG1->WSR = 0xAAAA;
+}
+}  // namespace watchdog
+}  // namespace verino
+
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #include "vr_hal.h"
 
