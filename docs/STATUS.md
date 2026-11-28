@@ -4,8 +4,8 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Simora), rig, loose ends
-- **Current task:** phase C: C-01/02, C-13..C-21, C-23 done; the Arduino-ESP32 review items are in; open C-12 SSD1306 font, C-16b, C-18b, C-19b, C-20b (STM32 and Simora-dependent follow-ups), C-22 launch text at publishing; A-12, B-12, C-04 wait for hardware
-- **Last updated:** 2026-11-20
+- **Current task:** phase C: C-65 (i.MX RT1064, change note 0010) examples done in Renode, hardware check (step 7) is the user's; C-01/02, C-03, C-13..C-21, C-23 done; the Arduino-ESP32 review items are in; open C-12 SSD1306 font, C-16b, C-18b, C-19b, C-20b (STM32 and Simora-dependent follow-ups), C-22 launch text at publishing; A-12, B-12, C-04 wait for hardware
+- **Last updated:** 2026-11-28
 
 ## Done since last design sync
 
@@ -98,6 +98,15 @@
   level (reads `report.json`), the rig and `tests/renode`.
 - Core log messages and the example are English (D-023). `Pin` and `I2c` are non-copyable (AutoBegin keeps their address).
 
+- C-65 NXP i.MX RT1064 (change note 0010, proposed): `mcuxpresso` backend (GPIO and pin interrupts, Timer, Uart, AnalogIn,
+  Spi, I2c, Pwm on FlexPWM, Can on FlexCAN, software Counter/Encoder, WDOG1 watchdog and SRC reset reason) and the
+  examples timer, button, gps, pot, weather, sdlog, arduino_bme280, buses, analog, modbus, watchdog, knob, can pass in
+  Renode on `mimxrt1064_evk` with failing twins; the driver spikes (20 of 22 drivers) too. Simora supplies the models
+  Renode lacks (LPI2C, FlexPWM, WDOG1+SRC, FlexCAN). Fixed on the way: the vendored startup never zeroed `.bss`
+  (`__STARTUP_CLEAR_BSS` is now defined). Not done: settings (FlexSPI flash), rtos (no FreeRTOS port), stream (needs a
+  faster timer than Renode's 32 kHz GPT), pad mux and pull configuration, clock tree. Every pad, channel and clock
+  table in the backend is from the Teensy 4 core, the SDK or memory and is NOT checked against the RT1064 manual.
+
 ## Measurements (examples/weather, flash)
 
 | Board | A-01 | A-02 | A-03 | Note |
@@ -112,16 +121,20 @@
 | Driver examples (A-09), BlackPill / ESP32: bme280, lis3dh, ssd1306 | — | — | 12 440 / 168 775, 12 344 / 168 695, 9 656 / 168 215 B | whole `examples/basic` |
 | ESP32 (esp32dev) | 172 855 B | 173 179 B | 173 339 B | |
 | weather 2026-11-20 (IDF 6.1), BlackPill / ESP32 | — | — | 14 444 / 157 611 B | RAM 1 992 / 14 616 B |
+| weather 2026-11-28, i.MX RT1064 EVK | — | — | 7 508 B | RAM-link build, `pio run` Flash line |
 
 ## Change notes awaiting review
 
-- None (0001–0007 incorporated into the design document).
+- 0010 NXP i.MX RT1064 family (proposed, 2026-11-28). 0001–0007 are incorporated into the design document.
 
 ## Open questions for the design session
 
 - None.
 
 ## Risks / blockers
+
+- i.MX RT1064: the backend has never run on a board. Unchecked: ADC/PWM pad tables, I2C/SPI/PWM/CAN root clocks (60 or 150 MHz
+  assumed), CCM gates, the LPI2C timing formula, SRSR bit for a software restart, EVK pin choices in `pins.h`.
 
 - verino-drivers exists only locally. Verino CI (e2e job) and verino-drivers CI each check out the other
   repository, so both have to be published together; publishing needs the user's yes.
