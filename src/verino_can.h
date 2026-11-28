@@ -15,7 +15,8 @@
 // ESP32: the TWAI controller through ESP-IDF's driver (esp_driver_twai), port 0, any pins through the GPIO
 //   matrix; bit rates 25 k..1 M. STM32: bxCAN1 (and CAN2 on parts that have it) on the chip's CAN pins; F4 parts
 //   with CAN (F405/407/446...), not the F411 (it has none). Native: frames go to native::can_take and come
-//   from native::can_feed.
+//   from native::can_feed. i.MX RT: FlexCAN1 and FlexCAN2 (a standard and an extended receive mailbox, so a burst
+//   faster than the interrupt can overrun a mailbox; no Rx FIFO yet).
 // Header-only on hardware, like verino_sleep.h: only programs that include it link the CAN code.
 #pragma once
 #include "verino.h"
@@ -107,8 +108,9 @@ inline bool Can::receive(can::Frame& f, uint32_t timeout_ms) {
 
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_can.ipp"
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX)
 // STM32: Can's members are in backends/stm32cube.cpp (stand-alone); CubeMX mode does not have vr::Can yet.
+// i.MX RT: backends/mcuxpresso.cpp (FlexCAN1 and FlexCAN2, polled transmit, interrupt receive).
 #else
 namespace verino::native {
 // The simulated bus behind vr::Can: frames the program sent, oldest first (false when none); frames other nodes

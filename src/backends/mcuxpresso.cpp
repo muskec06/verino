@@ -6,6 +6,7 @@
 // (the clock the GPT counts at). Apache-2.0.
 #if defined(VR_BACKEND_MCUX)
 #include "verino.h"
+#include "verino_can.h"
 #include "fsl_device_registers.h"
 
 #include <stdarg.h>
@@ -573,6 +574,152 @@ void Encoder::reset() {
   if (unit_ != 0xFF) g_encoder[unit_].pos = 0;
 }
 
+// vr::Can on FlexCAN1 and FlexCAN2 (classic CAN, the 16-byte message buffers at 0x80): MB0 sends, MB1 receives
+// standard frames and MB2 extended ones (both under the global mask RXMGMASK); the receive interrupt copies the frame
+// out and arms the buffer again. Register fields are from MIMXRT1064.h; the root clock (VR_MCUX_CAN_CLK_HZ, 60 MHz
+// assumed), the CCM gates (CCGR0 CG7/CG8 for CAN1, CG9/CG10 for CAN2, from memory of the SDK's fsl_clock.h) and the
+// whole sequence are NOT checked on a board. No pad mux yet.
+#ifndef VR_MCUX_CAN_CLK_HZ
+#define VR_MCUX_CAN_CLK_HZ 60000000u
+#endif
+namespace {
+CAN_Type* const kCan[] = {CAN1, CAN2};
+Can* g_can[2] = {nullptr, nullptr};
+struct CanMb {
+  volatile uint32_t cs, id, w0, w1;
+};
+CanMb* can_mb(CAN_Type* c, uint8_t i) { return reinterpret_cast<CanMb*>(reinterpret_cast<uintptr_t>(c) + 0x80 + 16u * i); }
+constexpr uint32_t kMbCode(uint32_t code) { return code << 24; }
+bool can_wait(CAN_Type* c, uint32_t mask, bool set, uint32_t ms) {
+  const uint32_t t = millis();
+  while (((c->MCR & mask) != 0) != set) {
+    if (millis() - t > ms) return false;
+  }
+  return true;
+}
+void can_arm(CAN_Type* c, bool std_on, bool ext_on) {
+  CanMb* s = can_mb(c, 1);
+  CanMb* e = can_mb(c, 2);
+  s->cs = std_on ? kMbCode(4) : 0;
+  e->cs = ext_on ? kMbCode(4) | (1u << 21) : 0;
+}
+void can_isr(uint8_t port) {
+  CAN_Type* c = kCan[port];
+  const uint32_t flags = c->IFLAG1;
+  for (uint8_t i = 1; i <= 2; ++i) {
+    if (!(flags & (1u << i))) continue;
+    CanMb* m = can_mb(c, i);
+    const uint32_t cs = m->cs;
+    const uint32_t code = (cs >> 24) & 0xF;
+    can::Frame f;
+    const bool ide = (cs >> 21) & 1u;
+    if (code == 2 || code == 6) {
+      f.ext = ide;
+      f.rtr = (cs >> 20) & 1u;
+      f.len = uint8_t(((cs >> 16) & 0xFu) > 8 ? 8 : (cs >> 16) & 0xFu);
+      const uint32_t id = m->id;
+      f.id = ide ? (id & 0x1FFFFFFFu) : ((id >> 18) & 0x7FFu);
+      const uint32_t w0 = m->w0, w1 = m->w1;
+      for (uint8_t k = 0; k < 8; ++k) f.data[k] = uint8_t((k < 4 ? w0 : w1) >> (24 - 8 * (k & 3)));
+    }
+    (void)c->TIMER;   // reading the free-running timer unlocks the buffer
+    c->IFLAG1 = 1u << i;
+    m->cs = kMbCode(4) | (ide ? 1u << 21 : 0);
+    if ((code == 2 || code == 6) && g_can[port] && g_can[port]->accepts(f)) g_can[port]->push(f);
+  }
+}
+}  // namespace
+
+Err Can::begin() {
+  if (started_) return Err::Ok;
+  if (bus_.port < 1 || bus_.port > 2 || bitrate_ == 0) return Err::Invalid;
+  const uint8_t port = uint8_t(bus_.port - 1);
+  CAN_Type* c = kCan[port];
+  CCM->CCGR0 |= 0xFu << (port == 0 ? 14 : 18);
+  c->MCR &= ~CAN_MCR_MDIS_MASK;
+  if (!can_wait(c, CAN_MCR_LPMACK_MASK, false, 10)) return Err::Timeout;
+  c->MCR |= CAN_MCR_SOFTRST_MASK;
+  if (!can_wait(c, CAN_MCR_SOFTRST_MASK, false, 10)) return Err::Timeout;
+  c->MCR |= CAN_MCR_FRZ_MASK | CAN_MCR_HALT_MASK;
+  if (!can_wait(c, CAN_MCR_FRZACK_MASK, true, 10)) return Err::Timeout;
+  // Bit time: 1 + PROPSEG + PSEG1 + PSEG2 quanta (each field holds its length minus one), sample point near 80 %.
+  uint32_t tq = 0;
+  for (uint32_t n = 20; n >= 8; --n)
+    if (VR_MCUX_CAN_CLK_HZ % (bitrate_ * n) == 0 && VR_MCUX_CAN_CLK_HZ / (bitrate_ * n) <= 256) { tq = n; break; }
+  if (!tq) return Err::Invalid;   // no exact divider: pick another bit rate
+  const uint32_t tseg1 = (tq * 8 + 5) / 10 - 1;   // PROPSEG + PSEG1 quanta
+  const uint32_t prop = tseg1 / 2 > 8 ? 8 : tseg1 / 2;
+  const uint32_t pseg1 = tseg1 - prop;
+  const uint32_t pseg2 = tq - 1 - tseg1;
+  c->CTRL1 = ((VR_MCUX_CAN_CLK_HZ / (bitrate_ * tq) - 1) << 24) | ((pseg1 - 1) << 19) | ((pseg2 - 1) << 16) |
+             (prop - 1);
+  c->MCR = (c->MCR & ~(CAN_MCR_MAXMB_MASK | CAN_MCR_IRMQ_MASK | CAN_MCR_RFEN_MASK)) | 15u;   // 16 buffers, no FIFO
+  for (uint8_t i = 0; i < 16; ++i) *can_mb(c, i) = CanMb{0, 0, 0, 0};
+  const bool want_ext = acc_mask_ == 0 || acc_ext_;
+  const bool want_std = acc_mask_ == 0 || !acc_ext_;
+  c->RXMGMASK = acc_mask_ == 0 ? 0 : acc_ext_ ? (acc_mask_ & 0x1FFFFFFFu) : ((acc_mask_ & 0x7FFu) << 18);
+  can_arm(c, want_std, want_ext);
+  if (acc_mask_ != 0) (acc_ext_ ? can_mb(c, 2) : can_mb(c, 1))->id = acc_ext_ ? (acc_id_ & 0x1FFFFFFFu) : ((acc_id_ & 0x7FFu) << 18);
+  c->IFLAG1 = 0xFFFFFFFFu;
+  c->IMASK1 = (1u << 1) | (1u << 2);
+  g_can[port] = this;
+  NVIC_SetPriority(port == 0 ? CAN1_IRQn : CAN2_IRQn, 6);
+  NVIC_EnableIRQ(port == 0 ? CAN1_IRQn : CAN2_IRQn);
+  c->MCR &= ~(CAN_MCR_HALT_MASK | CAN_MCR_FRZ_MASK);
+  if (!can_wait(c, CAN_MCR_NOTRDY_MASK, false, 50)) return Err::Timeout;
+  started_ = true;
+  return Err::Ok;
+}
+
+Err Can::send(const can::Frame& f, uint32_t timeout_ms) {
+  if (!started_) return Err::Invalid;
+  if (f.len > 8 || f.id > (f.ext ? 0x1FFFFFFFu : 0x7FFu)) return Err::Invalid;
+  CAN_Type* c = kCan[bus_.port - 1];
+  if (((c->ESR1 & CAN_ESR1_FLTCONF_MASK) >> CAN_ESR1_FLTCONF_SHIFT) >= 2) return Err::Busy;   // bus-off
+  CanMb* m = can_mb(c, 0);
+  c->IFLAG1 = 1u;
+  m->cs = kMbCode(8);   // inactive while it is filled
+  m->id = f.ext ? f.id : (f.id << 18);
+  uint32_t w0 = 0, w1 = 0;
+  for (uint8_t k = 0; k < 8; ++k) (k < 4 ? w0 : w1) |= uint32_t(f.data[k]) << (24 - 8 * (k & 3));
+  m->w0 = w0;
+  m->w1 = w1;
+  m->cs = kMbCode(0xC) | (f.ext ? (1u << 22) | (1u << 21) : 0) | (f.rtr ? 1u << 20 : 0) | (uint32_t(f.len) << 16);   // SRR with IDE
+  const uint32_t t = millis();
+  for (;;) {
+    if (c->IFLAG1 & 1u) {
+      c->IFLAG1 = 1u;
+      return Err::Ok;
+    }
+    if (millis() - t > timeout_ms) {
+      m->cs = kMbCode(9);   // abort: the frame would be repeated until someone acknowledges
+      c->IFLAG1 = 1u;
+      return ((c->ESR1 & CAN_ESR1_FLTCONF_MASK) >> CAN_ESR1_FLTCONF_SHIFT) >= 2 ? Err::Busy : Err::Timeout;
+    }
+  }
+}
+
+Err Can::accept(uint32_t id, uint32_t mask_, bool ext) {
+  acc_id_ = id;
+  acc_mask_ = mask_;
+  acc_ext_ = ext;
+  if (started_) {   // the buffers are armed again under the changed filter, by the same path as begin()
+    started_ = false;
+    return begin();
+  }
+  return Err::Ok;
+}
+
+can::State Can::state() {
+  if (!started_) return can::State::Stopped;
+  const uint32_t esr = kCan[bus_.port - 1]->ESR1;
+  const uint32_t conf = (esr & CAN_ESR1_FLTCONF_MASK) >> CAN_ESR1_FLTCONF_SHIFT;
+  return conf >= 2 ? can::State::BusOff : conf == 1 ? can::State::Passive : can::State::Active;
+}
+
+Err Can::recover() { return started_ ? Err::Ok : Err::Invalid; }   // FlexCAN leaves bus-off by itself (BOFFREC = 0)
+
+
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
 void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
@@ -728,6 +875,8 @@ extern "C" void GPIO4_Combined_0_15_IRQHandler() { verino::gpio_isr(3, 0x0000FFF
 extern "C" void GPIO4_Combined_16_31_IRQHandler() { verino::gpio_isr(3, 0xFFFF0000u); }
 extern "C" void GPIO5_Combined_0_15_IRQHandler() { verino::gpio_isr(4, 0x0000FFFFu); }
 extern "C" void GPIO5_Combined_16_31_IRQHandler() { verino::gpio_isr(4, 0xFFFF0000u); }
+extern "C" void CAN1_IRQHandler() { verino::can_isr(0); }
+extern "C" void CAN2_IRQHandler() { verino::can_isr(1); }
 extern "C" void GPT1_IRQHandler() { verino::timer_isr(0); }
 extern "C" void GPT2_IRQHandler() { verino::timer_isr(1); }
 #endif
