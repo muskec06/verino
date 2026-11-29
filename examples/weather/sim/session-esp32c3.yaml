@@ -1,0 +1,11 @@
+# Live session (Simora S3-02): weather station on the ESP32-C3, BME280 + SSD1306, button on GPIO0.
+# simora live|serve <this file> --watch GPIO0
+board:
+  name: esp32c3-weather
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: env, model: bme280, bus: i2c0, address: 0x76}
+    - {name: oled, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/esp32c3/firmware.elf
+live: true
