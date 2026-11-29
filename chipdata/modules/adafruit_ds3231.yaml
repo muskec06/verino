@@ -1,0 +1,11 @@
+# Source: Adafruit Learning System, "Adafruit DS3231 Precision RTC Breakout", Pinouts.
+# The address is the chip's only one (Maxim DS3231 datasheet; Simora model ds3231).
+module: adafruit_ds3231
+name: Adafruit DS3231 precision RTC
+vendor: Adafruit
+chip: ds3231
+bus: i2c
+address: 0x68
+pins: [Vin, GND, SCL, SDA, BAT, 32K, SQW, RST]
+signals: {SCL: scl, SDA: sda}
+supply: [2.3, 5.5]

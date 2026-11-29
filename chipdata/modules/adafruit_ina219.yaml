@@ -1,0 +1,12 @@
+# Source: Adafruit Learning System, "Adafruit INA219 Current Sensor Breakout", Assembly (address jumpers).
+# Pins and supply: the same guide, Pinouts.
+module: adafruit_ina219
+name: Adafruit INA219 current sensor
+vendor: Adafruit
+chip: ina219
+bus: i2c
+address: 0x40
+address_options: {0x41: "A0 bridged", 0x44: "A1 bridged", 0x45: "A0 and A1 bridged"}
+pins: [VIN, GND, SCL, SDA, Vin+, Vin-]
+signals: {SCL: scl, SDA: sda}
+supply: [2.7, 5.5]

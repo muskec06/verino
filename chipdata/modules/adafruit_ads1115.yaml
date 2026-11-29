@@ -1,0 +1,12 @@
+# Source: Adafruit Learning System, "ADS1015 / ADS1115 4-Channel ADC Breakouts", Pinouts.
+# ADDR to GND/VDD/SDA/SCL gives 0x48..0x4B (TI SBAS444; the guide shows that table as an image).
+module: adafruit_ads1115
+name: Adafruit ADS1115 16-bit ADC
+vendor: Adafruit
+chip: ads1115
+bus: i2c
+address: 0x48
+address_options: {0x49: "A0 jumper closed (or ADDR to VDD)", 0x4A: "ADDR to SDA", 0x4B: "ADDR to SCL"}
+pins: [VIN, GND, SCL, SDA, ADDR, ALRT, A0, A1, A2, A3]
+signals: {SCL: scl, SDA: sda}
+supply: [2.0, 5.0]

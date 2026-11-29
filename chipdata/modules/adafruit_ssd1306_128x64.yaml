@@ -1,0 +1,11 @@
+# Source: Adafruit Learning System, "Monochrome OLED Breakouts", Wiring 128x64 OLEDs (STEMMA QT version, I2C).
+module: adafruit_ssd1306_128x64
+name: Adafruit 0.96" 128x64 OLED (STEMMA QT)
+vendor: Adafruit
+chip: ssd1306
+bus: i2c
+address: 0x3D                   # the guide: 0x3D for 128x64, 0x3C for 128x32; no hardware selection described
+pins: [GND, Vin, Data, Clk, RST]
+signals: {Data: sda, Clk: scl}
+supply: [3.3, 5.0]              # the guide wires Vin to 5 V; the display voltage comes from 3.3 V on board
+notes: RST is not needed on the 0.96" STEMMA QT version (auto reset)

@@ -1,0 +1,11 @@
+# Source: Adafruit Learning System, "Adafruit SHT31-D Temperature & Humidity Sensor Breakout", Pinouts.
+module: adafruit_sht31
+name: Adafruit SHT31-D
+vendor: Adafruit
+chip: sht3x
+bus: i2c
+address: 0x44
+address_options: {0x45: "ADR to Vin"}
+pins: [Vin, GND, SCL, SDA, ADR, RST, ALR]
+signals: {SCL: scl, SDA: sda}
+supply: [2.5, 5.0]

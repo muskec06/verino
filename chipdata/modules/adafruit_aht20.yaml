@@ -1,0 +1,10 @@
+# Source: Adafruit Learning System, "Adafruit AHT20 Temperature & Humidity Sensor", Pinouts (address fixed).
+module: adafruit_aht20
+name: Adafruit AHT20
+vendor: Adafruit
+chip: aht20
+bus: i2c
+address: 0x38
+pins: [VIN, GND, SCL, SDA]
+signals: {SCL: scl, SDA: sda}
+supply: [2.7, 5.5]

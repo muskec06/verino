@@ -1,0 +1,11 @@
+# Source: Adafruit Learning System, "Adafruit BH1750 Ambient Light Sensor", Pinouts.
+module: adafruit_bh1750
+name: Adafruit BH1750 light sensor
+vendor: Adafruit
+chip: bh1750
+bus: i2c
+address: 0x23
+address_options: {0x5C: "ADDR/AD0 high, or the jumper bridged"}
+pins: [VIN, 3Vo, GND, SCL, SDA, ADDR]
+signals: {SCL: scl, SDA: sda}
+supply: [3.0, 5.0]

@@ -1,0 +1,11 @@
+# Source: Adafruit Learning System, "Adafruit BME280 Humidity + Barometric Pressure + Temperature Sensor Breakout", Pinouts.
+module: adafruit_bme280
+name: Adafruit BME280 breakout
+vendor: Adafruit
+chip: bme280
+bus: i2c
+address: 0x77
+address_options: {0x76: "SDO to GND, or the ADDR jumper closed"}
+pins: [Vin, 3Vo, GND, SCK, SDO, SDI, CS]
+signals: {SCK: scl, SDI: sda}   # I2C mode
+supply: [3.0, 5.0]              # Vin, on-board regulator to 3 V
