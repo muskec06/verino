@@ -87,6 +87,8 @@ def load_board(name: str) -> Board:
     if not bfile.exists():
         raise SystemExit(f"pins: unknown board '{name}' (no {bfile.relative_to(ROOT)})")
     b = yaml.safe_load(bfile.read_text())
+    if not (CHIPDATA / "espressif" / f"{b['chip']}.yaml").exists():
+        raise SystemExit(f"pins: board '{name}' ({b['chip']}) is not an ESP board; the pin solver handles ESP boards only")
     chip = yaml.safe_load((CHIPDATA / "espressif" / f"{b['chip']}.yaml").read_text())
     soc = chip.get("soc", {}).get(b.get("soc"), {})
     blocked: dict[int, str] = {}

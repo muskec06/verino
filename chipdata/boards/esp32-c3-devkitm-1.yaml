@@ -18,3 +18,9 @@ prefer:          # SPI2 on its IO_MUX pins (full clock); other roles take other 
 ports:            # bus ports tried in order (ESP-IDF numbering)
   spi: [2]        # SPI2 (FSPI) is the only general-purpose SPI
   uart: [1]
+header:           # user guide, "Header Block" J1 and J3, pin 1 first
+  J1: [GND, 3V3, 3V3, 2, 3, GND, RST, GND, 0, 1, 10, GND, 5V, 5V, GND]
+  J3: [GND, "TX:21", "RX:20", GND, 9, 8, GND, 7, 6, 5, 4, GND, 18, 19, GND]
+onboard:          # user guide, "Description of Components"
+  - {pin: 8, part: ws2812, name: RGB LED}
+  - {pin: 9, part: button, active: low, name: BOOT}

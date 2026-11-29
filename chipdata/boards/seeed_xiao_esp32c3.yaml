@@ -1,0 +1,33 @@
+# Board data that the chip data (chipdata/espressif, from esp-gpio-tool) cannot know.
+# Source: Seeed Studio wiki "Getting Started with Seeed Studio XIAO ESP32C3" (pin map, strapping pins,
+# components). The wiki text gives no physical header order, so the board has labels and no header rows.
+board: seeed_xiao_esp32c3
+chip: esp32c3
+soc: ESP32-C3FN4
+taken:
+  9: BOOT button, strapping
+  18: USB D-
+  19: USB D+
+  11: VDD_SPI by default (a GPIO only after an eFuse burn)
+labels:           # silkscreen label -> GPIO (wiki pin map)
+  D0: 2
+  D1: 3
+  D2: 4
+  D3: 5
+  D4: 6
+  D5: 7
+  D6: 21
+  D7: 20
+  D8: 8
+  D9: 9
+  D10: 10
+prefer:           # the wiki's default functions
+  i2c_sda: 6
+  i2c_scl: 7
+  spi_clk: 8
+  spi_mosi: 10
+ports:
+  spi: [2]
+  uart: [1]
+onboard:          # no user LED (the wiki: no LED_BUILTIN; the only LED is the charge indicator)
+  - {pin: 9, part: button, active: low, name: BOOT}
