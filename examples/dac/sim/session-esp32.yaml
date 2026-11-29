@@ -1,0 +1,7 @@
+# Live session (Simora S3-02): DAC wave on GPIO25 and ramp on GPIO26. simora live|serve <this file> --watch GPIO25,GPIO26
+board:
+  name: esp32-dac
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+live: true
