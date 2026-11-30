@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>    // declarations only: Arduino cores expose it and libraries (RTClib) call sprintf; Verino itself does not
 #include <string.h>
 #include <type_traits>
 

@@ -1,0 +1,21 @@
+# Unchanged Adafruit RTClib with a DS3231 on a BlackPill (Renode), through Verino's Arduino layer (Wire on I2C1).
+# Build first: pio run -e blackpill_f411ce
+# Power-up (OSF set) makes the sketch set 2026-11-30 23:59:57; the clock then rolls over into December.
+board:
+  name: blackpill-arduino-rtc
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: rtc, model: ds3231, bus: i2c1, address: 0x68, set: {temperature_c: 24.5}}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 9s
+steps:
+  - expect: {uart: 'RTC lost power, setting the time', within: 3s}
+  - expect: {uart: 'arduino_rtc ready', within: 1s, new: false}
+  - expect: {uart: '2026-11-30 23:59:5[78]  24.50 C', within: 2s, new: false}
+  - expect: {uart: '2026-12-01 00:00:0[01]', within: 4s}
+  - at: 6s
+    set: {rtc: {temperature_c: 31.25}}
+  - expect: {uart: '2026-12-01 00:00:.*  31.25 C', within: 2s}
