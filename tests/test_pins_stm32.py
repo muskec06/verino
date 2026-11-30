@@ -1,0 +1,108 @@
+"""STM32 pin solver (tools/pins_stm32.py through tools/pins.py): every rule with a case it must refuse."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import pins  # noqa: E402
+
+BP = "blackpill_f411ce"
+
+
+def solve(devices):
+    board = pins.load_board(BP)
+    return board, {a.name: a for a in pins.solve(board, devices, wifi=False)}
+
+
+def name(board, a):
+    return pins.pin_name(board, a.gpio)
+
+
+def test_never_hands_out_usb_crystal_console_or_onboard_pins():
+    board, res = solve([{"name": f"o{i}", "role": "output"} for i in range(24)])
+    got = {name(board, a) for a in res.values()}
+    assert not got & {"PA11", "PA12", "PC14", "PC15", "PA9", "PA10", "PC13", "PA0"}
+    assert len(got) == 24
+    with pytest.raises(SystemExit, match="no free pin"):
+        solve([{"name": f"o{i}", "role": "output"} for i in range(40)])
+
+
+def test_locked_pins_are_checked():
+    board, res = solve([{"name": "led", "role": "output", "gpio": "PC13"}])
+    assert name(board, res["led"]) == "PC13" and any("3 mA" in n for n in res["led"].notes)
+    with pytest.raises(SystemExit, match="USB"):
+        solve([{"name": "x", "role": "output", "gpio": "PA12"}])
+    with pytest.raises(SystemExit, match="console"):
+        solve([{"name": "x", "role": "input", "gpio": "PA10"}])
+    with pytest.raises(SystemExit, match="already"):
+        solve([{"name": "a", "role": "output", "gpio": "PB2"}, {"name": "b", "role": "input", "gpio": "PB2"}])
+
+
+def test_interrupt_inputs_need_distinct_exti_lines():
+    board, res = solve([{"name": "a", "role": "input_irq", "gpio": "PA1"}, {"name": "b", "role": "input_irq"}])
+    assert res["b"].gpio % 16 != 1
+    with pytest.raises(SystemExit, match="EXTI line 1"):
+        solve([{"name": "a", "role": "input_irq", "gpio": "PA1"}, {"name": "b", "role": "input_irq", "gpio": "PB1"}])
+    solve([{"name": "a", "role": "input_irq", "gpio": "PA1"}, {"name": "b", "role": "input", "gpio": "PB1"}])
+
+
+def test_adc_takes_an_adc_input():
+    board, res = solve([{"name": "pot", "role": "adc"}])
+    assert res["pot"].function.startswith("ADC1_IN")
+    with pytest.raises(SystemExit, match="no ADC input"):
+        solve([{"name": "pot", "role": "adc", "gpio": "PB12"}])
+
+
+def test_pwm_follows_the_timer_pwm_begin_takes():
+    board, res = solve([{"name": "a", "role": "pwm", "hz": 50, "gpio": "PA1"}, {"name": "b", "role": "pwm", "hz": 50}])
+    assert res["a"].function == "TIM2_CH2"   # TIM2 comes first in Pwm::begin()
+    # TIM2 runs at 50 Hz: PA2 moves on to TIM5 as Pwm::begin() does, PB3 has no other timer
+    board, res = solve([{"name": "a", "role": "pwm", "hz": 50, "gpio": "PA1"}, {"name": "b", "role": "pwm", "hz": 2000, "gpio": "PA2"}])
+    assert res["b"].function == "TIM5_CH3"
+    with pytest.raises(SystemExit, match="no free timer channel"):
+        solve([{"name": "a", "role": "pwm", "hz": 50, "gpio": "PA1"}, {"name": "b", "role": "pwm", "hz": 2000, "gpio": "PB3"}])
+    # the same timer channel twice would carry the same duty (PA0 and PA5 are both TIM2 CH1)
+    with pytest.raises(SystemExit, match="no free timer channel"):
+        solve([{"name": "a", "role": "pwm", "gpio": "PA5"}, {"name": "b", "role": "pwm", "gpio": "PA15"}])
+    board, res = solve([{"name": f"p{i}", "role": "pwm", "hz": 1000 * (i + 1)} for i in range(5)])
+    timers = [a.function.split("_")[0] for a in res.values()]
+    assert len(set(timers)) == 5   # five frequencies, five timers
+    with pytest.raises(SystemExit, match="pwm"):
+        solve([{"name": "x", "role": "pwm", "gpio": "PB12"}])   # no timer channel on PB12
+
+
+def test_bus_pins_stay_on_one_instance():
+    board, res = solve([{"name": "sda", "role": "i2c_sda", "gpio": "PB7"}, {"name": "scl", "role": "i2c_scl"}])
+    assert name(board, res["scl"]) in ("PB6", "PB8") and res["scl"].port == 1
+    with pytest.raises(SystemExit, match="not usable for i2c_scl"):
+        solve([{"name": "sda", "role": "i2c_sda", "gpio": "PB7"}, {"name": "scl", "role": "i2c_scl", "gpio": "PB10"}])   # I2C2
+    with pytest.raises(SystemExit, match="needs both"):
+        solve([{"name": "sda", "role": "i2c_sda"}])
+
+
+def test_pins_h_and_same_input_same_output(tmp_path):
+    brief = tmp_path / "verino.yaml"
+    brief.write_text("board: blackpill_f411ce\npins:\n  - {name: lamp, role: output}\n"
+                     "  - {name: sda, role: i2c_sda, gpio: PB7}\n  - {name: scl, role: i2c_scl, gpio: PB6}\n")
+    out1, out2 = tmp_path / "a.h", tmp_path / "b.h"
+    pins.main(["solve", str(brief), "--out", str(out1)])
+    pins.main(["solve", str(brief), "--out", str(out2)])
+    text = out1.read_text()
+    assert text == out2.read_text()
+    assert "vr::I2cBus I2C_MAIN{1, 23, 22}" in text and "I2C1_SDA=PB7" in text
+    with pytest.raises(SystemExit, match="Espressif"):
+        pins.main(["solve", str(brief), "--check-yaml", str(tmp_path / "c.yaml")])
+
+
+def test_unsolved_roles_and_chip_limits_say_so():
+    with pytest.raises(SystemExit, match="has none"):   # chipdata/caps: the F411 has no DAC
+        solve([{"name": "d", "role": "dac"}])
+    with pytest.raises(SystemExit, match="not solved on STM32"):
+        solve([{"name": "c", "role": "counter"}])
+
+
+def test_af_table_timers_match_the_caps_table():   # D-040: one set of chip facts
+    board = pins.load_board(BP)
+    caps = {t["num"] for t in board.caps["timers"]}
+    assert {r[1] for r in board.af["kTimCh"]} <= caps

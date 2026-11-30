@@ -61,7 +61,7 @@ def test_name_must_match_file(tmp_path):
     assert any("file name" in e for e in boards.check_board(p))
 
 
-def test_pin_solver_rejects_stm32_board():
+def test_pin_solver_takes_stm32_board():   # tools/pins_stm32.py; rules in tests/test_pins_stm32.py
     import pins
-    with pytest.raises(SystemExit, match="ESP boards only"):
-        pins.load_board("blackpill_f411ce")
+    board = pins.load_board("blackpill_f411ce")
+    assert pins.is_stm32(board) and board.family == "f411"
