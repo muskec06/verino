@@ -1,0 +1,19 @@
+# Twin that must FAIL at step 3 (the second request is n=2, never n=3).
+board:
+  name: esp32s3-net-server
+  engine: qemu
+  machine: esp32s3
+  network: user
+  serve: [80]
+firmware: ../.pio/build/esp32s3_sim/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'NET listening on 10\.0\.2\.15:80', within: 8s}
+  - request: {http: {port: 80, path: /status, reply: '^device ok n=1$'}}
+  - request: {http: {port: 80, path: /status, reply: '^device ok n=3$'}}
+  - request: {http: {port: 80, method: POST, path: /led, body: 'on', reply: '^led on$'}}
+  - expect: {pin: {name: GPIO4, level: 1}, within: 1s}
+  - request: {http: {port: 80, method: POST, path: /led, body: 'off', reply: '^led off$'}}
+  - expect: {pin: {name: GPIO4, level: 0}, within: 1s}
+  - request: {http: {port: 80, path: /nothing, status: 404}}
+  - expect: {uart: 'NET served GET /nothing HTTP/1\.[01]', within: 1s, new: false}

@@ -28,8 +28,8 @@ constexpr uint16_t MR = 0x0000, GAR = 0x0001, SUBR = 0x0005, SHAR = 0x0009, SIPR
 constexpr uint16_t Sn_MR = 0x00, Sn_CR = 0x01, Sn_IR = 0x02, Sn_SR = 0x03, Sn_PORT = 0x04, Sn_DIPR = 0x0C,
                    Sn_DPORT = 0x10, Sn_TX_FSR = 0x20, Sn_TX_WR = 0x24, Sn_RX_RSR = 0x26, Sn_RX_RD = 0x28;
 constexpr uint8_t TCP = 0x01, UDP = 0x02;
-constexpr uint8_t OPEN = 0x01, CONNECT = 0x04, DISCON = 0x08, CLOSE = 0x10, SEND = 0x20, RECV = 0x40;
-constexpr uint8_t S_CLOSED = 0x00, S_INIT = 0x13, S_ESTABLISHED = 0x17, S_CLOSE_WAIT = 0x1C, S_UDP = 0x22;
+constexpr uint8_t OPEN = 0x01, LISTEN = 0x02, CONNECT = 0x04, DISCON = 0x08, CLOSE = 0x10, SEND = 0x20, RECV = 0x40;
+constexpr uint8_t S_CLOSED = 0x00, S_INIT = 0x13, S_LISTEN = 0x14, S_ESTABLISHED = 0x17, S_CLOSE_WAIT = 0x1C, S_UDP = 0x22;
 constexpr uint8_t IR_CON = 0x01, IR_DISCON = 0x02, IR_TIMEOUT = 0x08, IR_SENDOK = 0x10;
 constexpr const char* kLink = "ethernet (w5500)";
 
@@ -670,6 +670,58 @@ inline void Udp::close() {
   if (h_ < 0) return;
   detail_w5::free_socket(h_);
   h_ = -1;
+}
+
+
+// --- TcpServer: a hardware socket in LISTEN becomes the connection; the next free socket then listens ---
+namespace detail_w5 {
+inline int listen_socket(uint16_t port) {
+  const int s = open_socket(TCP, port);
+  if (s < 0) return -1;
+  command(s, LISTEN);
+  if (status(s) != S_LISTEN) {
+    free_socket(s);
+    return -1;
+  }
+  return s;
+}
+}  // namespace detail_w5
+inline Err TcpServer::begin(uint16_t port) {
+  if (h_ >= 0) return Err::Busy;
+  if (!up()) return Err::Invalid;
+  h_ = detail_w5::listen_socket(port);
+  if (h_ < 0) return Err::Busy;
+  port_ = port;
+  return Err::Ok;
+}
+inline Err TcpServer::accept(Tcp& client, uint32_t timeout_ms) {
+  using namespace detail_w5;
+  if (!port_) return Err::Invalid;
+  if (client.h_ >= 0) return Err::Busy;
+  for (uint32_t t0 = millis();;) {
+    poll();
+    if (h_ < 0) h_ = listen_socket(port_);   // a socket freed since the last connection took the listener
+    if (h_ >= 0) {
+      const uint8_t st = status(h_);
+      if (st == S_ESTABLISHED || (st == S_CLOSE_WAIT && rx_size(h_) > 0)) {
+        w8(Sn_IR, reg_block(h_), IR_CON);
+        client.h_ = h_;
+        h_ = listen_socket(port_);   // -1 when all 8 sockets are busy: tried again on the next accept()
+        return Err::Ok;
+      }
+      if (st != S_LISTEN) {   // the peer left before it was taken: listen again
+        free_socket(h_);
+        h_ = listen_socket(port_);
+      }
+    }
+    if (millis() - t0 >= timeout_ms) return Err::Timeout;
+    delay_ms(1);
+  }
+}
+inline void TcpServer::close() {
+  detail_w5::free_socket(h_);
+  h_ = -1;
+  port_ = 0;
 }
 
 }  // namespace verino::net

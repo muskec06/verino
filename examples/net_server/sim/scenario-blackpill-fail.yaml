@@ -1,0 +1,22 @@
+# Twin that must FAIL at step 3 (the second request is n=2, never n=3).
+board:
+  name: blackpill-net-server
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: eth, model: w5500, bus: spi1, cs: PA4}
+  serve: [80]
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'NET listening on 10\.0\.2\.15:80', within: 5s}
+  - request: {http: {port: 80, path: /status, reply: '^device ok n=1$'}}
+  - request: {http: {port: 80, path: /status, reply: '^device ok n=3$'}}
+  - request: {http: {port: 80, method: POST, path: /led, body: 'on', reply: '^led on$'}}
+  - expect: {pin: {name: PB2, level: 1}, within: 1s}
+  - request: {http: {port: 80, method: POST, path: /led, body: 'off', reply: '^led off$'}}
+  - expect: {pin: {name: PB2, level: 0}, within: 1s}
+  - request: {http: {port: 80, path: /nothing, status: 404}}
+  - expect: {uart: 'NET served GET /nothing HTTP/1\.[01]', within: 1s, new: false}

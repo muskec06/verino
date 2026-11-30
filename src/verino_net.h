@@ -138,7 +138,32 @@ class Tcp {
   void close();
 
  private:
+  friend class TcpServer;
   int h_ = -1;
+};
+
+// A TCP server: listens on a port, hands each incoming connection to a Tcp. Poll accept() from the loop (no
+// callback, no task). ESP32 and native: a listening socket (backlog 2); W5500: one hardware socket in LISTEN
+// that becomes the connection, after which the next free socket listens.
+//   vr::net::TcpServer web;  web.begin(80);
+//   vr::net::Tcp c;  if (web.accept(c) == vr::Err::Ok) { ... c.read(...); c.write(...); c.close(); }
+class TcpServer {
+ public:
+  TcpServer() = default;
+  ~TcpServer() { close(); }
+  TcpServer(const TcpServer&) = delete;
+  TcpServer& operator=(const TcpServer&) = delete;
+  // Err::Ok when listening; Err::Invalid while the network is down; Err::Busy when already listening or no
+  // socket is free.
+  Err begin(uint16_t port);
+  // A waiting connection into `client`: Err::Ok; Err::Timeout when none came within timeout_ms (0: look once);
+  // Err::Busy when client is still open; Err::Invalid when not listening.
+  Err accept(Tcp& client, uint32_t timeout_ms = 0);
+  void close();
+
+ private:
+  int h_ = -1;
+  uint16_t port_ = 0;
 };
 
 // UDP datagrams. begin() binds the local port (0: any).

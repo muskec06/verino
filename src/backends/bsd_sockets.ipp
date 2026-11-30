@@ -149,6 +149,45 @@ inline void Tcp::close() {
   h_ = -1;
 }
 
+// --- TcpServer ---
+inline Err TcpServer::begin(uint16_t port) {
+  if (h_ >= 0) return Err::Busy;
+  if (!up()) return Err::Invalid;
+  const int fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return Err::Busy;
+  int one = 1;
+  setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  sockaddr_in sa{};
+  sa.sin_family = AF_INET;
+  sa.sin_port = htons(port);
+  sa.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (bind(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) != 0 || listen(fd, 2) != 0) {
+    ::close(fd);
+    return Err::Busy;
+  }
+  detail_bsd::non_blocking(fd);
+  h_ = fd;
+  port_ = port;
+  return Err::Ok;
+}
+inline Err TcpServer::accept(Tcp& client, uint32_t timeout_ms) {
+  if (h_ < 0) return Err::Invalid;
+  if (client.h_ >= 0) return Err::Busy;
+  int fd = ::accept(h_, nullptr, nullptr);
+  if (fd < 0 && timeout_ms && detail_bsd::wait(h_, false, timeout_ms)) fd = ::accept(h_, nullptr, nullptr);
+  if (fd < 0) return Err::Timeout;
+  detail_bsd::non_blocking(fd);
+  int one = 1;
+  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+  client.h_ = fd;
+  return Err::Ok;
+}
+inline void TcpServer::close() {
+  if (h_ < 0) return;
+  ::close(h_);
+  h_ = -1;
+}
+
 // --- Udp ---
 inline Err Udp::begin(uint16_t local_port) {
   if (h_ >= 0) return Err::Busy;

@@ -104,6 +104,36 @@ void test_tcp_and_resolve_need_the_network() {
   TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(vr::net::resolve("no-such-host.invalid", ip, sizeof(ip))));
 }
 
+void test_tcp_server_accepts_and_answers() {
+  vr::net::TcpServer srv;
+  vr::net::Tcp none;
+  TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(srv.accept(none)));   // not listening
+  vr::net::begin({"ssid", "pw"});
+  uint16_t port;
+  const int probe = listener(&port);   // a free port
+  close(probe);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(srv.begin(port)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Busy), int(srv.begin(port)));
+  vr::net::Tcp conn;
+  TEST_ASSERT_EQUAL(int(vr::Err::Timeout), int(srv.accept(conn)));   // nobody yet, no wait
+  vr::net::Tcp client;
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(client.connect("127.0.0.1", port, 1000)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(srv.accept(conn, 1000)));
+  TEST_ASSERT_EQUAL(int(vr::Err::Busy), int(srv.accept(conn)));      // conn still open
+  TEST_ASSERT_EQUAL(15, int(client.write("GET /status\r\n\r\n")));
+  char req[32] = {};
+  TEST_ASSERT_EQUAL(15, int(conn.read(req, sizeof(req), 1000)));
+  TEST_ASSERT_EQUAL_STRING("GET /status\r\n\r\n", req);
+  TEST_ASSERT_EQUAL(2, int(conn.write("ok")));
+  conn.close();
+  char got[8] = {};
+  TEST_ASSERT_EQUAL(2, int(client.read(got, sizeof(got), 1000)));
+  TEST_ASSERT_EQUAL_STRING("ok", got);
+  client.close();
+  srv.close();
+  TEST_ASSERT_EQUAL(int(vr::Err::Timeout), int(client.connect("127.0.0.1", port, 500)));   // closed: refused
+}
+
 void test_tcp_round_trip_and_close() {
   vr::net::begin({"ssid", "pw"});
   uint16_t port;
@@ -153,6 +183,7 @@ int main() {
   RUN_TEST(test_sntp_time);
   RUN_TEST(test_tcp_and_resolve_need_the_network);
   RUN_TEST(test_tcp_round_trip_and_close);
+  RUN_TEST(test_tcp_server_accepts_and_answers);
   RUN_TEST(test_udp_round_trip);
   return UNITY_END();
 }
