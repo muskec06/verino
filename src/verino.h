@@ -464,6 +464,7 @@ namespace vr = verino;
 #define VR_APP()                                   \
   void vr_app_main();                              \
   extern "C" void app_main() {                     \
+    ::verino::detail::system_init();               \
     if (!::verino::detail::AutoBegin::begin_all())   \
       ::verino::log::fatal("Core start failed");    \
     vr_app_main();                                 \

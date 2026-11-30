@@ -10,6 +10,7 @@
 #include "driver/spi_master.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
+#include "esp_task_wdt.h"
 #include "driver/ledc.h"
 #include "driver/gptimer.h"
 #if SOC_DAC_SUPPORTED
@@ -707,6 +708,33 @@ void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); v
 void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); va_end(ap); }
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); va_end(ap); for (;;) vTaskDelay(1000); }
 }  // namespace log
-namespace detail { void system_init() {} }
+namespace detail {
+// The app runs in ESP-IDF's main task. A loop that polls vr::Every never blocks, so the idle task of that core
+// never runs and the task watchdog (CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU*) reports it after 5 s, though
+// nothing is stuck. Like Arduino-ESP32 on its loop core, stop watching that idle task; vr::watchdog still
+// watches the app (docs/changes/0012-espidf-app-core-idle-watchdog.md).
+// Reconfigured rather than esp_task_wdt_delete: the watchdog keeps its own idle mask and a later reconfigure
+// (vr::watchdog) asserts on an idle task deleted behind its back.
+void system_init() {
+#if CONFIG_ESP_TASK_WDT_INIT
+  uint32_t idle = 0;
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0
+  idle |= 1u << 0;
+#endif
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1
+  idle |= 1u << 1;
+#endif
+  const uint32_t without_app_core = idle & ~(1u << xPortGetCoreID());
+  if (without_app_core == idle) return;
+#if CONFIG_ESP_TASK_WDT_PANIC
+  constexpr bool kPanic = true;
+#else
+  constexpr bool kPanic = false;
+#endif
+  const esp_task_wdt_config_t cfg = {CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1000u, without_app_core, kPanic};
+  esp_task_wdt_reconfigure(&cfg);
+#endif
+}
+}  // namespace detail
 }  // namespace verino
 #endif
