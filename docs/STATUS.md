@@ -4,8 +4,8 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Simora), rig, loose ends
-- **Current task:** phase C: C-65 (i.MX RT1064) and C-66 (ESP32-C3) done in Simora, hardware steps are the user's;
-  open C-12 SSD1306 font, C-16b/18b/19b/20b, C-22 launch text; A-12, B-12, C-04, C-09 wait for hardware
+- **Current task:** phase C code work is done (C-65 i.MX RT1064 and C-66 ESP32-C3 pass in Simora). Open, all
+  the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
 - **Last updated:** 2026-11-30
 
 ## Done since last design sync (v0.4)
