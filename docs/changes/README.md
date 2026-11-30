@@ -20,3 +20,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0014](0014-stm32f767-standalone.md) | STM32F767 in stand-alone mode (Nucleo-F767ZI) | applied-pending-review | 0.4 |
 | [0015](0015-net-tcp-server.md) | vr::net::TcpServer (a server on the device) | applied-pending-review | 0.4 |
 | [0016](0016-arduino-sketch-entry-and-analogread.md) | Arduino layer: setup()/loop() sketches and analogRead | applied-pending-review | 0.4 |
+| [0017](0017-arduino-virtual-print-and-string.md) | Arduino layer: an overridable Print::write and a fixed-size String | proposed | 0.4 |

@@ -1,22 +1,33 @@
-// Print and Stream of the Arduino compatibility layer. No vtables (Core policy D-012): a
-// derived class hands its byte writer to the Print constructor, and Stream reads go through
-// another function pointer.
+// Print and Stream of the Arduino compatibility layer. Print's write() can be overridden, as in Arduino: display
+// libraries (Adafruit GFX and the like) derive from Print and override write(uint8_t). The layer is opt-in,
+// so Core keeps D-012 (no vtables); change note 0017. A class may instead hand a byte writer to the
+// constructor (Serial does), and Stream reads go through a function pointer.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 
 class __FlashStringHelper;
+class String;
 
 class Print {
  public:
   using Writer = size_t (*)(Print* self, const uint8_t* data, size_t n);
+  Print() : writer_(nullptr) {}
   explicit Print(Writer writer) : writer_(writer) {}
-  size_t write(uint8_t b) { return writer_(this, &b, 1); }
-  size_t write(const uint8_t* data, size_t n) { return writer_(this, data, n); }
+  virtual size_t write(uint8_t b) { return writer_ ? writer_(this, &b, 1) : 0; }
+  virtual size_t write(const uint8_t* data, size_t n) {
+    if (writer_) return writer_(this, data, n);
+    size_t k = 0;
+    while (n--) k += write(*data++);
+    return k;
+  }
+  virtual int availableForWrite() { return 0; }
+  virtual void flush() {}
   size_t write(const char* s);
   size_t write(const char* s, size_t n) { return write(reinterpret_cast<const uint8_t*>(s), n); }
 
   size_t print(const char* s) { return write(s); }
+  size_t print(const String& s);
   size_t print(const __FlashStringHelper* s) { return write(reinterpret_cast<const char*>(s)); }
   size_t print(char c) { return write(uint8_t(c)); }
   size_t print(unsigned char v, int base = 10) { return print(static_cast<unsigned long>(v), base); }

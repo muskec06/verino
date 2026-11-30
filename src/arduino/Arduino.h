@@ -8,8 +8,8 @@
 // A sketch may use setup() and loop() instead of VR_APP(): the layer then supplies the entry point
 // (start of Verino Core, setup() once, loop() for ever with a yield between calls).
 // Serial writes to the Verino log console. Pin numbers are Verino PinIds: GPIO numbers on ESP32,
-// port * 16 + pin on STM32 (PA0..PH15 are defined below). Not covered: String, EEPROM; a library
-// that needs them stops at compile time.
+// port * 16 + pin on STM32 (PA0..PH15 are defined below). String is fixed-size (WString.h, no heap).
+// Not covered: EEPROM; a library that needs it stops at compile time.
 #pragma once
 #include "../verino.h"   // relative: libraries that include <Arduino.h> do not see Verino's path
 #include <math.h>
@@ -48,17 +48,39 @@ enum BitOrder : uint8_t { LSBFIRST = 0, MSBFIRST = 1 };
 // Flash strings are plain strings here: there is no separate program memory to read from.
 class __FlashStringHelper;
 #define F(s) (reinterpret_cast<const __FlashStringHelper*>(s))
+#ifndef PSTR
 #define PSTR(s) (s)
+#endif
+#ifndef PROGMEM
 #define PROGMEM
+#endif
+#ifndef pgm_read_byte
 #define pgm_read_byte(p) (*reinterpret_cast<const uint8_t*>(p))
+#endif
+#ifndef pgm_read_word
 #define pgm_read_word(p) (*reinterpret_cast<const uint16_t*>(p))
+#endif
+#ifndef pgm_read_dword
 #define pgm_read_dword(p) (*reinterpret_cast<const uint32_t*>(p))
+#endif
+#ifndef pgm_read_float
 #define pgm_read_float(p) (*reinterpret_cast<const float*>(p))
+#endif
+#ifndef pgm_read_ptr
 #define pgm_read_ptr(p) (*reinterpret_cast<void* const*>(p))
+#endif
+#ifndef memcpy_P
 #define memcpy_P memcpy
+#endif
+#ifndef strlen_P
 #define strlen_P strlen
+#endif
+#ifndef strcmp_P
 #define strcmp_P strcmp
+#endif
+#ifndef strcpy_P
 #define strcpy_P strcpy
+#endif
 
 #define bit(b) (1UL << (b))
 #define bitRead(v, b) (((v) >> (b)) & 0x01)
@@ -147,6 +169,7 @@ VR_ARDUINO_PORT_PINS(H, 7)
 #endif
 
 #include "Print.h"
+#include "WString.h"
 
 class HardwareSerial : public Stream {
  public:

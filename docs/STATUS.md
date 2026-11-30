@@ -52,13 +52,14 @@
 - 0008 delay_ms at least, 0009 simulator renamed Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
   0013 STM32 pin solver, 0014 STM32F767 stand-alone, 0015 TCP server, 0016 Arduino sketch entry and
   analogRead: applied-pending-review.
-- 0010 NXP i.MX RT1064 family: proposed.
+- 0010 NXP i.MX RT1064 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session
 
 - Board files: is a Zephyr devicetree an acceptable source when ST's manual has the table only as a figure
   (G071RB morpho) or is not readable here (F446RE/G071RB Arduino, F767ZI Zio)? Used so far, named in each file.
 - Should the `morpho`, `shared` and `may_be_joined` board keys go into the design's board-data section?
+- D-012 and the Arduino layer: exempt `src/arduino/` from the `virtual` rule (0017)?
 
 ## Risks / blockers
 
@@ -69,4 +70,5 @@
 - verino-drivers is local only; Verino CI and verino-drivers CI check out each other: publish both together
   (needs the user's yes). GitHub Actions blocked by billing (user).
 - `espins-cli check` runs only in CI (installing it is refused here).
-- design_check: ok=61, fail=0.
+- design_check: ok=60, fail=1: D-012 on `src/arduino/Print.h` (virtual `Print::write`, needed by Adafruit GFX;
+  change note 0017 asks the design session to exempt the opt-in Arduino layer).

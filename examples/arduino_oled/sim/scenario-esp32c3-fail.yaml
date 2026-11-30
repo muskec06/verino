@@ -1,0 +1,19 @@
+# Negative twin: expects the title area dark; must fail at step 4.
+# Unchanged Adafruit SSD1306 + GFX on an ESP32-C3 (QEMU esp32c3), through Verino's Arduino layer (Wire on I2C0).
+# Build first: pio run -e esp32c3
+# The frame, the "Verino" title (size 2) and the "frame n" line are drawn; the bar grows with millis().
+board:
+  name: esp32c3-arduino-oled-fail
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: oled, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'arduino_oled ready', within: 3s}
+  - expect: {uart: 'frame 2', within: 2s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 128, max: 128}, region: [0, 0, 128, 1]}}   # the frame's top edge
+  - expect: {display: {device: oled, lit: {max: 0}, region: [8, 8, 80, 24]}}   # wrong: "Verino" is there
+  - expect: {display: {device: oled, lit: {min: 20}, region: [8, 32, 80, 40]}}                          # "frame n"
+  - expect: {uart: 'frame 4', within: 2s}

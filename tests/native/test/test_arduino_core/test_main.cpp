@@ -86,6 +86,36 @@ static void test_analog_read() {
   native::analog_unavailable(3, false);
 }
 
+// A display-like class: overrides Print::write(uint8_t) as Adafruit GFX does (Print is virtual, 0017).
+struct Screen : Print {
+  char text[32] = {0};
+  unsigned n = 0;
+  size_t write(uint8_t c) override { if (n < sizeof text - 1) text[n++] = char(c); return 1; }
+  using Print::write;
+};
+
+static void test_print_subclass_and_string() {
+  Screen s;
+  s.print(F("T="));
+  s.print(21.5, 1);
+  s.print(String(" ok"));
+  TEST_ASSERT_EQUAL_STRING("T=21.5 ok", s.text);
+  String a("abc");
+  a += 12;
+  a += '!';
+  TEST_ASSERT_EQUAL_STRING("abc12!", a.c_str());
+  TEST_ASSERT_EQUAL_INT(2, a.indexOf("c1"));
+  TEST_ASSERT_EQUAL_STRING("bc", a.substring(1, 3).c_str());
+  TEST_ASSERT_EQUAL_INT(-7, String("  -7 ").toInt());
+  TEST_ASSERT_TRUE(String("Hi") + " there" == "Hi there");
+  TEST_ASSERT_EQUAL_STRING("ff", String(255u, 16).c_str());
+  TEST_ASSERT_EQUAL_STRING("-3.14", String(-3.14159, 2).c_str());
+  String big;
+  for (int i = 0; i < 10; ++i) big += "0123456789";
+  TEST_ASSERT_EQUAL_UINT(VR_ARDUINO_STRING_MAX, big.length());   // no heap: cut at the capacity
+  TEST_ASSERT_TRUE(big.truncated());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_attach_interrupt_modes);
@@ -93,5 +123,6 @@ int main() {
   RUN_TEST(test_analog_write);
   RUN_TEST(test_tone);
   RUN_TEST(test_analog_read);
+  RUN_TEST(test_print_subclass_and_string);
   return UNITY_END();
 }

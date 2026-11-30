@@ -219,6 +219,7 @@ volatile uint32_t* vr_arduino_port_in(uint8_t port) {
 }
 
 // --- Print: numbers formatted by hand, no C library formatting (Core policy D-012).
+size_t Print::print(const String& s) { return write(s.c_str(), s.length()); }
 size_t Print::write(const char* s) { return s ? write(reinterpret_cast<const uint8_t*>(s), strlen(s)) : 0; }
 
 size_t Print::print(unsigned long long v, int base) {
