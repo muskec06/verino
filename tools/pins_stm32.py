@@ -12,6 +12,9 @@ Rules, each from data the backend itself uses:
 - input_irq: one EXTI line per pin number (PA0 and PB0 share line 0), so interrupt inputs need distinct numbers.
 - Plain inputs and outputs take the pin that can do the least (ADC, timer and bus pins stay free), header order
   breaking ties: same input, same output.
+- STM32F1 has no per-pin alternate functions: AFIO remaps a peripheral's pins as a group, and the table's af
+  column is then the mask of remap values that carry the pin; all pins taken on one peripheral (bus or timer)
+  must share a remap value.
 - Chip limits come from chipdata/caps/<chip>.json (D-040): a DAC on a chip without one is refused there.
 - Bus pins (i2c_*, spi_*, uart_*) of one `bus` sit on one peripheral instance; given pins are checked against the
   AF table, missing ones are picked on the instance of the given ones (or the first instance with all free).
@@ -57,25 +60,28 @@ class Stm32Board:
     blocked: dict[int, str]          # pin -> why the solver does not hand it out
     onboard: dict[int, str]          # pin -> on-board part (given only on request)
     weak: set[int]                   # pins that may not source current
-    af: dict[str, list[tuple[int, int, int, int]]] = field(default_factory=dict)   # table -> (kind, num, slot, pin)
+    af: dict[str, list[tuple[int, int, int, int, int]]] = field(default_factory=dict)   # table -> (kind, num, slot, pin, af)
     caps: dict = field(default_factory=dict)                                        # chipdata/caps/<chip>.json
 
 
 def af_family(chip: str) -> str:
     lines = json.loads((CHIPDATA / "families.json").read_text())["stm32"]["standalone"]
-    m = re.fullmatch(r"stm32([a-z]\d)(\d\d)([a-z])([a-z])", chip.lower())
+    m = re.fullmatch(r"stm32([a-z]\d)(\d\d)([a-z])([a-z0-9])", chip.lower())
     if m:
         for key in (f"STM32{m.group(1).upper()}{m.group(2)}x{m.group(4).upper()}", f"STM32{m.group(1).upper()}{m.group(2)}xx"):
             if key in lines:
                 return lines[key]["af"]
+        same = [k for k in lines if k.startswith(f"STM32{m.group(1).upper()}{m.group(2)}x")]   # F103x8 -> F103xB table
+        if same:
+            return lines[same[0]]["af"]
     raise SystemExit(f"pins: {chip} has no stand-alone AF table (chipdata/families.json); use CubeMX mode")
 
 
-def load_af(family: str) -> dict[str, list[tuple[int, int, int, int]]]:
+def load_af(family: str) -> dict[str, list[tuple[int, int, int, int, int]]]:
     text = (AF_DIR / f"stm32_af_{family}.h").read_text()
-    out: dict[str, list[tuple[int, int, int, int]]] = {}
+    out: dict[str, list[tuple[int, int, int, int, int]]] = {}
     for name, body in re.findall(r"constexpr Af (\w+)\[\] = \{(.*?)\n\};", text, re.S):
-        out[name] = [tuple(int(x) for x in row[:4]) for row in
+        out[name] = [tuple(int(x) for x in row[:5]) for row in
                      (r.split(",") for r in re.findall(r"\{\s*(\d+,\s*\d+,\s*\d+,\s*\d+,\s*\d+)\s*\}", body))
                      if int(row[0]) != 0]
     return out
@@ -83,8 +89,8 @@ def load_af(family: str) -> dict[str, list[tuple[int, int, int, int]]]:
 
 def load_board(name: str, b: dict) -> Stm32Board:
     family = af_family(b["chip"])
-    header = [pin_id(p) for row in (b.get("header") or {}).values() for p in row
-              if re.fullmatch(r"P[A-K]\d{1,2}", str(p))]
+    header = [pin_id(str(p).split(":")[-1]) for row in (b.get("header") or {}).values() for p in row
+              if re.fullmatch(r"P[A-K]\d{1,2}", str(p).split(":")[-1])]
     blocked = {pin_id(p): str(why) for p, why in (b.get("taken") or {}).items()}
     log = json.loads((CHIPDATA / "families.json").read_text())["stm32"]["boards"].get(name, {}).get("log_uart", 1)
     for p in LOG_UART_PINS.get(log, ()):
@@ -105,6 +111,15 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
     exti: dict[int, str] = {}
     timers: dict[int, int] = {}            # timer -> Hz
     channels: set[tuple[int, int]] = set()
+    f1 = board.family.startswith("f1")
+    remap: dict[tuple[int, int], int] = {}   # F1: (kind, peripheral) -> remap values still possible (mask)
+
+    def fits(r) -> bool:   # F1: the pin's remap values meet those of the peripheral's other pins
+        return not f1 or bool(r[4] & remap.get((r[0], r[1]), ~0))
+
+    def keep(r):
+        if f1:
+            remap[(r[0], r[1])] = remap.get((r[0], r[1]), ~0) & r[4]
 
     def usable(n: int, name: str, fixed: bool) -> str | None:
         if n in used:
@@ -152,6 +167,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
             rows = [r for r in board.af["kAf"] if r[0] == KIND[kind] and r[2] == slot]
             if key in groups:
                 rows = [r for r in rows if r[1] == groups[key]]
+            rows = [r for r in rows if fits(r)]
             if fixed is not None:
                 why = usable(fixed, d["name"], True)
                 hit = [r for r in rows if r[3] == fixed]
@@ -165,6 +181,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                     raise SystemExit(f"pins: no free pin for '{d['name']}' ({role}) on {board.name}")
                 r = min(free, key=lambda r: (r[1], board.header.index(r[3])))
             groups.setdefault(key, r[1])
+            keep(r)
             take(i, d, r[3], f"{NAMES[kind]}{r[1]}_{role.split('_')[1].upper()}", bus=key[1], port=r[1])
         elif role == "adc":
             rows = {r[3]: r for r in board.af["kAdcIn"]}
@@ -186,9 +203,10 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                 if usable(n, d["name"], fixed is not None):
                     continue
                 for t in PWM_ORDER:   # the timer Pwm::begin() takes for this pin
-                    ch = [r[2] for r in board.af["kTimCh"] if r[1] == t and r[3] == n]
-                    if ch and timers.get(t, hz) == hz and (t, ch[0]) not in channels:
-                        chosen = (n, t, ch[0])
+                    rows_t = [r for r in board.af["kTimCh"] if r[1] == t and r[3] == n]
+                    ch = [r[2] for r in rows_t]
+                    if ch and timers.get(t, hz) == hz and (t, ch[0]) not in channels and fits(rows_t[0]):
+                        chosen = (n, t, ch[0], rows_t[0])
                         break
                     if ch and timers.get(t, hz) == hz:
                         break   # Pwm::begin() would take this timer and its channel is taken: not this pin
@@ -199,7 +217,8 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                     raise SystemExit(f"pins: '{d['name']}' is locked to {pin_name(fixed)}, which is not usable for pwm "
                                      f"at {hz} Hz: " + (usable(fixed, d["name"], True) or "no free timer channel there"))
                 raise SystemExit(f"pins: no free timer channel for '{d['name']}' (pwm {hz} Hz) on {board.name}")
-            n, t, ch = chosen
+            n, t, ch, row = chosen
+            keep(row)
             timers[t] = hz
             channels.add((t, ch))
             take(i, d, n, f"TIM{t}_CH{ch}", detail=f"{hz} Hz, TIM{t} CH{ch}")

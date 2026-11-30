@@ -1,0 +1,18 @@
+# Board data for the WeAct STM32F401CCU6 "Black Pill" V1.2.
+# Source: stm32-base.org board page "STM32F401CCU6 WeAct Black Pill V1.2" (header order, LED on PC13 "sink",
+# 25 MHz HSE, 32.768 kHz LSE, USB D-/D+ on PA11/PA12). V1.2 has no user (KEY) button.
+board: blackpill_f401cc
+chip: stm32f401cc
+header:           # stm32-base.org, header 1 and header 2, pin 1 first; R = NRST, VB = VBAT
+  H1: [5V, GND, 3V3, PB10, PB2, PB1, PB0, PA7, PA6, PA5, PA4, PA3, PA2, PA1, PA0, NRST, PC15, PC14, PC13, VBAT]
+  H2: [PB12, PB13, PB14, PB15, PA8, PA9, PA10, PA11, PA12, PA15, PB3, PB4, PB5, PB6, PB7, PB8, PB9, 5V, GND, 3V3]
+onboard:
+  - {pin: PC13, part: led, active: low, name: LED}
+# Header pins the pin solver must not hand out (tools/pins_stm32.py); the console USART comes from families.json.
+taken:
+  PA11: USB D- (stm32-base.org board page)
+  PA12: USB D+ (stm32-base.org board page)
+  PC14: 32.768 kHz LSE crystal, OSC32_IN (stm32-base.org; pin function from the STM32F401xB/C datasheet pinout)
+  PC15: 32.768 kHz LSE crystal, OSC32_OUT (stm32-base.org; pin function from the STM32F401xB/C datasheet pinout)
+# PC13..PC15 sink at most 3 mA and must not source current (STM32F401xB/C datasheet, pin table note).
+weak_io: [PC13, PC14, PC15]

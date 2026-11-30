@@ -106,3 +106,23 @@ def test_af_table_timers_match_the_caps_table():   # D-040: one set of chip fact
     board = pins.load_board(BP)
     caps = {t["num"] for t in board.caps["timers"]}
     assert {r[1] for r in board.af["kTimCh"]} <= caps
+
+
+def test_f103_pins_of_one_peripheral_share_a_remap():   # AFIO remaps SPI1 as a group: PA5-PA7 or PB3-PB5
+    board = pins.load_board("bluepill_f103c8")
+    _, res = None, {a.name: a for a in pins.solve(board, [{"name": "clk", "role": "spi_clk", "gpio": "PB3"},
+                                                          {"name": "mosi", "role": "spi_mosi"}], wifi=False)}
+    assert pins.pin_name(board, res["mosi"].gpio) == "PB5"
+    with pytest.raises(SystemExit, match="not usable for spi_mosi"):
+        pins.solve(board, [{"name": "clk", "role": "spi_clk", "gpio": "PB3"}, {"name": "mosi", "role": "spi_mosi", "gpio": "PA7"}],
+                   wifi=False)
+
+
+@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "bluepill_f103c8", "blackpill_f401cc"])
+def test_more_stm32_boards_solve(name):
+    board = pins.load_board(name)
+    res = pins.solve(board, [{"name": "sda", "role": "i2c_sda"}, {"name": "scl", "role": "i2c_scl"},
+                             {"name": "led", "role": "output"}, {"name": "pot", "role": "adc"},
+                             {"name": "servo", "role": "pwm", "hz": 50}], wifi=False)
+    got = {pins.pin_name(board, a.gpio) for a in res}
+    assert len(got) == 5 and not got & {"PA11", "PA12", "PC14", "PC15"}

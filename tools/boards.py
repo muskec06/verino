@@ -5,7 +5,7 @@
   python tools/boards.py json [board...]  # header, labels and on-board parts as JSON
 
 Header entries, pin 1 first: an int is an ESP GPIO, "TX:21" is GPIO 21 printed as TX,
-"PA0" is an STM32 pin, anything else (GND, 3V3, 5V, EN, RST, NRST, VBAT) is a power or control pin.
+"PA0" is an STM32 pin, "D13:PA5" is PA5 printed as D13, anything else (GND, 3V3, 5V, EN, RST, NRST, VBAT) is a power or control pin.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CHIPDATA = ROOT / "chipdata"
-POWER = {"GND", "3V3", "5V", "EN", "RST", "NRST", "VBAT", "VIN"}
+POWER = {"GND", "3V3", "5V", "EN", "RST", "NRST", "VBAT", "VIN", "IOREF", "AREF", "NC"}
 PARTS = {"led", "button", "ws2812"}
 STM_PIN = re.compile(r"^P[A-K]\d{1,2}$")
 
@@ -33,6 +33,9 @@ def parse_pin(entry, esp: bool) -> dict:
         return {"label": label, "gpio": int(n)}
     if not esp and STM_PIN.match(s):
         return {"label": s, "pin": s}
+    if not esp and ":" in s and STM_PIN.match(s.split(":", 1)[1]):   # "D13:PA5": printed label, STM32 pin
+        label, pin = s.split(":", 1)
+        return {"label": label, "pin": pin}
     if s in POWER:
         return {"label": s, "power": s}
     raise ValueError(f"unknown header entry {entry!r}")
