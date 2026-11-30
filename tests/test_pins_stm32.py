@@ -163,5 +163,9 @@ def test_morpho_pins_come_after_the_arduino_header():
     assert pins.pin_name(board, pins.solve(board, [{"name": "x", "role": "output", "gpio": "PC10"}], wifi=False)[0].gpio) == "PC10"
     with pytest.raises(SystemExit, match="not usable"):   # twin: SWD stays with the ST-LINK
         pins.solve(board, [{"name": "x", "role": "output", "gpio": "PA13"}], wifi=False)
-    with pytest.raises(SystemExit, match="not on the nucleo_f411re header"):   # no morpho data there yet
-        pins.solve(pins.load_board("nucleo_f411re"), [{"name": "x", "role": "output", "gpio": "PC10"}], wifi=False)
+    for name in ("nucleo_f411re", "nucleo_f446re"):   # UM1724 Table 29: CN10 pin 18 is not connected there
+        b = pins.load_board(name)
+        names = {pins.pin_name(b, n) for n in b.extra}
+        assert "PC10" in names and "PB11" not in {pins.pin_name(b, n) for n in b.header}
+    with pytest.raises(SystemExit, match="not on the nucleo_g071rb header"):   # no morpho data there yet
+        pins.solve(pins.load_board("nucleo_g071rb"), [{"name": "x", "role": "output", "gpio": "PC10"}], wifi=False)

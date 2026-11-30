@@ -8,7 +8,7 @@ taken:
   PA2: ST-LINK virtual COM port, USART2 TX (Verino's console)
   PA3: ST-LINK virtual COM port, USART2 RX
   PC13: user button B1
-  PA13: SWDIO to the on-board ST-LINK (UM1724 Table 32 marks it)
+  PA13: SWDIO to the on-board ST-LINK (UM1724 Table 32 note 3; not for I/O unless the ST-LINK part is cut)
   PA14: SWCLK to the on-board ST-LINK
   PH0: OSC_IN (HSE oscillator pin)
   PH1: OSC_OUT

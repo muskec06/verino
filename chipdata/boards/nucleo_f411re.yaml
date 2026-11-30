@@ -1,13 +1,19 @@
 # Board data for the ST NUCLEO-F411RE (Nucleo-64, MB1136).
 # Source: ST UM1724 "STM32 Nucleo-64 boards", Table 16 (NUCLEO-F401RE and NUCLEO-F411RE) (Arduino connectors); ST's STM32CubeF4 BSP
 # (stm32f4xx_nucleo.c/.h) for LD2 and B1; the ST-LINK virtual COM port on USART2 PA2/PA3
-# (Zephyr's board page). The ST morpho connectors are not listed yet.
+# (Zephyr's board page). ST morpho connectors: UM1724 Table 29.
 board: nucleo_f411re
 chip: stm32f411re
 taken:
   PA2: ST-LINK virtual COM port, USART2 TX (Verino's console)
   PA3: ST-LINK virtual COM port, USART2 RX
   PC13: user button B1
+  PA13: SWDIO to the on-board ST-LINK (UM1724 Table 29 note 3; not for I/O unless the ST-LINK part is cut)
+  PA14: SWCLK to the on-board ST-LINK
+  PH0: OSC_IN (HSE oscillator pin)
+  PH1: OSC_OUT
+  PC14: OSC32_IN (LSE oscillator pin)
+  PC15: OSC32_OUT
 header:           # Arduino connectors, UM1724 (left: CN6 power, CN8 analog; right: CN5 then CN9, D15 first)
   # A4/A5 are PC1/PC0 or PB9/PB8 by solder bridges (UM1724 note 1); the default PC1/PC0 is listed
   LEFT: [NC, IOREF, NRST, 3V3, 5V, GND, GND, VIN, "A0:PA0", "A1:PA1", "A2:PA4", "A3:PB0", "A4:PC1", "A5:PC0"]
@@ -16,3 +22,8 @@ header:           # Arduino connectors, UM1724 (left: CN6 power, CN8 analog; rig
 onboard:          # ST's STM32CubeF4 Nucleo BSP: LED2 on PA5 (on when high), user button on PC13 (falling-edge EXTI: active low)
   - {pin: PA5, part: led, active: high, name: LD2}
   - {pin: PC13, part: button, active: low, name: B1}
+morpho:           # UM1724 Table 29 (F401RE, F411RE, F446RE), pin 1..38 of each connector ("-" = NC); A4/A5: PC1/PC0 by default
+  CN7: [PC10, PC11, PC12, PD2, VDD, E5V, BOOT0, GND, NC, NC, NC, IOREF, PA13, NRST, PA14, 3V3, PA15, 5V, GND,
+          GND, PB7, GND, PC13, VIN, PC14, NC, PC15, PA0, PH0, PA1, PH1, PA4, VBAT, PB0, PC2, PC1, PC3, PC0]
+  CN10: [PC9, PC8, PB8, PC6, PB9, PC5, AVDD, U5V, GND, NC, PA5, PA12, PA6, PA11, PA7, PB12, PB6, NC, PC7,
+          GND, PA9, PB2, PA8, PB1, PB10, PB15, PB4, PB14, PB5, PB13, PB3, AGND, PA10, PC4, PA2, NC, PA3, NC]
