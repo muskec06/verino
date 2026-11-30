@@ -1,0 +1,21 @@
+# Unchanged Adafruit MAX31855 library on a BlackPill (Renode), through Verino's Arduino layer (SPI bound to a vr::Spi bus).
+# Build first: pio run -e blackpill_f411ce
+board:
+  name: blackpill_f411ce-arduino-spi
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: tc, model: max31855, bus: spi1, cs: PA4, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 9s
+steps:
+  - expect: {uart: 'arduino_spi ready', within: 3s}
+  - expect: {uart: 'TC 123.25 C  internal 25.50 C', within: 2s}
+  - at: 3s
+    set: {tc: {thermocouple_c: -20.5, internal_c: 30.0}}
+  - expect: {uart: 'TC -20.50 C  internal 30.00 C', within: 2s}
+  - at: 6s
+    set: {tc: {fault: 4}}
+  - expect: {uart: 'fault 4', within: 2s}

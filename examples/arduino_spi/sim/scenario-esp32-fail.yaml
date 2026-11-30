@@ -1,0 +1,20 @@
+# Unchanged Adafruit MAX31855 library on an ESP32 (QEMU esp32), through Verino's Arduino layer (SPI bound to a vr::Spi bus).
+# Build first: pio run -e esp32dev
+# Negative twin: expects the wrong fault code; must fail at step 6.
+board:
+  name: esp32dev-arduino-spi-fail
+  engine: qemu
+  machine: esp32
+  parts:
+    - {name: tc, model: max31855, bus: spi3, cs: GPIO21, set: {thermocouple_c: 123.25, internal_c: 25.5}}
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 9s
+steps:
+  - expect: {uart: 'arduino_spi ready', within: 3s}
+  - expect: {uart: 'TC 123.25 C  internal 25.50 C', within: 2s}
+  - at: 3s
+    set: {tc: {thermocouple_c: -20.5, internal_c: 30.0}}
+  - expect: {uart: 'TC -20.50 C  internal 30.00 C', within: 2s}
+  - at: 6s
+    set: {tc: {fault: 4}}
+  - expect: {uart: 'fault 2', within: 2s}
