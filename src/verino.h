@@ -31,7 +31,9 @@ void delay_ms(uint32_t ms);
 void delay_us(uint32_t us);
 
 using PinId = uint8_t;  // STM32: port * 16 + pin; ESP32: GPIO number; native: any 0..255
-enum PinMode : uint8_t { Output, Input, InputPullup, InputPulldown };
+// OpenDrain: low() pulls the line low, high() lets it go (the internal pull-up and any external one hold it
+// high), read() returns the line. For shared lines such as 1-Wire, where set_mode() per bit is too slow.
+enum PinMode : uint8_t { Output, Input, InputPullup, InputPulldown, OpenDrain };
 enum class Err : uint8_t { Ok, Timeout, Nack, Busy, Invalid };
 
 namespace detail {

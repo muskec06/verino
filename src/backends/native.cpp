@@ -240,7 +240,7 @@ Err Pin::begin() {
   PinState& p = st().pins[id_];
   p.configured = true;
   p.mode = mode_;
-  p.level = mode_ == InputPullup;
+  p.level = mode_ == InputPullup || mode_ == OpenDrain;
   return Err::Ok;
 }
 void Pin::high() { st().pins[id_].level = true; }

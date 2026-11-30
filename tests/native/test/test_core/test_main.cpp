@@ -25,6 +25,18 @@ static void test_autobegin_starts_core_objects() {
   TEST_ASSERT_TRUE(btn.read());  // pull-up idles high
 }
 
+static void test_pin_open_drain_idles_released() {
+  native::reset();
+  vr::Pin wire{7, vr::OpenDrain};
+  TEST_ASSERT_TRUE(wire.begin() == vr::Err::Ok);
+  TEST_ASSERT_EQUAL(vr::OpenDrain, native::pin_mode(7));
+  TEST_ASSERT_TRUE(wire.read());   // released: the pull-up holds the line high
+  wire.low();
+  TEST_ASSERT_FALSE(wire.read());
+  wire.high();
+  TEST_ASSERT_TRUE(wire.read());
+}
+
 static void test_pin_output() {
   native::reset();
   led.begin();
@@ -186,6 +198,7 @@ int main() {
   RUN_TEST(test_log_warn_level);
   RUN_TEST(test_delay_advances_clock);
   RUN_TEST(test_begin_starts_all_and_names_failures);
+  RUN_TEST(test_pin_open_drain_idles_released);
   RUN_TEST(test_log_format);
   RUN_TEST(test_fatal_calls_handler);
   return UNITY_END();

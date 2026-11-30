@@ -81,13 +81,23 @@ Err Pin::begin() {
   if (id_ >= kGpioCount * 32u) return Err::Invalid;
   GPIO_Type* g = kGpio[id_ >> 5];
   const uint32_t bit = 1u << (id_ & 31u);
+  if (mode_ == OpenDrain) g->DR_CLEAR = bit;   // open drain by direction: output low or input (released)
   if (mode_ == Output) g->GDIR |= bit;
   else g->GDIR &= ~bit;
   return Err::Ok;
 }
-void Pin::high() { kGpio[id_ >> 5]->DR_SET = 1u << (id_ & 31u); }
-void Pin::low() { kGpio[id_ >> 5]->DR_CLEAR = 1u << (id_ & 31u); }
-void Pin::toggle() { kGpio[id_ >> 5]->DR_TOGGLE = 1u << (id_ & 31u); }
+void Pin::high() {
+  if (mode_ == OpenDrain) kGpio[id_ >> 5]->GDIR &= ~(1u << (id_ & 31u));   // release: the pull-up takes it
+  else kGpio[id_ >> 5]->DR_SET = 1u << (id_ & 31u);
+}
+void Pin::low() {
+  if (mode_ == OpenDrain) kGpio[id_ >> 5]->GDIR |= 1u << (id_ & 31u);       // DR is 0: drive low
+  else kGpio[id_ >> 5]->DR_CLEAR = 1u << (id_ & 31u);
+}
+void Pin::toggle() {
+  if (mode_ == OpenDrain) (kGpio[id_ >> 5]->GDIR & (1u << (id_ & 31u))) ? high() : low();
+  else kGpio[id_ >> 5]->DR_TOGGLE = 1u << (id_ & 31u);
+}
 bool Pin::read() const {
   GPIO_Type* g = kGpio[id_ >> 5];
   const uint32_t bit = 1u << (id_ & 31u);

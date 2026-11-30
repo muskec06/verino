@@ -402,8 +402,9 @@ void delay_us(uint32_t us) { uint32_t s = micros(); while (micros() - s < us) {}
 Err Pin::begin() {
   clock_on(id_);
   GPIO_InitTypeDef g{}; g.Pin = mask(id_);
-  g.Mode = mode_ == Output ? GPIO_MODE_OUTPUT_PP : GPIO_MODE_INPUT;
-  g.Pull = mode_ == InputPullup ? GPIO_PULLUP : mode_ == InputPulldown ? GPIO_PULLDOWN : GPIO_NOPULL;
+  g.Mode = mode_ == Output ? GPIO_MODE_OUTPUT_PP : mode_ == OpenDrain ? GPIO_MODE_OUTPUT_OD : GPIO_MODE_INPUT;
+  g.Pull = mode_ == InputPullup || mode_ == OpenDrain ? GPIO_PULLUP : mode_ == InputPulldown ? GPIO_PULLDOWN : GPIO_NOPULL;
+  if (mode_ == OpenDrain) high();   // released before the output stage is on
   g.Speed = GPIO_SPEED_FREQ_LOW;   // F1: speed 0 would leave an output in input mode (MODE bits)
   HAL_GPIO_Init(port(id_), &g);
   return Err::Ok;

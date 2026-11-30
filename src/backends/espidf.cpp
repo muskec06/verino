@@ -125,8 +125,9 @@ NoIrq::~NoIrq() { portEXIT_CRITICAL_SAFE(&g_irq_mux); }
 Err Pin::begin() {
   gpio_config_t c{};
   c.pin_bit_mask = 1ull << id_;
-  c.mode = mode_ == Output ? GPIO_MODE_INPUT_OUTPUT : GPIO_MODE_INPUT;
-  c.pull_up_en = mode_ == InputPullup ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
+  c.mode = mode_ == Output ? GPIO_MODE_INPUT_OUTPUT : mode_ == OpenDrain ? GPIO_MODE_INPUT_OUTPUT_OD : GPIO_MODE_INPUT;
+  c.pull_up_en = mode_ == InputPullup || mode_ == OpenDrain ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
+  if (mode_ == OpenDrain) high();   // released before the driver is enabled: no glitch low on the line
   c.pull_down_en = mode_ == InputPulldown ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
   return gpio_config(&c) == ESP_OK ? Err::Ok : Err::Invalid;
 }
