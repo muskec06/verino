@@ -301,3 +301,18 @@ def test_sim_board_for_simora(tmp_path):
     f.write_text(yaml.safe_dump(brief))
     with pytest.raises(SystemExit, match="simulates esp32"):
         pins.main(["sim-board", str(f), "--out", str(tmp_path / "x.yaml")])
+
+
+@pytest.mark.parametrize("module, off_pads, reserved", [
+    ("esp32-c3-mini-1", {11}, {12, 17}),               # GPIO11 is not on a pad; in-package flash
+    ("esp32-c3-wroom-02", {11, 12, 17}, set()),       # the module's flash uses the chip's SPI pins
+    ("esp32-s3-wroom-1-n8r8", {26, 32}, {35, 37}),    # flash pins not on pads; octal PSRAM on IO35..37
+])
+def test_modules_only_hand_out_their_pads(module, off_pads, reserved):
+    board = pins.load_board(module)
+    for n in off_pads | reserved:
+        assert n in board.blocked
+    res = pins.solve(board, [{"name": f"o{i}", "role": "output"} for i in range(6)], wifi=False)
+    assert not {a.gpio for a in res} & set(board.blocked)
+    with pytest.raises(SystemExit, match="not usable"):
+        pins.solve(board, [{"name": "x", "role": "output", "gpio": min(off_pads)}], wifi=False)

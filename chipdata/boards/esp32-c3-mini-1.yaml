@@ -1,0 +1,15 @@
+# Board data for a bare module on the user's own PCB (no LEDs, no buttons, no USB-to-UART bridge).
+# Source: ESP32-C3-MINI-1 & MINI-1U datasheet (Espressif), Table 3-1 "Pin Definitions"; strapping pins Table 4-1.
+board: esp32-c3-mini-1
+chip: esp32c3
+soc: ESP32-C3FH4         # in-package flash (datasheet: N4 variants use ESP32-C3FH4) -> GPIO12..17 reserved
+module: true             # only the pads below are reachable
+taken:
+  21: console U0TXD (Verino's log)
+  20: console U0RXD (Verino's log)
+ports:
+  spi: [2]
+  uart: [1]
+header:           # Table 3-1 in pin order, NC pads and the ground pads 36..53 left out; two rows for drawing only
+  A: [GND, 3V3, 2, 3, EN, GND, 0, 1, GND, 10, 4, 5]
+  B: [6, 7, 8, 9, 18, 19, "RX:20", "TX:21", GND]

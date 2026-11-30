@@ -122,6 +122,12 @@ def load_board(name: str):
         blocked[int(n)] = f"{why} (module)"
     for n, why in (b.get("taken") or {}).items():
         blocked[int(n)] = str(why)
+    if b.get("module"):   # a bare module: only the GPIOs on its pads can be wired
+        pads = {int(str(e).split(":")[-1]) for row in (b.get("header") or {}).values() for e in row
+                if str(e).split(":")[-1].isdigit()}
+        for n in chip["gpio"]:
+            if int(n) not in pads:
+                blocked.setdefault(int(n), "not on the module's pads")
     ports = {k: list(b.get("ports", {}).get(k.lower(), v)) for k, v in DEFAULT_PORTS.items()}
     spi_names = chip.get("peripheral", {}).get("SPI", {}).get("subname", ["SPI", "SPI2", "SPI3"])
     cfile = CHIPDATA / "caps" / f"{b['chip']}.json"

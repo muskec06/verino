@@ -1,11 +1,11 @@
 # Board data that the chip data (chipdata/espressif, from esp-gpio-tool) cannot know.
-# Source: ESP32-S3-DevKitC-1 user guide (Espressif), module ESP32-S3-WROOM-1-N8R8.
+# Source: ESP32-S3-DevKitC-1 user guide (Espressif, esp-dev-kits), module ESP32-S3-WROOM-1-N8R8; board v1.1.
 board: esp32-s3-devkitc-1
 chip: esp32s3
 soc: ESP32-S3R8          # octal PSRAM inside the module -> GPIO33..37 reserved by the chip data
 module_reserved: {26: flash, 27: flash, 28: flash, 29: flash, 30: flash, 31: flash, 32: flash}
 taken:
-  48: on-board RGB LED (WS2812)
+  38: on-board RGB LED (WS2812) on v1.1 (the initial version uses GPIO48)
   43: console U0TXD
   44: console U0RXD
   19: USB D-
@@ -16,3 +16,8 @@ prefer:
 ports:            # bus ports tried in order (ESP-IDF numbering)
   spi: [2, 3]     # FSPI (SPI2_HOST): CLK 12, D 11, Q 13; SPI3 goes through the GPIO matrix
   uart: [1, 2]    # UART1 on 17/18 (IO_MUX); UART2 through the matrix
+header:           # user guide, "Header Block" J1 and J3, pin 1 first ("G" printed as GND)
+  J1: [3V3, 3V3, RST, 4, 5, 6, 7, 15, 16, 17, 18, 8, 3, 46, 9, 10, 11, 12, 13, 14, 5V, GND]
+  J3: [GND, "TX:43", "RX:44", 1, 2, 42, 41, 40, 39, 38, 37, 36, 35, 0, 45, 48, 47, 21, 20, 19, GND, GND]
+onboard:          # user guide, "Description of Components" (the BOOT button's GPIO is not stated there)
+  - {pin: 38, part: ws2812, name: RGB LED}
