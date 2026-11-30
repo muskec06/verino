@@ -177,6 +177,9 @@ vr::Pwm* pwm_for(uint8_t pin) {
 }
 uint8_t g_tone_pin = 0xFF;
 uint32_t g_tone_end = 0;   // millis() when the tone stops; 0: plays until noTone
+// Set by tone(): delay(), millis() and yield() poll through it, so a sketch without tone() links no Pwm code
+// (on the STM32 the timer table alone is 1.6 KB of RAM).
+void (*g_tone_off)(uint8_t) = nullptr;
 }  // namespace
 void tone(uint8_t pin, unsigned int frequency, unsigned long duration) {
   if (frequency == 0) { noTone(pin); return; }
@@ -188,6 +191,7 @@ void tone(uint8_t pin, unsigned int frequency, unsigned long duration) {
   }
   p->set_duty_permille(500);
   g_tone_pin = pin;
+  g_tone_off = noTone;
   g_tone_end = duration ? (vr::millis() + uint32_t(duration)) | 1u : 0;   // | 1: never 0 when set
 }
 void noTone(uint8_t pin) {
@@ -196,7 +200,7 @@ void noTone(uint8_t pin) {
   if (pin == g_tone_pin) { g_tone_pin = 0xFF; g_tone_end = 0; }
 }
 void vr_arduino_tone_poll() {
-  if (g_tone_end && int32_t(vr::millis() - g_tone_end) >= 0) noTone(g_tone_pin);
+  if (g_tone_end && int32_t(vr::millis() - g_tone_end) >= 0) g_tone_off(g_tone_pin);
 }
 
 volatile uint32_t* vr_arduino_port_out(uint8_t port) {
