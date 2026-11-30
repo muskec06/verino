@@ -102,9 +102,10 @@ def test_sim_promotes_from_simora_report(tmp_path):
     repo, proj = _repo(tmp_path), Path(__file__).resolve().parents[1] / "examples" / "weather"
     r = _simora_report(tmp_path)
     assert hwcheck.promote_sim(proj, [r], repo, ["bme280"]) == ["bme280"]
-    hwcheck.promote_sim(proj, [r], repo, ["bme280"])   # twice: one entry
+    hwcheck.promote_sim(proj, [_simora_report(tmp_path, "r2.json", models={"bme280": "2"})], repo, ["bme280"])
     v = json.loads((repo / "drivers" / "bme280" / "library.json").read_text())["verino"]
     assert v["level"] == "sim" and len(v["sim"]) == 1 and v["sim"][0]["engine"] == "Renode"
+    assert v["sim"][0]["models"] == {"bme280": "2"}   # the newer run of the same scenario replaces the record
     assert json.loads((repo / "drivers" / "ssd1306" / "library.json").read_text())["verino"]["level"] == "build"
     for only in ([], ["lis3dh"]):
         with pytest.raises(SystemExit, match="--driver"):

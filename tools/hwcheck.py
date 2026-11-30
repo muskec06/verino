@@ -258,9 +258,12 @@ def promote_sim(project: Path, reports: list[Path], drivers_repo: Path, only: li
         if order.index(v.get("level", "ported")) < order.index("sim"):
             v["level"] = "sim"
         have = v.setdefault("sim", [])
-        for e in entries:
-            if not any({k: x.get(k) for k in ("engine", "board", "scenario", "simora")} ==
-                       {k: e[k] for k in ("engine", "board", "scenario", "simora")} for x in have):
+        key = ("engine", "board", "scenario", "simora")
+        for e in entries:   # a newer run of the same scenario replaces the record (model versions, date, commit)
+            same = [i for i, x in enumerate(have) if all(x.get(k) == e[k] for k in key)]
+            if same:
+                have[same[0]] = e
+            else:
                 have.append(e)
         f.write_text(json.dumps(m, indent=2) + "\n")
         done.append(d)
