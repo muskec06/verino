@@ -1,0 +1,24 @@
+# Negative twin: expects a command the broker never sends; must fail at step 6.
+# S2-08 / Verino D-052: the MQTT example on a Nucleo-F767ZI (STM32F767, Renode) with a W5500 on SPI1: DHCP, then
+# vr::net::Mqtt to the runner's broker at 10.0.2.100:1883 through the W5500 model. Same steps as the ESP32
+# scenario. Build first: pio run -e nucleo_f767zi
+board:
+  name: nucleo-f767zi-net-mqtt
+  engine: renode
+  platform: simora:stm32f767.repl
+  uart: usart3
+  systick_hz: 216000000
+  parts:
+    - {name: eth, model: w5500, bus: spi1, cs: PA4}
+services:
+  mqtt: {}
+firmware: ../.pio/build/nucleo_f767zi/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 3s}
+  - expect: {uart: 'MQTT connected', within: 1s, new: false}
+  - expect: {mqtt: {topic: verino/demo/status, payload: '^online$'}, within: 1s, new: false}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^1$'}, within: 3s, new: false}
+  - send: {mqtt: {topic: verino/demo/cmd, payload: led on}}
+  - expect: {uart: 'MQTT cmd led off', within: 1s}
+  - expect: {mqtt: {topic: 'verino/demo/#', payload: '^3$'}, within: 5s}

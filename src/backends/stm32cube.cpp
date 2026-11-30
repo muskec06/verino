@@ -19,14 +19,15 @@
 #include "verino_can.h"
 
 // Console for vr::log: VR_LOG_UART_PORT from the board table (USART1 on PA9/PA10, USART2 on
-// PA2/PA3 for the Nucleo ST-Link VCP, USART6 on PA11/PA12); -DVR_LOG_UART_PORT=n overrides.
+// PA2/PA3 for the Nucleo ST-Link VCP, USART3 on PD8/PD9 for the Nucleo-144 VCP, USART6 on PA11/PA12);
+// -DVR_LOG_UART_PORT=n overrides.
 
 extern "C" void SysTick_Handler(void) { HAL_IncTick(); }
 
 #if defined(STM32G0) || defined(STM32F1) || defined(STM32L4)
 #define VR_STM32_CHANNEL_DMA 1   // channel DMA (F1 fixed, L4 CSELR, G0 DMAMUX) in place of F4 streams
 #endif
-#if defined(STM32G0) || defined(STM32L4)
+#if defined(STM32G0) || defined(STM32L4) || defined(STM32F7)
 #define VR_STM32_V2_IP 1    // I2C with TIMINGR, USART with ISR/RDR/ICR, SPI with a FIFO
 #endif
 #if defined(USART_ISR_RXNE_RXFNE)
@@ -295,6 +296,13 @@ USART_TypeDef* uart_regs(uint8_t n) {
 constexpr int kUartSlots = 3;   // USART1..3
 int uart_slot(uint8_t n) { return n >= 1 && n <= 3 ? n - 1 : -1; }
 USART_TypeDef* uart_regs(uint8_t n) { return n == 1 ? USART1 : n == 2 ? USART2 : n == 3 ? USART3 : nullptr; }
+#elif defined(STM32F7)
+constexpr int kUartSlots = 8;   // USART1..3, UART4, UART5, USART6, UART7, UART8 (RM0410)
+int uart_slot(uint8_t n) { return n >= 1 && n <= 8 ? n - 1 : -1; }
+USART_TypeDef* uart_regs(uint8_t n) {
+  static USART_TypeDef* const kRegs[] = {USART1, USART2, USART3, UART4, UART5, USART6, UART7, UART8};
+  return n >= 1 && n <= 8 ? kRegs[n - 1] : nullptr;
+}
 #else
 constexpr int kUartSlots = 3;   // USART1, 2, 6
 int uart_slot(uint8_t n) { return n == 1 ? 0 : n == 2 ? 1 : n == 6 ? 2 : -1; }
@@ -326,10 +334,14 @@ Err uart_open(uint8_t n, PinId tx, PinId rx, uint32_t baud) {
 #if defined(USART6)
   if (n == 6) __HAL_RCC_USART6_CLK_ENABLE();
 #endif
-#if defined(STM32L4) && defined(UART4)
+#if (defined(STM32L4) || defined(STM32F7)) && defined(UART4)
   if (n == 4) __HAL_RCC_UART4_CLK_ENABLE();
 #endif
-#if defined(STM32L4) && defined(UART5)
+#if defined(STM32F7)
+  if (n == 7) __HAL_RCC_UART7_CLK_ENABLE();
+  if (n == 8) __HAL_RCC_UART8_CLK_ENABLE();
+#endif
+#if (defined(STM32L4) || defined(STM32F7)) && defined(UART5)
   if (n == 5) __HAL_RCC_UART5_CLK_ENABLE();
 #endif
   if (!route(3, n, 0, tx, false) || !route(3, n, 1, rx, false)) return Err::Invalid;
@@ -373,8 +385,8 @@ void uart_irq(int s) {
 
 __attribute__((always_inline)) inline void log_write(const char* s, size_t n) {   // one copy per caller: vlog, log_raw
   constexpr uint8_t kPort = VR_LOG_UART_PORT;
-  constexpr PinId tx = kPort == 2 ? pa(2) : kPort == 6 ? pa(11) : pa(9);
-  constexpr PinId rx = kPort == 2 ? pa(3) : kPort == 6 ? pa(12) : pa(10);
+  constexpr PinId tx = kPort == 2 ? pa(2) : kPort == 6 ? pa(11) : kPort == 3 ? PinId(3 * 16 + 8) : pa(9);   // USART3: PD8
+  constexpr PinId rx = kPort == 2 ? pa(3) : kPort == 6 ? pa(12) : kPort == 3 ? PinId(3 * 16 + 9) : pa(10);  // PD9
   (void)rx;  // the console only transmits
   if (uart_open(kPort, tx, kNoPin, 115200) != Err::Ok) return;
   HAL_UART_Transmit(&g_uart[uart_slot(kPort)], (uint8_t*)s, uint16_t(n), 100);
@@ -1571,6 +1583,10 @@ Err Uart::begin() {
   IRQn_Type irq = kIrq[s];
 #elif defined(STM32F1)
   IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : USART3_IRQn;
+#elif defined(STM32F7)
+  static const IRQn_Type kIrq[] = {USART1_IRQn, USART2_IRQn, USART3_IRQn, UART4_IRQn,
+                                   UART5_IRQn,  USART6_IRQn, UART7_IRQn,  UART8_IRQn};
+  IRQn_Type irq = kIrq[s];
 #else
   IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : USART6_IRQn;
 #endif
@@ -1750,6 +1766,48 @@ void system_init() {
   c.APB1CLKDivider = RCC_HCLK_DIV2;
   c.APB2CLKDivider = RCC_HCLK_DIV1;
   HAL_RCC_ClockConfig(&c, FLASH_LATENCY_2);
+}
+#elif defined(STM32F7)
+void system_init() {
+  // RM0410: 216 MHz needs voltage scale 1 with over-drive and 7 flash wait states (2.7-3.6 V); APB1 at most
+  // 54 MHz, APB2 at most 108 MHz. PLL input 1 MHz from the board crystal or the 16 MHz HSI, VCO 432 MHz.
+  // The instruction cache is on; the data cache stays off (DMA buffers would need cache maintenance).
+  SCB_EnableICache();
+  HAL_Init();
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+  static_assert(VR_SYSCLK_HZ == 216000000u, "clock tree below is for 216 MHz");
+  RCC_OscInitTypeDef o{};
+  o.PLL.PLLState = RCC_PLL_ON;
+  o.PLL.PLLN = 432;
+  o.PLL.PLLP = RCC_PLLP_DIV2;
+  o.PLL.PLLQ = 9;   // 48 MHz (USB, SDMMC), not used yet
+  o.PLL.PLLR = 2;
+  bool ok = false;
+  if (VR_HSE_HZ) {
+    o.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+    o.HSEState = RCC_HSE_ON;
+    o.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+    o.PLL.PLLM = VR_HSE_HZ / 1000000u;
+    ok = HAL_RCC_OscConfig(&o) == HAL_OK;
+  }
+  if (!ok) {
+    o.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+    o.HSEState = RCC_HSE_OFF;
+    o.HSIState = RCC_HSI_ON;
+    o.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+    o.PLL.PLLSource = RCC_PLLSOURCE_HSI;
+    o.PLL.PLLM = 16;
+    ok = HAL_RCC_OscConfig(&o) == HAL_OK;
+  }
+  if (!ok || HAL_PWREx_EnableOverDrive() != HAL_OK) return;   // stays on HSI 16 MHz
+  RCC_ClkInitTypeDef c{};
+  c.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+  c.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+  c.AHBCLKDivider = RCC_SYSCLK_DIV1;
+  c.APB1CLKDivider = RCC_HCLK_DIV4;   // 54 MHz
+  c.APB2CLKDivider = RCC_HCLK_DIV2;   // 108 MHz
+  HAL_RCC_ClockConfig(&c, FLASH_LATENCY_7);
 }
 #else
 void system_init() {
@@ -2039,7 +2097,14 @@ void EXTI9_5_IRQHandler(void) { for (uint8_t n = 5; n <= 9; ++n) exti(n); }
 void EXTI15_10_IRQHandler(void) { for (uint8_t n = 10; n <= 15; ++n) exti(n); }
 void USART1_IRQHandler(void) { verino::detail_irq::uart(0); }
 void USART2_IRQHandler(void) { verino::detail_irq::uart(1); }
-#if defined(STM32F1) || (defined(STM32L4) && defined(USART3))
+#if defined(STM32F7)
+void USART3_IRQHandler(void) { verino::detail_irq::uart(2); }
+void UART4_IRQHandler(void) { verino::detail_irq::uart(3); }
+void UART5_IRQHandler(void) { verino::detail_irq::uart(4); }
+void USART6_IRQHandler(void) { verino::detail_irq::uart(5); }
+void UART7_IRQHandler(void) { verino::detail_irq::uart(6); }
+void UART8_IRQHandler(void) { verino::detail_irq::uart(7); }
+#elif defined(STM32F1) || (defined(STM32L4) && defined(USART3))
 void USART3_IRQHandler(void) { verino::detail_irq::uart(2); }
 #elif defined(USART6)
 void USART6_IRQHandler(void) { verino::detail_irq::uart(2); }
