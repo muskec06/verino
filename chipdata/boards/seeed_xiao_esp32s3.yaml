@@ -11,6 +11,8 @@ taken:
   19: USB D- (native USB, the board's only USB port)
   20: USB D+
   21: user LED (on the board, no pad)
+  43: console U0TXD (Verino's log; D6)
+  44: console U0RXD (Verino's log; D7)
 labels:           # silkscreen label -> GPIO (wiki pin map, pins_arduino.h)
   D0: 1
   D1: 2

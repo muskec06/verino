@@ -9,6 +9,8 @@ taken:
   18: USB D-
   19: USB D+
   11: VDD_SPI by default (a GPIO only after an eFuse burn)
+  21: console U0TXD (Verino's log; D6)
+  20: console U0RXD (Verino's log; D7)
 labels:           # silkscreen label -> GPIO (wiki pin map)
   D0: 2
   D1: 3
