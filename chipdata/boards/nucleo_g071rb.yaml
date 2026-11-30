@@ -1,0 +1,17 @@
+# Board data for the ST NUCLEO-G071RB (Nucleo-64, MB1360).
+# Source: Zephyr boards/st/nucleo_g071rb/arduino_r3_connector.dtsi (Arduino connectors) and nucleo_g071rb.dts
+# (LD4 on PA5 active high, user button on PC13 active low, console USART2 on the ST-LINK VCP PA2/PA3).
+# The Arduino D0/D1 pins are PC5/PC4 on this board, not the VCP. The ST morpho connectors are not listed yet.
+board: nucleo_g071rb
+chip: stm32g071rb
+taken:
+  PA2: ST-LINK virtual COM port, USART2 TX (Verino's console)
+  PA3: ST-LINK virtual COM port, USART2 RX
+  PC13: user button B1
+header:           # Arduino connectors (left: power, analog; right: D15 first), positions as on the other Nucleo-64 boards
+  LEFT: [NC, IOREF, NRST, 3V3, 5V, GND, GND, VIN, "A0:PA0", "A1:PA1", "A2:PA4", "A3:PB1", "A4:PB11", "A5:PB12"]
+  RIGHT: ["D15:PB8", "D14:PB9", AREF, GND, "D13:PA5", "D12:PA6", "D11:PA7", "D10:PB0", "D9:PC7", "D8:PA9",
+          "D7:PA8", "D6:PB14", "D5:PB4", "D4:PB5", "D3:PB3", "D2:PA10", "D1:PC4", "D0:PC5"]
+onboard:          # Zephyr nucleo_g071rb.dts: "User LD4" on PA5 (active high), "User" button on PC13 (active low)
+  - {pin: PA5, part: led, active: high, name: LD4}
+  - {pin: PC13, part: button, active: low, name: B1}

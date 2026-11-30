@@ -118,7 +118,7 @@ def test_f103_pins_of_one_peripheral_share_a_remap():   # AFIO remaps SPI1 as a 
                    wifi=False)
 
 
-@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "bluepill_f103c8", "blackpill_f401cc"])
+@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "nucleo_f446re", "nucleo_g071rb", "bluepill_f103c8", "blackpill_f401cc"])
 def test_more_stm32_boards_solve(name):
     board = pins.load_board(name)
     res = pins.solve(board, [{"name": "sda", "role": "i2c_sda"}, {"name": "scl", "role": "i2c_scl"},
