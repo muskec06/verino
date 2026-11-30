@@ -1,0 +1,12 @@
+# Live session (Simora S3-02): the analog example on a BlackPill, no steps. Turn the pot on PA1 from the page;
+# watch the LED (PB10, 1 kHz) and servo (PB6, 50 Hz) PWM, and capture them with the logic analyzer.
+# python -m simora serve <this file> --watch PB10,PB6
+board:
+  name: blackpill-analog
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000             # Verino runs the F411 at 100 MHz
+  timer_hz: 100000000     # Verino's F411 setup: SYSCLK 100 MHz, every timer clocked at 100 MHz
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+live: true
