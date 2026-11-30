@@ -307,6 +307,8 @@ def test_sim_board_for_simora(tmp_path):
     ("esp32-c3-mini-1", {11}, {12, 17}),               # GPIO11 is not on a pad; in-package flash
     ("esp32-c3-wroom-02", {11, 12, 17}, set()),       # the module's flash uses the chip's SPI pins
     ("esp32-s3-wroom-1-n8r8", {26, 32}, {35, 37}),    # flash pins not on pads; octal PSRAM on IO35..37
+    ("esp32-s3-wroom-1-n8", {26, 32}, set()),         # no PSRAM
+    ("esp32-s3-wroom-1-n8r2", {26, 32}, set()),       # quad PSRAM
 ])
 def test_modules_only_hand_out_their_pads(module, off_pads, reserved):
     board = pins.load_board(module)
@@ -316,3 +318,12 @@ def test_modules_only_hand_out_their_pads(module, off_pads, reserved):
     assert not {a.gpio for a in res} & set(board.blocked)
     with pytest.raises(SystemExit, match="not usable"):
         pins.solve(board, [{"name": "x", "role": "output", "gpio": min(off_pads)}], wifi=False)
+
+
+@pytest.mark.parametrize("module", ["esp32-s3-wroom-1-n8", "esp32-s3-wroom-1-n8r2"])
+def test_wroom1_without_octal_psram_hands_out_io35_to_37(module):
+    board = pins.load_board(module)
+    res = pins.solve(board, [{"name": f"p{n}", "role": "output", "gpio": n} for n in (35, 36, 37)], wifi=False)
+    assert {a.gpio for a in res} == {35, 36, 37}
+    with pytest.raises(SystemExit, match="not usable"):   # twin: the octal PSRAM module refuses them
+        pins.solve(pins.load_board("esp32-s3-wroom-1-n8r8"), [{"name": "p", "role": "output", "gpio": 35}], wifi=False)

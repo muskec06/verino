@@ -1,0 +1,17 @@
+# Board data for a bare module on the user's own PCB (no LEDs, no buttons, no USB-to-UART bridge).
+# Source: ESP32-S3-WROOM-1 & WROOM-1U datasheet (Espressif), Table 3-1 "Pin Definitions"; on Octal SPI PSRAM
+# variants (N8R8, N16R8) IO35..37 are connected to the PSRAM and not available; strapping pins Table 4-1.
+# This file: quad SPI PSRAM (N4R2, N8R2, N16R2): IO35..37 are free pads (only octal PSRAM takes them).
+board: esp32-s3-wroom-1-n8r2
+chip: esp32s3
+soc: ESP32-S3R2          # quad PSRAM: GPIO26, 28..32 reserved by the chip data (not pads)
+module: true             # only the pads below are reachable
+taken:
+  43: console U0TXD (Verino's log)
+  44: console U0RXD (Verino's log)
+ports:
+  spi: [2, 3]
+  uart: [1, 2]
+header:           # Table 3-1, pin 1 first (pin 41 is the ground pad); two rows for drawing only
+  A: [GND, 3V3, EN, 4, 5, 6, 7, 15, 16, 17, 18, 8, 19, 20, 3, 46, 9, 10, 11, 12]
+  B: [13, 14, 21, 47, 48, 45, 0, 35, 36, 37, 38, 39, 40, 41, 42, "RX:44", "TX:43", 2, 1, GND]
