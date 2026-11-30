@@ -1,0 +1,23 @@
+# Negative twin of scenario-link.yaml: the link never goes down, so "NET lost" must not come (fails at step 3).
+# Link loss (S1-10): the network goes away at 4 s and comes back at 6 s, like an access point that is
+# switched off and on. vr::net reports it at once (on_change), and the app's requests resume.
+board:
+  name: esp32c3-net-http
+  engine: qemu
+  machine: esp32c3
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /hello, body: "hello from the host\n"}
+firmware: ../.pio/build/esp32c3_sim/firmware.elf
+timeout: 30s
+steps:
+  - expect: {uart: 'NET http 200 hello from the host', within: 6s}
+  - at: 4s
+    link: up   # wrong on purpose: no loss, must fail
+  - expect: {uart: 'NET lost', within: 2s}
+  - at: 6s
+    link: up
+  - expect: {uart: 'NET back', within: 8s}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 15s}   # one attempt may fail right after the link returns; the app retries every 5 s
