@@ -11,6 +11,7 @@ steps:
   - analog: {GPIO34: 1.65}
   - expect: {uart: 'pot: 1732 / 4095  1311 mV  led 422 per mille', within: 3s}   # 1.65 V of 3.9 V; read_mv() assumes 3.1 V
   - expect: {pwm: {pin: GPIO2, duty: [41.7, 42.7], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
+  - expect: {pwm: {pin: GPIO18, duty: [6.8, 7.4], hz: [49.5, 50.5]}, within: 500ms}  # servo: 1.42 ms of 20 ms (REF_TICK timer)
   - at: 4s
     analog: {GPIO34: 3.3}
   - expect: {uart: 'pot: 3465 / 4095  2623 mV  led 846 per mille', within: 1s}
