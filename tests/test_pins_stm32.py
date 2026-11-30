@@ -118,7 +118,7 @@ def test_f103_pins_of_one_peripheral_share_a_remap():   # AFIO remaps SPI1 as a 
                    wifi=False)
 
 
-@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "nucleo_f446re", "nucleo_g071rb", "bluepill_f103c8", "blackpill_f401cc"])
+@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "nucleo_f446re", "nucleo_g071rb", "nucleo_l432kc", "bluepill_f103c8", "blackpill_f401cc"])
 def test_more_stm32_boards_solve(name):
     board = pins.load_board(name)
     res = pins.solve(board, [{"name": "sda", "role": "i2c_sda"}, {"name": "scl", "role": "i2c_scl"},
@@ -126,3 +126,27 @@ def test_more_stm32_boards_solve(name):
                              {"name": "servo", "role": "pwm", "hz": 50}], wifi=False)
     got = {pins.pin_name(board, a.gpio) for a in res}
     assert len(got) == 5 and not got & {"PA11", "PA12", "PC14", "PC15"}
+
+
+def test_nucleo32_console_leaves_a2_free():
+    # UM1956: the Nucleo-32 VCP RX is PA15, so PA3 (A2) is a normal header pin there
+    board = pins.load_board("nucleo_l432kc")
+    res = pins.solve(board, [{"name": f"a{i}", "role": "adc"} for i in range(7)], wifi=False)
+    got = {pins.pin_name(board, a.gpio) for a in res}
+    assert "PA3" in got and not got & {"PA2", "PA15"}
+
+
+def test_nucleo32_bridged_pins_are_one_signal():
+    # UM1956 SB16/SB18 may tie D5/D4 (PB6/PB7) to A5/A4 (PA6/PA5): taking one leaves the other alone
+    board = pins.load_board("nucleo_l432kc")
+    res = {a.name: a for a in pins.solve(board, [{"name": "sda", "role": "i2c_sda", "gpio": "PB7"},
+                                                 {"name": "scl", "role": "i2c_scl", "gpio": "PB6"},
+                                                 {"name": "a", "role": "adc"}, {"name": "b", "role": "adc"},
+                                                 {"name": "c", "role": "adc"}, {"name": "d", "role": "adc"},
+                                                 {"name": "e", "role": "adc"}], wifi=False)}
+    assert not {"PA5", "PA6"} & {pins.pin_name(board, a.gpio) for a in res.values()}
+    assert any("bridged to PA5" in n for n in res["sda"].notes)
+    with pytest.raises(SystemExit, match="may be bridged to PB7"):
+        pins.solve(board, [{"name": "sda", "role": "i2c_sda", "gpio": "PB7"}, {"name": "scl", "role": "i2c_scl", "gpio": "PB6"},
+                           {"name": "x", "role": "adc", "gpio": "PA5"}],
+                   wifi=False)

@@ -60,6 +60,7 @@ class Stm32Board:
     blocked: dict[int, str]          # pin -> why the solver does not hand it out
     onboard: dict[int, str]          # pin -> on-board part (given only on request)
     weak: set[int]                   # pins that may not source current
+    joined: dict[int, int] = field(default_factory=dict)   # pin -> pin a solder bridge may tie it to
     af: dict[str, list[tuple[int, int, int, int, int]]] = field(default_factory=dict)   # table -> (kind, num, slot, pin, af)
     caps: dict = field(default_factory=dict)                                        # chipdata/caps/<chip>.json
 
@@ -93,12 +94,16 @@ def load_board(name: str, b: dict) -> Stm32Board:
               if re.fullmatch(r"P[A-K]\d{1,2}", str(p).split(":")[-1])]
     blocked = {pin_id(p): str(why) for p, why in (b.get("taken") or {}).items()}
     log = json.loads((CHIPDATA / "families.json").read_text())["stm32"]["boards"].get(name, {}).get("log_uart", 1)
-    for p in LOG_UART_PINS.get(log, ()):
+    # a board may name its console pins itself: the Nucleo-32 VCP is PA2/PA15, so PA3 stays free as A2
+    for p in b.get("console_pins") or LOG_UART_PINS.get(log, ()):
         blocked.setdefault(pin_id(p), f"USART{log} console (vr::log)")
     onboard = {pin_id(d["pin"]): f"on-board {d.get('name', d['part'])}" for d in b.get("onboard") or []}
     cfile = CHIPDATA / "caps" / f"{b['chip']}.json"
+    joined = {}
+    for a, c in b.get("may_be_joined") or []:   # e.g. Nucleo-32 SB16/SB18: one signal, so one part
+        joined[pin_id(a)], joined[pin_id(c)] = pin_id(c), pin_id(a)
     return Stm32Board(name, b["chip"], family, header, blocked, onboard, {pin_id(p) for p in b.get("weak_io") or []},
-                      load_af(family), json.loads(cfile.read_text()) if cfile.exists() else {})
+                      joined, load_af(family), json.loads(cfile.read_text()) if cfile.exists() else {})
 
 
 def _abilities(board: Stm32Board, n: int) -> int:
@@ -124,6 +129,8 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
     def usable(n: int, name: str, fixed: bool) -> str | None:
         if n in used:
             return f"already {used[n]}"
+        if board.joined.get(n) in used:
+            return f"may be bridged to {pin_name(board.joined[n])} ({used[board.joined[n]]})"
         if n in board.blocked:
             return board.blocked[n]
         if n not in board.header:
@@ -139,6 +146,8 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
             a.notes.append(f"{pin_name(n)} sinks at most 3 mA and must not source current (datasheet)")
         if n in board.onboard:
             a.notes.append(f"{pin_name(n)} is the {board.onboard[n]}")
+        if n in board.joined:
+            a.notes.append(f"{pin_name(n)} may be bridged to {pin_name(board.joined[n])} on the board: leave that pin unused")
         out[i] = a
 
     def fixed_of(d: dict) -> int | None:

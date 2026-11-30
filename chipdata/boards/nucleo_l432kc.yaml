@@ -1,0 +1,22 @@
+# Board data for the ST NUCLEO-L432KC (Nucleo-32, MB1180).
+# Source: ST UM1956 "STM32 Nucleo-32 boards" Rev 3, Table 13 (Arduino Nano connectors on NUCLEO-L432KC),
+# section 6.10 (solder bridges) and the LD3 description (green user LED on D13/PB3, on when high).
+# The ST-LINK virtual COM port is USART2 TX PA2 (also A7, SB2) and RX PA15 (SB3, not on a connector).
+# No user button. D7/D8 (PC14/PC15) are shared with OSC32_IN/OSC32_OUT. SB16/SB18 can tie PB6/PB7 (D5/D4)
+# to A5/A4 (PA6/PA5) for I2C on A4/A5; their default state is not readable in the text copy used, so the
+# solver treats each pair as one pin (may_be_joined).
+board: nucleo_l432kc
+chip: stm32l432kc
+taken:
+  PA2: ST-LINK virtual COM port, USART2 TX (Verino's console); also A7
+  PA15: ST-LINK virtual COM port, USART2 RX
+header:           # Arduino Nano connectors: CN3 (left, pin 1 first), CN4 (right, pin 1 first)
+  LEFT: ["D1:PA9", "D0:PA10", NRST, GND, "D2:PA12", "D3:PB0", "D4:PB7", "D5:PB6", "D6:PB1", "D7:PC14", "D8:PC15",
+         "D9:PA8", "D10:PA11", "D11:PB5", "D12:PB4"]
+  RIGHT: [VIN, GND, NRST, 5V, "A7:PA2", "A6:PA7", "A5:PA6", "A4:PA5", "A3:PA4", "A2:PA3", "A1:PA1", "A0:PA0",
+          AREF, 3V3, "D13:PB3"]
+console_pins: [PA2, PA15]   # USART2 TX, and RX on PA15 (UM1956 SB2/SB3), not PA3
+may_be_joined: [[PB6, PA6], [PB7, PA5]]   # UM1956 SB16, SB18
+weak_io: [PC14, PC15]
+onboard:          # UM1956: LD3 on D13 (PB3), on when high
+  - {pin: PB3, part: led, active: high, name: LD3}
