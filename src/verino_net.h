@@ -3,7 +3,7 @@
 // One call brings the network up (decision D-050, D-051):
 //   - ESP32 family on hardware: Wi-Fi station with the given credentials, reconnecting when the access
 //     point goes away;
-//   - an ESP32 build for simulation (CONFIG_ETH_USE_OPENETH, Simora/QEMU): the emulated Ethernet behind
+//   - an ESP32, ESP32-C3 or ESP32-S3 build for simulation (CONFIG_ETH_USE_OPENETH, Simora/QEMU): the emulated Ethernet behind
 //     QEMU's NAT; the credentials are ignored. QEMU emulates no Wi-Fi radio (Simora docs/network.md);
 //   - STM32: Ethernet over a WIZnet W5500 on SPI, begin(W5500{spi, cs}). The chip runs TCP/IP itself; Verino
 //     adds DHCP, DNS and SNTP clients (backends/stm32_net.ipp). Simora models the W5500 (S2-08);

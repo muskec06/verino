@@ -4,7 +4,7 @@
 // line over BLE, the Nordic UART Service that phone apps (nRF Connect, Serial Bluetooth Terminal, Web
 // Bluetooth pages) know:
 //   - ESP32 hardware: ESP-IDF's NimBLE host on the chip's controller;
-//   - an ESP32 build for simulation (CONFIG_BT_CONTROLLER_DISABLED + NimBLE's UART transport): the same host
+//   - an ESP32, ESP32-C3 or ESP32-S3 build for simulation (CONFIG_BT_CONTROLLER_DISABLED + NimBLE's UART transport): the same host
 //     talks HCI over UART1 to Simora's controller model, which also plays the phone (QEMU has no radio);
 //   - native: a simulated central the test drives (verino::native::ble_*).
 //

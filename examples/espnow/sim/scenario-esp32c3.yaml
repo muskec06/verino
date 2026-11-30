@@ -1,0 +1,22 @@
+# Simora S2-12 / Verino D-054: ESP-NOW on a simulated ESP32. QEMU has no radio: the simulation build carries
+# the packets as UDP over QEMU's Ethernet to the runner's espnow service, which plays the other devices.
+# 24:6f:28:aa:bb:cc is in range (acknowledges unicast), 24:6f:28:99:99:99 is not. Build first: pio run -e esp32c3_sim
+board:
+  name: esp32c3-espnow
+  engine: qemu
+  machine: esp32c3
+  network: user
+services:
+  espnow: {peers: ["24:6f:28:aa:bb:cc"]}
+firmware: ../.pio/build/esp32c3_sim/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'NOW ready as ([0-9a-f]{2}:){5}[0-9a-f]{2}', within: 8s}
+  - expect: {espnow: {to: broadcast, data: '^hello 1$'}, within: 2s, new: false}
+  - send: {espnow: {from: "24:6f:28:aa:bb:cc", data: ping}}
+  - expect: {uart: 'NOW from 24:6f:28:aa:bb:cc: ping', within: 500ms}
+  - expect: {espnow: {to: "24:6f:28:aa:bb:cc", data: '^pong$'}, within: 500ms, new: false}
+  - expect: {uart: 'NOW pong to 24:6f:28:aa:bb:cc: delivered', within: 500ms, new: false}
+  - send: {espnow: {from: "24:6f:28:99:99:99", data: ping}}
+  - expect: {uart: 'NOW pong to 24:6f:28:99:99:99: no answer', within: 1s}
+  - expect: {espnow: {to: broadcast, data: '^hello [3-9]$'}, within: 2s}

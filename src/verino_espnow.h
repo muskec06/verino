@@ -3,7 +3,7 @@
 // Short packets (up to 250 bytes) between ESP32s by MAC address, no access point (decision D-054):
 //   - ESP32 hardware: ESP-IDF's esp_now. begin() starts Wi-Fi in station mode without connecting, or uses the
 //     Wi-Fi vr::net::begin() brought up (then the channel is the access point's);
-//   - an ESP32 build for simulation (CONFIG_ETH_USE_OPENETH): QEMU has no radio, so the packets go as UDP over
+//   - an ESP32, ESP32-C3 or ESP32-S3 build for simulation (CONFIG_ETH_USE_OPENETH): QEMU has no radio, so the packets go as UDP over
 //     the emulated Ethernet to Simora's espnow service (10.0.2.100:7700), which plays the other devices;
 //     the application code is the same;
 //   - native: packets recorded and injected by the test (verino::native::espnow_*).
