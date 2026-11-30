@@ -392,10 +392,12 @@ void vlog(const char* tag, const char* fmt, va_list ap) {
 }  // namespace
 
 uint32_t millis() { return HAL_GetTick(); }
-uint32_t micros() {
-  uint32_t ms = HAL_GetTick(), load = SysTick->LOAD + 1, val = SysTick->VAL;
-  return ms * 1000u + (load - val) / (load / 1000u);
-}
+namespace detail {
+uint32_t systick_micros();   // stm32_common.cpp
+void systick_catch_up();
+void tick_catch_up() { systick_catch_up(); }   // called by the outermost NoIrq as it ends
+}  // namespace detail
+uint32_t micros() { return detail::systick_micros(); }
 void delay_ms(uint32_t ms) { HAL_Delay(ms); }
 void delay_us(uint32_t us) { uint32_t s = micros(); while (micros() - s < us) {} }
 

@@ -370,6 +370,8 @@ class Uart {
 // Holds off interrupts while the object lives, so data shared with an interrupt can be read
 // or changed in several steps. ESP32: a spinlock critical section (also excludes the other
 // core); STM32: PRIMASK. Nests. Keep it short: no bus calls, no delays, no logging inside.
+// vr::micros() and vr::delay_us() stay correct inside and after (single-wire drivers time bits with them) as long as
+// micros() is read at least every 0.5 ms.
 class NoIrq {
  public:
   NoIrq();

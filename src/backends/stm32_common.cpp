@@ -6,10 +6,66 @@
 #include <sys/time.h>
 
 namespace verino {
+namespace detail {
+void tick_catch_up();
+__attribute__((weak)) void tick_catch_up() {}   // timer time base (CubeMX): nothing to do
+}  // namespace detail
+
 NoIrq::NoIrq() : state_(__get_PRIMASK()) { __disable_irq(); }
 NoIrq::~NoIrq() {
-  if (!state_) __enable_irq();  // nested: only the outermost lock turns interrupts back on
+  if (!state_) {  // nested: only the outermost lock turns interrupts back on
+    detail::tick_catch_up();
+    __enable_irq();
+  }
 }
+
+// SysTick time base. With interrupts held off (vr::NoIrq: a DHT frame takes ~5 ms) the HAL tick stops while
+// SysTick keeps wrapping. A down-counter that jumped up by more than half its period since the last look with the
+// same tick has wrapped: micros() adds those wraps, and the outermost NoIrq hands them to the HAL tick when it
+// ends (the pending SysTick interrupt counts one), so micros() never goes back and millis() loses nothing. Holds
+// as long as micros() is called at least every 0.5 ms inside such a section. A changed LOAD (clock set-up) rewrites
+// VAL, which is not a wrap.
+namespace detail {
+namespace {
+struct SysTickClock {
+  uint32_t tick, val, load, wraps;
+} g_st;
+
+void systick_look() {   // interrupts off
+  const uint32_t tick = HAL_GetTick(), load = SysTick->LOAD + 1, val = SysTick->VAL;
+  if (load != g_st.load) {
+    g_st.load = load;
+    g_st.wraps = 0;
+  } else if (tick != g_st.tick) {
+    g_st.wraps = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) && val > load / 2 ? 1u : 0u;   // reloaded, not yet counted
+  } else if (val > g_st.val + load / 2) {
+    ++g_st.wraps;
+  }
+  g_st.tick = tick;
+  g_st.val = val;
+}
+}  // namespace
+
+uint32_t systick_micros() {
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  systick_look();
+  const uint32_t us = (g_st.tick + g_st.wraps) * 1000u + (g_st.load - g_st.val) / (g_st.load / 1000u);
+  __set_PRIMASK(primask);
+  return us;
+}
+
+void systick_catch_up() {   // interrupts off
+  systick_look();
+  const uint32_t pending = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) ? 1u : 0u;
+  if (g_st.wraps > pending) {
+    const uint32_t k = g_st.wraps - pending;
+    uwTick += k;
+    g_st.tick += k;
+    g_st.wraps = pending;
+  }
+}
+}  // namespace detail
 
 // Wall-clock time (set by vr::net::sync_time over SNTP): Unix milliseconds at a HAL tick. Good for 49 days
 // after the last sync (the tick is 32-bit); vr::net queries again every hour.

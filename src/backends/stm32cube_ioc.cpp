@@ -64,10 +64,12 @@ Ring* g_ring[VR_IOC_UART_MAX];
 
 uint32_t millis() { return HAL_GetTick(); }
 #if VR_IOC_TIMEBASE_SYSTICK
-uint32_t micros() {
-  uint32_t ms = HAL_GetTick(), load = SysTick->LOAD + 1, val = SysTick->VAL;
-  return ms * 1000u + (load - val) / (load / 1000u);
-}
+namespace detail {
+uint32_t systick_micros();   // stm32_common.cpp
+void systick_catch_up();
+void tick_catch_up() { systick_catch_up(); }   // called by the outermost NoIrq as it ends
+}  // namespace detail
+uint32_t micros() { return detail::systick_micros(); }
 #elif defined(DWT) && defined(DWT_CTRL_CYCCNTENA_Msk)
 // HAL tick from a timer: SysTick may be off. Count CPU cycles instead and carry the remainder,
 // so the result wraps at 2^32 us like everywhere else. Needs a call at least every 2^32 cycles
