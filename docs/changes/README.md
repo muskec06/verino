@@ -5,4 +5,18 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | # | Title | Status | Design version |
 | --- | --- | --- | --- |
 | [0001](0001-flags-from-project-pre-script.md) | Compiler flags come from a project pre-script | incorporated | 0.4 |
+| [0002](0002-native-backend-and-formatter.md) | Native backend scope, formatter extensions, library manifest for native | incorporated | 0.4 |
+| [0003](0003-bus-descriptors-spi-uart.md) | Bus descriptors in pins.h, SPI and UART API, STM32 pin data | incorporated | 0.4 |
+| [0004](0004-families-and-board-table.md) | Family table drives the build, board table holds clock and console | incorporated | 0.4 |
+| [0005](0005-cubemx-mode-ioc-tool.md) | CubeMX mode from a real project: ioc.py, masks, callbacks, time base | incorporated | 0.4 |
+| [0006](0006-driver-repository-and-fetch.md) | Driver repository, fetch tool and `drivers:` in verino.yaml | incorporated | 0.4 |
+| [0007](0007-espressif32-8-idf-6.md) | ESP32 on espressif32 8.0.0 (ESP-IDF 6.1) | incorporated | 0.4 |
 | [0008](0008-delay-ms-at-least.md) | `delay_ms` waits at least the time asked; 1 ms tick on ESP32 | applied-pending-review | 0.4 |
+| [0009](0009-simulator-renamed-simora.md) | the simulator repository is renamed from Tezgah to Simora | applied-pending-review | 0.4 |
+| [0010](0010-nxp-imxrt-family.md) | NXP i.MX RT1064 as the next stand-alone family | proposed | 0.4 |
+| [0011](0011-pin-open-drain.md) | vr::Pin gets an OpenDrain mode | applied-pending-review | 0.4 |
+| [0012](0012-espidf-app-core-idle-watchdog.md) | ESP-IDF: the task watchdog stops watching the idle task of the app's core | applied-pending-review | 0.4 |
+| [0013](0013-stm32-pin-solver.md) | The pin solver also solves STM32 stand-alone boards | applied-pending-review | 0.4 |
+| [0014](0014-stm32f767-standalone.md) | STM32F767 in stand-alone mode (Nucleo-F767ZI) | applied-pending-review | 0.4 |
+| [0015](0015-net-tcp-server.md) | vr::net::TcpServer (a server on the device) | applied-pending-review | 0.4 |
+| [0016](0016-arduino-sketch-entry-and-analogread.md) | Arduino layer: setup()/loop() sketches and analogRead | applied-pending-review | 0.4 |

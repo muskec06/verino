@@ -1,4 +1,4 @@
-// The Arduino layer's core functions on the native backend: attachInterrupt, noInterrupts, yield.
+// The Arduino layer's core functions on the native backend: attachInterrupt, noInterrupts, yield, analogRead.
 #include <unity.h>
 #include <Arduino.h>
 #include <verino_native.h>
@@ -71,11 +71,27 @@ static void test_tone() {
   TEST_ASSERT_EQUAL_UINT16(0, native::pwm_duty_permille(12));
 }
 
+static void test_analog_read() {
+  native::analog_set_mv(3, 1650);                     // half of 3.3 V: raw 2048 of 4095
+  TEST_ASSERT_EQUAL_INT(512, analogRead(3));          // 10 bit by default, as on AVR
+  analogReadResolution(12);
+  TEST_ASSERT_EQUAL_INT(2048, analogRead(3));
+  analogReadResolution(16);
+  TEST_ASSERT_EQUAL_INT(2048 << 4, analogRead(3));
+  analogReadResolution(10);
+  native::analog_set_mv(3, 3300);
+  TEST_ASSERT_EQUAL_INT(1023, analogRead(3));         // rounding never passes the top
+  native::analog_unavailable(3, true);
+  TEST_ASSERT_EQUAL_INT(-1, analogRead(3));           // a failed conversion
+  native::analog_unavailable(3, false);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_attach_interrupt_modes);
   RUN_TEST(test_no_interrupts_holds_edges_back);
   RUN_TEST(test_analog_write);
   RUN_TEST(test_tone);
+  RUN_TEST(test_analog_read);
   return UNITY_END();
 }

@@ -138,11 +138,36 @@ void Pin::toggle() { (g_out[id_ >> 5 & 1] >> (id_ & 31) & 1) ? low() : high(); }
 bool Pin::read() const { return gpio_get_level(gpio_num_t(id_)); }
 void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
 void Pin::on_rising(Callback cb, void* ctx) { attach(cb, ctx, 1); }
+// One interrupt type per GPIO: the falling and rising callbacks are kept per pin, and the pin's type follows
+// them (NEGEDGE, POSEDGE, ANYEDGE through edge_isr, or off). Clearing one edge keeps the other
+// (attachInterrupt(FALLING) clears rising; before, that switched the pin to a rising edge with no handler).
+namespace {
+struct Edges { Pin::Callback fall, rise; void* fall_ctx; void* rise_ctx; };
+Edges g_edges[GPIO_NUM_MAX];
+void IRAM_ATTR edge_isr(void* arg) {
+  const int n = int(reinterpret_cast<intptr_t>(arg));
+  const Edges& e = g_edges[n];
+  if (gpio_get_level(gpio_num_t(n))) { if (e.rise) e.rise(e.rise_ctx); }
+  else if (e.fall) e.fall(e.fall_ctx);
+}
+}  // namespace
 void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
   static bool service = false;
   if (!service) { gpio_install_isr_service(0); service = true; }
-  gpio_set_intr_type(gpio_num_t(id_), edge ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE);
-  gpio_isr_handler_add(gpio_num_t(id_), cb, ctx);
+  if (id_ >= GPIO_NUM_MAX) return;
+  Edges& e = g_edges[id_];
+  if (edge) { e.rise = cb; e.rise_ctx = ctx; } else { e.fall = cb; e.fall_ctx = ctx; }
+  const gpio_num_t g = gpio_num_t(id_);
+  gpio_isr_handler_remove(g);
+  if (e.fall && e.rise) {
+    gpio_set_intr_type(g, GPIO_INTR_ANYEDGE);
+    gpio_isr_handler_add(g, edge_isr, reinterpret_cast<void*>(intptr_t(id_)));
+  } else if (e.fall || e.rise) {
+    gpio_set_intr_type(g, e.rise ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE);
+    gpio_isr_handler_add(g, e.rise ? e.rise : e.fall, e.rise ? e.rise_ctx : e.fall_ctx);
+  } else {
+    gpio_set_intr_type(g, GPIO_INTR_DISABLE);
+  }
 }
 
 Err I2c::begin() {

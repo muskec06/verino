@@ -1,0 +1,30 @@
+# Arduino basics on a BlackPill (Renode): a setup()/loop() sketch through Verino's Arduino layer.
+# Build first: pio run -e blackpill_f411ce
+# analogRead (10 bit) follows the pot, analogWrite (8 bit) sets the LED, a press beeps at 2 kHz and counts.
+board:
+  name: blackpill-arduino-basics
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  timer_hz: 100000000
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 8s
+steps:
+  - drive: {PA0: 1}                       # released (pull-up)
+  - analog: {PA1: 1.65}
+  - expect: {uart: 'arduino_basics ready', within: 2s}
+  - expect: {uart: 'pot 51[0-3] led 12[78]', within: 2s}
+  - expect: {pwm: {pin: PB10, duty: [49, 51.5], hz: [990, 1010]}, within: 500ms}
+  - at: 3s
+    analog: {PA1: 3.3}
+  - expect: {uart: 'pot 1023 led 255', within: 1.5s}
+  - at: 4.5s
+    drive: {PA0: 0}                       # press
+  - expect: {uart: 'button 1', within: 500ms, new: false}   # the press is handled in the slice that drives it
+  - expect: {pwm: {pin: PB6, duty: [49, 51], hz: [1980, 2020]}, within: 200ms}
+  - at: 4.7s
+    drive: {PA0: 1}
+  - at: 5.5s
+    drive: {PA0: 0}
+  - expect: {uart: 'button 2', within: 500ms, new: false}

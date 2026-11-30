@@ -1,0 +1,28 @@
+# Negative twin: expects the LED at full brightness with the pot at mid scale; must fail at step 5.
+# Arduino basics on an ESP32-C3 (QEMU esp32c3): a setup()/loop() sketch through Verino's Arduino layer.
+# Build first: pio run -e esp32c3
+# analogRead (10 bit) follows the pot, analogWrite (8 bit) sets the LED, a press beeps at 2 kHz and counts.
+board:
+  name: esp32c3-arduino-basics-fail
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - drive: {GPIO0: 1}                       # released (pull-up)
+  - analog: {GPIO3: 1.65}
+  - expect: {uart: 'arduino_basics ready', within: 3s}
+  - expect: {uart: 'pot 67[5-7] led 16[89]', within: 2s}
+  - expect: {pwm: {pin: GPIO2, duty: [99, 100], hz: [990, 1010]}, within: 500ms}   # wrong
+  - at: 3s
+    analog: {GPIO3: 2.5}
+  - expect: {uart: 'pot 1023 led 255', within: 1.5s}
+  - at: 4.5s
+    drive: {GPIO0: 0}                       # press
+  - expect: {uart: 'button 1', within: 500ms, new: false}   # the press is handled in the slice that drives it
+  - expect: {pwm: {pin: GPIO6, duty: [49, 51], hz: [1980, 2020]}, within: 200ms}
+  - at: 4.7s
+    drive: {GPIO0: 1}
+  - at: 5.5s
+    drive: {GPIO0: 0}
+  - expect: {uart: 'button 2', within: 500ms, new: false}

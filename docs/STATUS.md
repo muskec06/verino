@@ -50,7 +50,8 @@
 ## Change notes awaiting review
 
 - 0008 delay_ms at least, 0009 simulator renamed Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
-  0013 STM32 pin solver, 0014 STM32F767 stand-alone, 0015 TCP server: applied-pending-review.
+  0013 STM32 pin solver, 0014 STM32F767 stand-alone, 0015 TCP server, 0016 Arduino sketch entry and
+  analogRead: applied-pending-review.
 - 0010 NXP i.MX RT1064 family: proposed.
 
 ## Open questions for the design session

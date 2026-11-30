@@ -96,6 +96,44 @@ void detachInterrupt(uint8_t pin) {
   p->on_rising(nullptr);
 }
 
+// --- analogRead: a small pool of vr::AnalogIn, one per pin, created on first use.
+namespace {
+#ifndef VR_ARDUINO_ADC
+#define VR_ARDUINO_ADC 8
+#endif
+alignas(vr::AnalogIn) unsigned char g_adc_store[VR_ARDUINO_ADC][sizeof(vr::AnalogIn)];
+uint8_t g_adc_pin[VR_ARDUINO_ADC];
+bool g_adc_ok[VR_ARDUINO_ADC];
+unsigned g_adc_count = 0;
+uint8_t g_adc_bits = 10;
+}  // namespace
+void analogReadResolution(uint8_t bits) {
+  if (bits >= 1 && bits <= 16) g_adc_bits = bits;
+}
+int analogRead(uint8_t pin) {
+  unsigned i = 0;
+  while (i < g_adc_count && g_adc_pin[i] != pin) ++i;
+  if (i == g_adc_count) {
+    if (g_adc_count == VR_ARDUINO_ADC) {
+      vr::log::error("Arduino layer: analogRead on more than %u pins (VR_ARDUINO_ADC)", unsigned(VR_ARDUINO_ADC));
+      return -1;
+    }
+    auto* a = ::new (static_cast<void*>(g_adc_store[i])) vr::AnalogIn(pin);   // never destroyed: registered by address
+    g_adc_pin[i] = pin;
+    g_adc_ok[i] = a->begin() == vr::Err::Ok;   // logged by begin()
+    ++g_adc_count;
+  }
+  if (!g_adc_ok[i]) return -1;
+  const auto raw = reinterpret_cast<vr::AnalogIn*>(g_adc_store[i])->read_raw();
+  if (!raw) return -1;
+  // 12-bit raw to the chosen width, rounded and clipped (as Arduino-ESP32's analogReadResolution)
+  uint32_t v = *raw;
+  if (g_adc_bits >= 12) return int(v << (g_adc_bits - 12));
+  const uint32_t sh = 12u - g_adc_bits, top = (1u << g_adc_bits) - 1;
+  v = (v + (1u << (sh - 1))) >> sh;
+  return int(v > top ? top : v);
+}
+
 // --- analogWrite: a small pool of vr::Pwm, one per pin, created on first use.
 namespace {
 #ifndef VR_ARDUINO_PWM
@@ -334,4 +372,48 @@ uint16_t SPIClass::transfer16(uint16_t v) {
 void SPIClass::transfer(void* buf, size_t n) {
   transferBytes(static_cast<uint8_t*>(buf), static_cast<uint8_t*>(buf), uint32_t(n));
 }
+
+// --- setup() / loop(): the entry point of a sketch that has no VR_APP(). Weak, so VR_APP()'s own entry
+// point wins; setup and loop are weak references, so a program with VR_APP() needs neither.
+void setup() __attribute__((weak));
+void loop() __attribute__((weak));
+namespace {
+[[noreturn]] void run_sketch() {
+  if (!setup || !loop) vr::log::fatal("Arduino layer: no setup()/loop() and no VR_APP()");
+  setup();
+#if defined(ESP_PLATFORM)
+  uint32_t rest = vr::millis();
+#endif
+  for (;;) {
+    loop();
+    yield();
+#if defined(ESP_PLATFORM)
+    // a loop() that never waits would starve the idle task on a single-core chip (task watchdog);
+    // 1 ms every 100 ms lets it run
+    if (vr::millis() - rest >= 100) {
+      vr::delay_ms(1);
+      rest = vr::millis();
+    }
+#endif
+  }
+}
+}  // namespace
+#if defined(VR_MODE_IOC)
+extern "C" __attribute__((weak)) void vr_app_main() {
+  if (!vr::detail::AutoBegin::begin_all()) vr::log::fatal("Core start failed");
+  run_sketch();
+}
+#elif defined(ESP_PLATFORM)
+extern "C" __attribute__((weak)) void app_main() {
+  vr::detail::system_init();
+  if (!vr::detail::AutoBegin::begin_all()) vr::log::fatal("Core start failed");
+  run_sketch();
+}
+#elif defined(USE_HAL_DRIVER) || defined(VR_BACKEND_MCUX)   // not the native host build: its tests have a main
+extern "C" __attribute__((weak)) int main() {
+  vr::detail::system_init();
+  if (!vr::detail::AutoBegin::begin_all()) vr::log::fatal("Core start failed");
+  run_sketch();
+}
+#endif
 #endif
