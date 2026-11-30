@@ -47,7 +47,8 @@ def load(path: Path) -> dict:
     esp = (CHIPDATA / "espressif" / f"{b['chip']}.yaml").exists()
     out = {"board": b["board"], "chip": b["chip"], "family": "esp32" if esp else "stm32",
            "header": {row: [parse_pin(e, esp) for e in pins] for row, pins in (b.get("header") or {}).items()},
-           "morpho": {row: [parse_pin(e, esp) for e in pins] for row, pins in (b.get("morpho") or {}).items()},
+           "morpho": {row: [parse_pin(e, esp) if e is not None else {"label": "", "power": "?"} for e in pins]
+                      for row, pins in (b.get("morpho") or {}).items()},
            "labels": dict(b.get("labels") or {}), "onboard": list(b.get("onboard") or []),
            "taken": {str(k): v for k, v in (b.get("taken") or {}).items()}}
     return out

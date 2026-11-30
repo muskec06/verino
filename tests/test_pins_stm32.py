@@ -167,5 +167,7 @@ def test_morpho_pins_come_after_the_arduino_header():
         b = pins.load_board(name)
         names = {pins.pin_name(b, n) for n in b.extra}
         assert "PC10" in names and "PB11" not in {pins.pin_name(b, n) for n in b.header}
-    with pytest.raises(SystemExit, match="not on the nucleo_g071rb header"):   # no morpho data there yet
-        pins.solve(pins.load_board("nucleo_g071rb"), [{"name": "x", "role": "output", "gpio": "PC10"}], wifi=False)
+    g0 = pins.load_board("nucleo_g071rb")   # Zephyr's morpho map: GPIO positions only
+    assert pins.pin_name(g0, pins.solve(g0, [{"name": "x", "role": "output", "gpio": "PD0"}], wifi=False)[0].gpio) == "PD0"
+    with pytest.raises(SystemExit, match="not usable"):   # twin: the G0's SWCLK/BOOT0 pin stays taken
+        pins.solve(g0, [{"name": "x", "role": "output", "gpio": "PA14"}], wifi=False)
