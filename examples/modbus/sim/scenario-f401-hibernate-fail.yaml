@@ -1,0 +1,34 @@
+# Twin of scenario-f401-hibernate.yaml that must fail: the voltage after the wake is wrong.
+# Modbus example on a Nucleo-F401RE (Renode), hibernated and woken at 2.5 s (Simora S3-02: the UART link
+# connects to a new terminal). Otherwise as scenario-f401.yaml.
+# Modbus example on a Nucleo-F401RE (Renode): Simora's Modbus service plays the energy meter on USART1. Build first:
+# pio run -e nucleo_f401re. The voltage rises above 240 V at 3 s, so the app switches the alarm relay on.
+board:
+  name: nucleo-f401re-modbus
+  engine: renode
+  platform: stm32:STM32F401RE
+  uart: usart2
+  systick_hz: 84000000              # Verino runs the F401 at 84 MHz
+firmware: ../.pio/build/nucleo_f401re/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 1
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301, 500]}, holding: {start: 16, values: [0]},
+              coils: {start: 0, values: [0]}}
+steps:
+  - expect: {modbus: {device: meter, write: holding, addr: 16, value: 1000}, within: 3s}
+  - expect: {uart: 'MB config ok', within: 1s, new: false}
+  - expect: {pin: {name: PA1, edge: falling}, new: false}       # DE released after a frame
+  - expect: {uart: 'MB unit 9 timeout', within: 1s}
+  - expect: {modbus: {device: meter, exception: 2, addr: 100}, within: 1s, new: false}
+  - expect: {uart: 'MB exception 2', within: 1s, new: false}
+  - expect: {uart: 'MB meter 230\.1 V 50\.0 Hz', within: 2s}
+  - at: 2500ms
+    hibernate: true
+  - at: 3s
+    modbus: {device: meter, input: {start: 0, values: [2455]}}
+  - expect: {uart: 'MB meter 245\.6 V 50\.0 Hz', within: 1500ms}
+  - expect: {modbus: {device: meter, write: coils, addr: 0, value: 1}, within: 500ms, new: false}
+  - expect: {uart: 'MB alarm on', within: 500ms, new: false}
