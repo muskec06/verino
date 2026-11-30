@@ -1,5 +1,5 @@
 # Simulation build: QEMU has no radio. The chip's BLE controller is off and NimBLE talks HCI over UART1 to
-# Tezgah's controller model, which also plays the phone (vr::ble, D-055). The application code is the same.
+# Simora's controller model, which also plays the phone (vr::ble, D-055). The application code is the same.
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_BT_CONTROLLER_DISABLED=y
