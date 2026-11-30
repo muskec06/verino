@@ -1,0 +1,14 @@
+# Live session (Simora S3-02): the CAN example on a Nucleo-F446RE, no steps. The page sends frames as
+# another node and shows the bus traffic. python -m simora live|serve <this file>
+board:
+  name: nucleo-f446re-can
+  engine: renode
+  platform: stm32:STM32F446RE
+  uart: usart2                      # the Nucleo's ST-Link virtual COM port
+  systick_hz: 100000000             # Verino runs the F446 at 100 MHz
+firmware: ../.pio/build/nucleo_f446re/firmware.elf
+services:
+  can:
+    replies:
+      - {when: 0x7E0, send: {id: 0x7E8, data: [0x04, 0x41, 0x0C, 0x1A, 0xF8]}}   # 0x1AF8 / 4 = 1726 rpm
+live: true
