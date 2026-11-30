@@ -1,0 +1,38 @@
+# Board data for the ST NUCLEO-F767ZI (Nucleo-144, MB1137).
+# Source: Zephyr boards/st/nucleo_f767zi/arduino_r3_connector.dtsi (the Arduino Uno part of the ST Zio
+# connectors) and nucleo_f767zi.dts (LD1 PB0, LD2 PB7, LD3 PB14 active high; user button PC13 active low;
+# console USART3 PD8/PD9 to the ST-LINK; Ethernet RMII and USB OTG FS pins); ST's STM32F7 Nucleo-144 BSP
+# (stm32f7xx_nucleo_144.c: the button interrupts on the falling edge). The header rows use the Arduino Uno R3
+# positions that Zio extends; the other Zio and the morpho pins are not listed yet. D11: UM1974 Table 12
+# (SB121/SB122 select PA7 or PB5) and its pin-table note (PA7 also goes to the PHY's RMII_DV with JP6 on).
+board: nucleo_f767zi
+chip: stm32f767zi
+console_pins: [PD8, PD9]   # USART3 to the ST-LINK virtual COM port (families.json log_uart 3)
+taken:
+  PD8: ST-LINK virtual COM port, USART3 TX (Verino's console)
+  PD9: ST-LINK virtual COM port, USART3 RX
+  PC13: user button B1
+  PB0: LD1 (green)
+  PB7: LD2 (blue)
+  PB14: LD3 (red)
+  PA1: Ethernet RMII REF_CLK
+  PA2: Ethernet MDIO
+  PC1: Ethernet MDC
+  PC4: Ethernet RMII RXD0
+  PC5: Ethernet RMII RXD1
+  PG11: Ethernet RMII TX_EN
+  PG13: Ethernet RMII TXD0
+  PB13: Ethernet RMII TXD1
+  PA11: USB OTG FS D-
+  PA12: USB OTG FS D+
+shared:           # usable, with a note (and used last by the solver)
+  PA7: "Arduino D11 is also the Ethernet PHY's RMII CRS_DV while JP6 is fitted (UM1974): remove JP6, or move D11 to PB5 (SB121 off, SB122 on)"
+header:           # Arduino Uno R3 positions (left: power, analog; right: D15 first)
+  LEFT: [NC, IOREF, NRST, 3V3, 5V, GND, GND, VIN, "A0:PA3", "A1:PC0", "A2:PC3", "A3:PF3", "A4:PF5", "A5:PF10"]
+  RIGHT: ["D15:PB8", "D14:PB9", AREF, GND, "D13:PA5", "D12:PA6", "D11:PA7", "D10:PD14", "D9:PD15", "D8:PF12",
+          "D7:PF13", "D6:PE9", "D5:PE11", "D4:PF14", "D3:PE13", "D2:PF15", "D1:PG14", "D0:PG9"]
+onboard:
+  - {pin: PB0, part: led, active: high, name: LD1}
+  - {pin: PB7, part: led, active: high, name: LD2}
+  - {pin: PB14, part: led, active: high, name: LD3}
+  - {pin: PC13, part: button, active: low, name: B1}

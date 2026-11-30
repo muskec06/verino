@@ -62,6 +62,7 @@ class Stm32Board:
     weak: set[int]                   # pins that may not source current
     joined: dict[int, int] = field(default_factory=dict)   # pin -> pin a solder bridge may tie it to
     extra: set[int] = field(default_factory=set)            # pins only on the morpho connectors: used last
+    shared: dict[int, str] = field(default_factory=dict)    # pin -> what else is wired to it (a note; used last)
     af: dict[str, list[tuple[int, int, int, int, int]]] = field(default_factory=dict)   # table -> (kind, num, slot, pin, af)
     caps: dict = field(default_factory=dict)                                        # chipdata/caps/<chip>.json
 
@@ -108,7 +109,7 @@ def load_board(name: str, b: dict) -> Stm32Board:
     for a, c in b.get("may_be_joined") or []:   # e.g. Nucleo-32 SB16/SB18: one signal, so one part
         joined[pin_id(a)], joined[pin_id(c)] = pin_id(c), pin_id(a)
     return Stm32Board(name, b["chip"], family, header, blocked, onboard, {pin_id(p) for p in b.get("weak_io") or []},
-                      joined, set(extra), load_af(family), json.loads(cfile.read_text()) if cfile.exists() else {})
+                      joined, set(extra), {pin_id(p): str(w) for p, w in (b.get("shared") or {}).items()}, load_af(family), json.loads(cfile.read_text()) if cfile.exists() else {})
 
 
 def _abilities(board: Stm32Board, n: int) -> int:
@@ -151,6 +152,8 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
             a.notes.append(f"{pin_name(n)} sinks at most 3 mA and must not source current (datasheet)")
         if n in board.onboard:
             a.notes.append(f"{pin_name(n)} is the {board.onboard[n]}")
+        if n in board.shared:
+            a.notes.append(f"{pin_name(n)}: {board.shared[n]}")
         if n in board.joined:
             a.notes.append(f"{pin_name(n)} may be bridged to {pin_name(board.joined[n])} on the board: leave that pin unused")
         out[i] = a
@@ -193,7 +196,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                 free = [r for r in rows if not usable(r[3], d["name"], False)]
                 if not free:
                     raise SystemExit(f"pins: no free pin for '{d['name']}' ({role}) on {board.name}")
-                r = min(free, key=lambda r: (r[1], r[3] in board.extra, board.header.index(r[3])))
+                r = min(free, key=lambda r: (r[1], r[3] in board.extra or r[3] in board.shared, board.header.index(r[3])))
             groups.setdefault(key, r[1])
             keep(r)
             take(i, d, r[3], f"{NAMES[kind]}{r[1]}_{role.split('_')[1].upper()}", bus=key[1], port=r[1])
@@ -211,7 +214,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                 raise SystemExit(f"pins: no free ADC pin for '{d['name']}' on {board.name}")
         elif role == "pwm":
             hz = int(d.get("hz", 1000))
-            pins = [fixed] if fixed is not None else sorted(board.header, key=lambda n: (n in board.extra, _abilities(board, n), board.header.index(n)))
+            pins = [fixed] if fixed is not None else sorted(board.header, key=lambda n: (n in board.extra or n in board.shared, _abilities(board, n), board.header.index(n)))
             chosen = None
             for n in pins:
                 if usable(n, d["name"], fixed is not None):
@@ -251,7 +254,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                         and not (role in ("output", "spi_cs") and n in board.weak)]
                 if not pins:
                     raise SystemExit(f"pins: no free pin for '{d['name']}' ({role}) on {board.name}")
-                n = min(pins, key=lambda n: (n in board.extra, _abilities(board, n), board.header.index(n)))
+                n = min(pins, key=lambda n: (n in board.extra or n in board.shared, _abilities(board, n), board.header.index(n)))
             if role == "input_irq":
                 exti[n % 16] = d["name"]
             take(i, d, n, "OUTPUT" if role in ("output", "spi_cs") else "INPUT",

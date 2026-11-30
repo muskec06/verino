@@ -118,7 +118,7 @@ def test_f103_pins_of_one_peripheral_share_a_remap():   # AFIO remaps SPI1 as a 
                    wifi=False)
 
 
-@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "nucleo_f446re", "nucleo_g071rb", "nucleo_l432kc", "bluepill_f103c8", "blackpill_f401cc"])
+@pytest.mark.parametrize("name", ["nucleo_f411re", "nucleo_l476rg", "nucleo_f446re", "nucleo_g071rb", "nucleo_l432kc", "nucleo_f767zi", "bluepill_f103c8", "blackpill_f401cc"])
 def test_more_stm32_boards_solve(name):
     board = pins.load_board(name)
     res = pins.solve(board, [{"name": "sda", "role": "i2c_sda"}, {"name": "scl", "role": "i2c_scl"},
@@ -171,3 +171,13 @@ def test_morpho_pins_come_after_the_arduino_header():
     assert pins.pin_name(g0, pins.solve(g0, [{"name": "x", "role": "output", "gpio": "PD0"}], wifi=False)[0].gpio) == "PD0"
     with pytest.raises(SystemExit, match="not usable"):   # twin: the G0's SWCLK/BOOT0 pin stays taken
         pins.solve(g0, [{"name": "x", "role": "output", "gpio": "PA14"}], wifi=False)
+
+
+def test_shared_pins_come_with_their_note():
+    # UM1974: D11 (PA7) is also the Ethernet PHY's RMII CRS_DV while JP6 is fitted
+    board = pins.load_board("nucleo_f767zi")
+    res = {a.name: a for a in pins.solve(board, [{"name": "clk", "role": "spi_clk"}, {"name": "mosi", "role": "spi_mosi"},
+                                                 {"name": "miso", "role": "spi_miso"}], wifi=False)}
+    assert pins.pin_name(board, res["mosi"].gpio) == "PA7" and any("JP6" in n for n in res["mosi"].notes)
+    leds = {pins.pin_name(board, a.gpio) for a in pins.solve(board, [{"name": f"o{i}", "role": "output"} for i in range(4)], wifi=False)}
+    assert "PA7" not in leds   # used last
