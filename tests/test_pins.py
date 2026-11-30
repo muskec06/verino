@@ -327,3 +327,14 @@ def test_wroom1_without_octal_psram_hands_out_io35_to_37(module):
     assert {a.gpio for a in res} == {35, 36, 37}
     with pytest.raises(SystemExit, match="not usable"):   # twin: the octal PSRAM module refuses them
         pins.solve(pins.load_board("esp32-s3-wroom-1-n8r8"), [{"name": "p", "role": "output", "gpio": 35}], wifi=False)
+
+
+@pytest.mark.parametrize("board_name, outside", [("seeed_xiao_esp32c3", 0), ("seeed_xiao_esp32s3", 27)])
+def test_xiao_boards_only_hand_out_labelled_pins(board_name, outside):
+    import yaml
+    board = pins.load_board(board_name)
+    labelled = set(yaml.safe_load((pins.CHIPDATA / "boards" / f"{board_name}.yaml").read_text())["labels"].values())
+    res = pins.solve(board, [{"name": f"o{i}", "role": "output"} for i in range(5)], wifi=False)
+    assert {a.gpio for a in res} <= labelled
+    with pytest.raises(SystemExit, match="not usable"):   # twin: a GPIO that has no pin on the board
+        pins.solve(board, [{"name": "x", "role": "output", "gpio": outside}], wifi=False)

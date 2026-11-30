@@ -128,6 +128,11 @@ def load_board(name: str):
         for n in chip["gpio"]:
             if int(n) not in pads:
                 blocked.setdefault(int(n), "not on the module's pads")
+    elif b.get("labels") and not b.get("header"):   # a board known by its silkscreen labels (XIAO): only those
+        labelled = {int(v) for v in b["labels"].values()}
+        for n in chip["gpio"]:
+            if int(n) not in labelled:
+                blocked.setdefault(int(n), "not on the board's pins")
     ports = {k: list(b.get("ports", {}).get(k.lower(), v)) for k, v in DEFAULT_PORTS.items()}
     spi_names = chip.get("peripheral", {}).get("SPI", {}).get("subname", ["SPI", "SPI2", "SPI3"])
     cfile = CHIPDATA / "caps" / f"{b['chip']}.json"

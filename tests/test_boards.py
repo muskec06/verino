@@ -65,3 +65,9 @@ def test_pin_solver_takes_stm32_board():   # tools/pins_stm32.py; rules in tests
     import pins
     board = pins.load_board("blackpill_f411ce")
     assert pins.is_stm32(board) and board.family == "f411"
+
+
+def test_xiao_esp32s3_labels_and_led():
+    b = {x["board"]: x for x in boards.load_all()}["seeed_xiao_esp32s3"]
+    assert b["labels"]["D6"] == 43 and b["labels"]["D10"] == 9
+    assert {"pin": 21, "part": "led", "active": "low", "name": "USER_LED"} in b["onboard"]
