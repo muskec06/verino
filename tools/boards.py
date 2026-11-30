@@ -18,7 +18,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CHIPDATA = ROOT / "chipdata"
-POWER = {"GND", "3V3", "5V", "EN", "RST", "NRST", "VBAT", "VIN", "IOREF", "AREF", "NC"}
+POWER = {"GND", "3V3", "5V", "EN", "RST", "NRST", "VBAT", "VIN", "IOREF", "AREF", "NC",
+         "E5V", "U5V", "VDD", "AVDD", "AGND", "BOOT0"}   # the last ones: ST morpho connectors
 PARTS = {"led", "button", "ws2812"}
 STM_PIN = re.compile(r"^P[A-K]\d{1,2}$")
 
@@ -46,6 +47,7 @@ def load(path: Path) -> dict:
     esp = (CHIPDATA / "espressif" / f"{b['chip']}.yaml").exists()
     out = {"board": b["board"], "chip": b["chip"], "family": "esp32" if esp else "stm32",
            "header": {row: [parse_pin(e, esp) for e in pins] for row, pins in (b.get("header") or {}).items()},
+           "morpho": {row: [parse_pin(e, esp) for e in pins] for row, pins in (b.get("morpho") or {}).items()},
            "labels": dict(b.get("labels") or {}), "onboard": list(b.get("onboard") or []),
            "taken": {str(k): v for k, v in (b.get("taken") or {}).items()}}
     return out
@@ -85,6 +87,16 @@ def check_board(path: Path) -> list[str]:
                     if e["pin"] in gpios:
                         errs.append(f"{e['pin']} appears twice in the header")
                     gpios.add(e["pin"])
+        morpho: set = set()   # the morpho connectors repeat the Arduino pins; each pin once per connector set
+        for row in b["morpho"].values():
+            for e in row:
+                if "pin" in e:
+                    if e["pin"] in morpho:
+                        errs.append(f"{e['pin']} appears twice on the morpho connectors")
+                    morpho.add(e["pin"])
+        if morpho and not gpios <= morpho:
+            errs.append("header pins missing on the morpho connectors: " + ", ".join(sorted(gpios - morpho)))
+        gpios |= morpho
     for d in b["onboard"]:
         if d.get("part") not in PARTS:
             errs.append(f"on-board part {d.get('part')!r} is not one of {sorted(PARTS)}")

@@ -150,3 +150,18 @@ def test_nucleo32_bridged_pins_are_one_signal():
         pins.solve(board, [{"name": "sda", "role": "i2c_sda", "gpio": "PB7"}, {"name": "scl", "role": "i2c_scl", "gpio": "PB6"},
                            {"name": "x", "role": "adc", "gpio": "PA5"}],
                    wifi=False)
+
+
+def test_morpho_pins_come_after_the_arduino_header():
+    # UM1724 Table 32: the morpho connectors carry every pin; the solver uses them only when the header is full
+    board = pins.load_board("nucleo_l476rg")
+    arduino = {pins.pin_name(board, n) for n in board.header if n not in board.extra}
+    few = {pins.pin_name(board, a.gpio) for a in pins.solve(board, [{"name": f"o{i}", "role": "output"} for i in range(4)], wifi=False)}
+    assert few <= arduino
+    many = {pins.pin_name(board, a.gpio) for a in pins.solve(board, [{"name": f"o{i}", "role": "output"} for i in range(30)], wifi=False)}
+    assert len(many) == 30 and many - arduino and not many & {"PA13", "PA14", "PH0", "PH1", "PC14", "PC15", "PA2", "PA3"}
+    assert pins.pin_name(board, pins.solve(board, [{"name": "x", "role": "output", "gpio": "PC10"}], wifi=False)[0].gpio) == "PC10"
+    with pytest.raises(SystemExit, match="not usable"):   # twin: SWD stays with the ST-LINK
+        pins.solve(board, [{"name": "x", "role": "output", "gpio": "PA13"}], wifi=False)
+    with pytest.raises(SystemExit, match="not on the nucleo_f411re header"):   # no morpho data there yet
+        pins.solve(pins.load_board("nucleo_f411re"), [{"name": "x", "role": "output", "gpio": "PC10"}], wifi=False)

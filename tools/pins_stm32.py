@@ -61,6 +61,7 @@ class Stm32Board:
     onboard: dict[int, str]          # pin -> on-board part (given only on request)
     weak: set[int]                   # pins that may not source current
     joined: dict[int, int] = field(default_factory=dict)   # pin -> pin a solder bridge may tie it to
+    extra: set[int] = field(default_factory=set)            # pins only on the morpho connectors: used last
     af: dict[str, list[tuple[int, int, int, int, int]]] = field(default_factory=dict)   # table -> (kind, num, slot, pin, af)
     caps: dict = field(default_factory=dict)                                        # chipdata/caps/<chip>.json
 
@@ -90,8 +91,12 @@ def load_af(family: str) -> dict[str, list[tuple[int, int, int, int, int]]]:
 
 def load_board(name: str, b: dict) -> Stm32Board:
     family = af_family(b["chip"])
-    header = [pin_id(str(p).split(":")[-1]) for row in (b.get("header") or {}).values() for p in row
-              if re.fullmatch(r"P[A-K]\d{1,2}", str(p).split(":")[-1])]
+    def stm_pins(rows):
+        return [pin_id(str(p).split(":")[-1]) for row in (rows or {}).values() for p in row
+                if re.fullmatch(r"P[A-K]\d{1,2}", str(p).split(":")[-1])]
+    header = stm_pins(b.get("header"))
+    extra = [n for n in dict.fromkeys(stm_pins(b.get("morpho"))) if n not in header]   # ST morpho: after the header
+    header += extra
     blocked = {pin_id(p): str(why) for p, why in (b.get("taken") or {}).items()}
     log = json.loads((CHIPDATA / "families.json").read_text())["stm32"]["boards"].get(name, {}).get("log_uart", 1)
     # a board may name its console pins itself: the Nucleo-32 VCP is PA2/PA15, so PA3 stays free as A2
@@ -103,7 +108,7 @@ def load_board(name: str, b: dict) -> Stm32Board:
     for a, c in b.get("may_be_joined") or []:   # e.g. Nucleo-32 SB16/SB18: one signal, so one part
         joined[pin_id(a)], joined[pin_id(c)] = pin_id(c), pin_id(a)
     return Stm32Board(name, b["chip"], family, header, blocked, onboard, {pin_id(p) for p in b.get("weak_io") or []},
-                      joined, load_af(family), json.loads(cfile.read_text()) if cfile.exists() else {})
+                      joined, set(extra), load_af(family), json.loads(cfile.read_text()) if cfile.exists() else {})
 
 
 def _abilities(board: Stm32Board, n: int) -> int:
@@ -188,7 +193,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                 free = [r for r in rows if not usable(r[3], d["name"], False)]
                 if not free:
                     raise SystemExit(f"pins: no free pin for '{d['name']}' ({role}) on {board.name}")
-                r = min(free, key=lambda r: (r[1], board.header.index(r[3])))
+                r = min(free, key=lambda r: (r[1], r[3] in board.extra, board.header.index(r[3])))
             groups.setdefault(key, r[1])
             keep(r)
             take(i, d, r[3], f"{NAMES[kind]}{r[1]}_{role.split('_')[1].upper()}", bus=key[1], port=r[1])
@@ -206,7 +211,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                 raise SystemExit(f"pins: no free ADC pin for '{d['name']}' on {board.name}")
         elif role == "pwm":
             hz = int(d.get("hz", 1000))
-            pins = [fixed] if fixed is not None else sorted(board.header, key=lambda n: (_abilities(board, n), board.header.index(n)))
+            pins = [fixed] if fixed is not None else sorted(board.header, key=lambda n: (n in board.extra, _abilities(board, n), board.header.index(n)))
             chosen = None
             for n in pins:
                 if usable(n, d["name"], fixed is not None):
@@ -246,7 +251,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                         and not (role in ("output", "spi_cs") and n in board.weak)]
                 if not pins:
                     raise SystemExit(f"pins: no free pin for '{d['name']}' ({role}) on {board.name}")
-                n = min(pins, key=lambda n: (_abilities(board, n), board.header.index(n)))
+                n = min(pins, key=lambda n: (n in board.extra, _abilities(board, n), board.header.index(n)))
             if role == "input_irq":
                 exti[n % 16] = d["name"]
             take(i, d, n, "OUTPUT" if role in ("output", "spi_cs") else "INPUT",
