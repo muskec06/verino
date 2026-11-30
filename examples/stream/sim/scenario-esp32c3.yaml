@@ -1,4 +1,4 @@
-# Stream example on an ESP32-C3 (QEMU, Simora's APB_SARADC + GDMA continuous-ADC model; mV from ESP-IDF curve fitting on the blank eFuse). Build first: pio run -e esp32c3
+# Stream example on an ESP32-C3 (QEMU, Simora's APB_SARADC + GDMA continuous-ADC model; mV from ESP-IDF's calibration, which reads the pin level back). Build first: pio run -e esp32c3
 # GPIO3 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
 board:
   name: esp32c3-stream
@@ -8,7 +8,7 @@ firmware: ../.pio/build/esp32c3/firmware.elf
 timeout: 8s
 steps:
   - analog: {GPIO3: 1.65}
-  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 18\d\d \.\. 18\d\d mV, mean 18\d\d mV', within: 4s}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 1650 \.\. 1650 mV, mean 1650 mV', within: 4s}
   - at: 4s
     analog: {GPIO3: 2.4}
-  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 26\d\d \.\. 26\d\d mV, mean 26\d\d mV', within: 3s}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2400 \.\. 2400 mV, mean 2400 mV', within: 3s}

@@ -1,7 +1,7 @@
 # Negative twin: expects the LED at full brightness with the pot at mid scale; must fail at step 5.
 # Arduino basics on an ESP32-C3 (QEMU esp32c3): a setup()/loop() sketch through Verino's Arduino layer.
 # Build first: pio run -e esp32c3
-# analogRead (10 bit) follows the pot, analogWrite (8 bit) sets the LED, a press beeps at 2 kHz and counts.
+# analogRead (10 bit) follows the pot (1.65 V: code 2421 of 4095, ESP-IDF's calibration on QEMU's eFuse), analogWrite (8 bit) sets the LED, a press beeps at 2 kHz and counts.
 board:
   name: esp32c3-arduino-basics-fail
   engine: qemu
@@ -12,10 +12,10 @@ steps:
   - drive: {GPIO0: 1}                       # released (pull-up)
   - analog: {GPIO3: 1.65}
   - expect: {uart: 'arduino_basics ready', within: 3s}
-  - expect: {uart: 'pot 67[5-7] led 16[89]', within: 2s}
+  - expect: {uart: 'pot 605 led 151', within: 2s}
   - expect: {pwm: {pin: GPIO2, duty: [99, 100], hz: [990, 1010]}, within: 500ms}   # wrong
   - at: 3s
-    analog: {GPIO3: 2.5}
+    analog: {GPIO3: 3.3}
   - expect: {uart: 'pot 1023 led 255', within: 1.5s}
   - at: 4.5s
     drive: {GPIO0: 0}                       # press
