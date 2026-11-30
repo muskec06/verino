@@ -39,6 +39,18 @@ MATRIX = [
     ("blink", "Verino", "esp32dev", "bench/size/verino_blink", "esp32dev_blink"),
     ("blink", "Arduino", "esp32dev", "bench/size/arduino", "esp32dev_blink"),
     ("blink", "ESP-IDF", "esp32dev", "bench/size/espidf_blink", "esp32dev_blink"),
+    ("sketch oled", "Verino", "blackpill_f411ce", "examples/arduino_oled", "blackpill_f411ce"),
+    ("sketch oled", "Arduino", "blackpill_f411ce", "bench/size/arduino", "blackpill_sketch_oled"),
+    ("sketch oled", "Verino", "esp32dev", "examples/arduino_oled", "esp32dev"),
+    ("sketch oled", "Arduino", "esp32dev", "bench/size/arduino", "esp32dev_sketch_oled"),
+    ("sketch spi", "Verino", "blackpill_f411ce", "examples/arduino_spi", "blackpill_f411ce"),
+    ("sketch spi", "Arduino", "blackpill_f411ce", "bench/size/arduino", "blackpill_sketch_spi"),
+    ("sketch spi", "Verino", "esp32dev", "examples/arduino_spi", "esp32dev"),
+    ("sketch spi", "Arduino", "esp32dev", "bench/size/arduino", "esp32dev_sketch_spi"),
+    ("sketch rtc", "Verino", "blackpill_f411ce", "examples/arduino_rtc", "blackpill_f411ce"),
+    ("sketch rtc", "Arduino", "blackpill_f411ce", "bench/size/arduino", "blackpill_sketch_rtc"),
+    ("sketch rtc", "Verino", "esp32dev", "examples/arduino_rtc", "esp32dev"),
+    ("sketch rtc", "Arduino", "esp32dev", "bench/size/arduino", "esp32dev_sketch_rtc"),
 ]
 FLAVOURS = ["Verino", "Arduino", "CubeMX + HAL", "ESP-IDF"]
 SIZE = re.compile(r"^(Flash|RAM):.*?\(used (\d+) bytes", re.M)
