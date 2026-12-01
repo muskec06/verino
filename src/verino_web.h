@@ -21,7 +21,6 @@
 //   web.begin(80);
 //   for (;;) { web.poll(); if (every) web.broadcast("{\"t\":1}"); }
 #pragma once
-#include <cstdlib>
 #include <cstring>
 
 #include "verino_net.h"
@@ -280,7 +279,11 @@ class WebServer {
         char* v = colon + 1;
         while (*v == ' ') v++;
         const size_t vn = size_t(e - v);
-        if (web_detail::iequal(h, kn, "content-length")) content_len = size_t(strtoul(v, nullptr, 10));
+        if (web_detail::iequal(h, kn, "content-length")) {   // digits only (no strtoul: newlib's reentrancy)
+          content_len = 0;
+          for (const char* d = v; d < e && *d >= '0' && *d <= '9' && content_len < sizeof(buf_); d++)
+            content_len = content_len * 10 + size_t(*d - '0');
+        }
         if (web_detail::iequal(h, kn, "upgrade")) upgrade = web_detail::iequal(v, vn, "websocket");
         if (web_detail::iequal(h, kn, "sec-websocket-key")) {
           ws_key = v;

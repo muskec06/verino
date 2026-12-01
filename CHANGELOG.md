@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino_web.h` (change note 0019): a header-only web server with WebSocket over vr::net (routes, fixed buffers, RFC 6455 with its own SHA-1), so one web app runs on ESP32 and STM32 + W5500. `examples/web_dashboard`: a live page (pot pushed when it moves, LED commands back over the same WebSocket) on the ESP32, the ESP32-C3 simulator and a BlackPill with a W5500.
 - External RAM the Verino way (change note 0018): board data `psram`, brief `ext_ram: true` gives `pins::EXT_RAM_BYTES` and an sdkconfig check, `VR_EXT_RAM` / `vr::in_ext_ram()` in Core; `examples/ext_ram` runs one app on an ESP32-S3 with PSRAM (1 MB ring) and an ESP32-C3 without (16 KB). `pins.py sim-board` writes the S3/C3 machine and the PSRAM.
 - `examples/web_client`: a REST client with ESP-IDF's `esp_http_client` and cJSON: settings from `GET /api/config`, readings posted as JSON to `/api/readings`, defaults when the server has no settings; runs in Simora on the ESP32, S3 and C3 against the HTTP stub.
 - `examples/web_server`: web server mode with ESP-IDF's `esp_http_server`: a dashboard page and a JSON API (`GET /api/status`, `POST /api/led` with cJSON), several connections at once; runs in Simora on the ESP32, S3 and C3.

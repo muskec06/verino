@@ -1,0 +1,26 @@
+# The same live web dashboard on a BlackPill with a W5500 (Simora/Renode: the host reaches the W5500 model's
+# listening sockets). Build first: pio run -e blackpill_f411ce. Pot on PA1, LED on PB10.
+board:
+  name: blackpill-web-dashboard
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: eth, model: w5500, bus: spi1, cs: PA4}
+  serve: [80]
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 25s
+steps:
+  - analog: {PA1: 1.65}
+  - expect: {uart: 'WEB open http://10\.0\.2\.15/', within: 8s}
+  - request: {http: {port: 80, path: /, reply: '<title>Verino live</title>'}}
+  - request: {http: {port: 80, path: /api/status, reply: '^\{"mv":16[45]\d,"led":false,"up":\d+\}$'}}
+  - request: {ws: {port: 80, path: /ws, reply: '^\{"mv":16[45]\d,"led":false,"up":\d+\}$'}}
+  - expect: {uart: 'WS client \d connected \(1 open\)', within: 1s, new: false}
+  - request: {ws: {port: 80, path: /ws, send: 'led:1', reply: '"led":true'}}
+  - expect: {pin: {name: PB10, level: 1}, within: 1s}
+  - analog: {PA1: 2.4}
+  - request: {ws: {port: 80, path: /ws, reply: '^\{"mv":2[34]\d\d,"led":true,'}}
+  - request: {ws: {port: 80, path: /ws, send: 'led:0', reply: '"led":false'}}
+  - expect: {pin: {name: PB10, level: 0}, within: 1s}
