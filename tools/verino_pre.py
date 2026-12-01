@@ -20,6 +20,8 @@
 #   BlackPill: 14 448 -> 12 136 B (-16 %). ESP-IDF builds its components itself, so the option is ignored there.
 # Drivers (every framework): `drivers:` in verino.yaml must be in lib/; `pio run -t drivers`
 #   copies them from verino-drivers (tools/drivers.py sync from the library).
+# Web assets (every framework): a project with a web/ folder gets include/web_assets.h before each build,
+#   every file gzip-compressed (tools/web_assets.py of the library), for verino_web.h's WebServer::asset().
 # Toolchain pinning (GCC 12.3 for STM32) cannot happen here; it lives in platformio.ini.
 import inspect
 import json
@@ -142,6 +144,20 @@ def pinpicker(env):
         print("verino: pinpicker needs the Verino library and a verino.yaml")
         env.Exit(1)
     subprocess.run([sys.executable, str(root / "tools" / "pinpicker.py"), str(brief)], check=False)
+
+
+def web_assets(env):
+    """A project with web/: its files gzip-compressed into include/web_assets.h (only rewritten on a change)."""
+    project = Path(env.subst("$PROJECT_DIR"))
+    if not (project / "web").is_dir():
+        return
+    root = find_verino(env, "tools/web_assets.py")
+    if not root:
+        print("verino: web/ needs tools/web_assets.py of the Verino library; run `pio pkg install` once")
+        env.Exit(1)
+    r = subprocess.run([sys.executable, str(root / "tools" / "web_assets.py"), str(project)], check=False)
+    if r.returncode:
+        env.Exit(1)
 
 
 def solve_pins(env, force=False):
@@ -356,3 +372,4 @@ env.AddCustomTarget(  # noqa: F821
     title="Verino drivers", description="Copy the drivers listed in verino.yaml into lib/")
 if "drivers" not in COMMAND_LINE_TARGETS:
     drivers(env)  # noqa: F821
+web_assets(env)  # noqa: F821

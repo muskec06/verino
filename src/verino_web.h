@@ -13,6 +13,11 @@
 // string is apart); up to VR_WEB_ROUTES (8). No route: 404; the path with another method: 405. A handler
 // answers with Response::send(); one that does not gives 500.
 //
+// Compressed pages: asset(path, type, gz, n) serves bytes already gzip-compressed (tools/web_assets.py makes
+// them from a project's web/ folder at build time, so the page costs its compressed size in flash) with
+// Content-Encoding: gzip. Every browser asks for gzip; a client that does not (curl without --compressed)
+// gets 406. A handler can do the same with Request::gzip and Response::send_gzip().
+//
 // WebSocket: a route made with websocket() upgrades GET requests (Sec-WebSocket-Key; the accept key is SHA-1
 // and base64, both here). Up to VR_WEB_SOCKETS (2) clients at once, each holding one TCP connection (a W5500
 // has 8 sockets for everything: VR_WEB_SOCKETS + VR_WEB_HTTP + the listener). Another upgrade gets 503.
@@ -125,6 +130,32 @@ inline void ws_accept(const char* key, size_t key_len, char out[29]) {
   base64(digest, 20, out);
 }
 
+// Accept-Encoding allows gzip: a "gzip" (or "*") entry whose q is not 0 (RFC 9110 12.5.3).
+inline bool accepts_gzip(const char* v, size_t n) {
+  for (size_t i = 0; i < n;) {
+    size_t e = i;
+    while (e < n && v[e] != ',') e++;
+    size_t a = i, b = e;
+    while (a < b && v[a] == ' ') a++;
+    size_t name_end = a;
+    while (name_end < b && v[name_end] != ';' && v[name_end] != ' ') name_end++;
+    const size_t name_n = name_end - a;
+    const bool name = (name_n == 4 && (v[a] | 0x20) == 'g' && (v[a + 1] | 0x20) == 'z' && (v[a + 2] | 0x20) == 'i' &&
+                       (v[a + 3] | 0x20) == 'p') || (name_n == 1 && v[a] == '*');
+    if (name) {
+      bool zero = false;   // ";q=0", ";q=0.0", ";q=0.000"
+      for (size_t k = name_end; k + 2 < b; k++)
+        if ((v[k] | 0x20) == 'q' && v[k + 1] == '=') {
+          zero = v[k + 2] == '0';
+          for (size_t d = k + 3; zero && d < b && v[d] != ' '; d++) zero = v[d] == '0' || v[d] == '.';
+        }
+      if (!zero) return true;
+    }
+    i = e + 1;
+  }
+  return false;
+}
+
 inline bool iequal(const char* a, size_t n, const char* b) {
   if (strlen(b) != n) return false;
   for (size_t i = 0; i < n; i++)
@@ -140,19 +171,17 @@ struct Request {
   const char* query = "";    // after '?', "" when none
   const char* body = "";     // Content-Length bytes, NUL-terminated
   size_t body_len = 0;
+  bool gzip = false;         // the client takes gzip-compressed answers (Accept-Encoding)
 };
 
 class Response {
  public:
   explicit Response(Tcp& c) : c_(c) {}
   // Sends the whole reply (status line, Content-Type, Content-Length, Connection: close, body).
-  void send(int status, const char* type, const void* body, size_t n) {
-    char head[160];
-    format(head, sizeof(head), "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\nConnection: close\r\n\r\n",
-           status, reason(status), type, unsigned(n));
-    c_.write(head);
-    if (n) c_.write(body, n);
-    sent_ = true;
+  void send(int status, const char* type, const void* body, size_t n) { reply(status, type, body, n, ""); }
+  // body is gzip-compressed bytes (send only when Request::gzip is true).
+  void send_gzip(int status, const char* type, const void* gz, size_t n) {
+    reply(status, type, gz, n, "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n");
   }
   void send(int status, const char* type, const char* text) { send(status, type, text, strlen(text)); }
   bool sent() const { return sent_; }
@@ -166,6 +195,7 @@ class Response {
       case 400: return "Bad Request";
       case 404: return "Not Found";
       case 405: return "Method Not Allowed";
+      case 406: return "Not Acceptable";
       case 413: return "Content Too Large";
       case 500: return "Internal Server Error";
       case 503: return "Service Unavailable";
@@ -174,6 +204,14 @@ class Response {
   }
 
  private:
+  void reply(int status, const char* type, const void* body, size_t n, const char* extra) {
+    char head[208];
+    format(head, sizeof(head), "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\n%sConnection: close\r\n\r\n",
+           status, reason(status), type, unsigned(n), extra);
+    c_.write(head);
+    if (n) c_.write(body, n);
+    sent_ = true;
+  }
   Tcp& c_;
   bool sent_ = false;
 };
@@ -188,6 +226,12 @@ class WebServer {
   Err on(const char* method, const char* path, Handler h) {
     if (n_routes_ == VR_WEB_ROUTES) return Err::Busy;
     routes_[n_routes_++] = {method, path, h, nullptr};
+    return Err::Ok;
+  }
+  // A GET route that answers fixed gzip-compressed bytes (tools/web_assets.py); 406 to a client without gzip.
+  Err asset(const char* path, const char* type, const void* gz, size_t n) {
+    if (n_routes_ == VR_WEB_ROUTES) return Err::Busy;
+    routes_[n_routes_++] = {"GET", path, nullptr, nullptr, type, gz, n};
     return Err::Ok;
   }
   // A WebSocket endpoint: a GET to path upgrades; each message goes to on_message, opens and closes to
@@ -279,6 +323,9 @@ class WebServer {
     const char* path;
     Handler handler;
     WsHandler ws;
+    const char* type = nullptr;   // asset(): Content-Type and the gzip bytes
+    const void* gz = nullptr;
+    size_t gz_len = 0;
   };
   struct Slot {
     Tcp tcp;
@@ -373,6 +420,7 @@ class WebServer {
         while (*v == ' ') v++;
         const size_t vn = size_t(e - v);
         if (web_detail::iequal(h, kn, "upgrade")) upgrade = web_detail::iequal(v, vn, "websocket");
+        if (web_detail::iequal(h, kn, "accept-encoding")) req.gzip = web_detail::accepts_gzip(v, vn);
         if (web_detail::iequal(h, kn, "sec-websocket-key")) {
           ws_key = v;
           ws_key_len = vn;
@@ -412,7 +460,12 @@ class WebServer {
       return;
     }
     Response res(slot_[i].tcp);
-    match->handler(req, res);
+    if (match->gz) {
+      if (!req.gzip) return reply_close(i, 406, "this page is gzip-compressed: open it in a browser (curl --compressed)\n");
+      res.send_gzip(200, match->type, match->gz, match->gz_len);
+    } else {
+      match->handler(req, res);
+    }
     if (!res.sent()) res.send(500, "text/plain", "no reply\n");
     end_http(i);
   }

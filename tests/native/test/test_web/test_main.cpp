@@ -182,6 +182,56 @@ void test_http_routes_and_errors() {
   TEST_ASSERT_EQUAL_UINT(6, web.requests());
 }
 
+void test_accept_encoding_gzip() {
+  using vr::net::web_detail::accepts_gzip;
+  auto yes = [](const char* v) { return accepts_gzip(v, strlen(v)); };
+  TEST_ASSERT_TRUE(yes("gzip, deflate, br, zstd"));   // Chrome
+  TEST_ASSERT_TRUE(yes("GZIP"));
+  TEST_ASSERT_TRUE(yes("identity, gzip;q=0.5"));
+  TEST_ASSERT_TRUE(yes("*"));
+  TEST_ASSERT_FALSE(yes("deflate, br"));
+  TEST_ASSERT_FALSE(yes("gzip;q=0"));
+  TEST_ASSERT_FALSE(yes("gzip; q=0.000"));
+  TEST_ASSERT_FALSE(yes("x-gzip2"));
+  TEST_ASSERT_FALSE(yes(""));
+}
+
+void test_gzip_asset_for_browsers_406_for_plain_clients() {
+  static const uint8_t gz[] = {0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02, 0x03};   // the bytes go out as they are
+  static vr::net::WebServer web;
+  g_web = &web;
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(web.asset("/", "text/html; charset=utf-8", gz, sizeof(gz))));
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(web.begin(kPort + 7)));
+  std::string a, b, c;
+  run_with([&] {
+    auto ask = [](const std::string& req) {
+      int fd = socket(AF_INET, SOCK_STREAM, 0);
+      sockaddr_in sa{};
+      sa.sin_family = AF_INET;
+      sa.sin_port = htons(kPort + 7);
+      sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+      connect(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+      timeval tv{3, 0};
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+      send(fd, req.data(), req.size(), 0);
+      std::string r = read_to_close(fd);
+      close(fd);
+      return r;
+    };
+    a = ask("GET / HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip, deflate\r\n\r\n");
+    b = ask("GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+    c = ask("GET / HTTP/1.1\r\naccept-encoding: br, gzip;q=0\r\n\r\n");
+  });
+  TEST_ASSERT_TRUE(a.rfind("HTTP/1.1 200 OK\r\n", 0) == 0);
+  TEST_ASSERT_TRUE(a.find("Content-Encoding: gzip\r\n") != std::string::npos);
+  TEST_ASSERT_TRUE(a.find("Content-Type: text/html; charset=utf-8\r\n") != std::string::npos);
+  TEST_ASSERT_TRUE(a.find("Content-Length: 7\r\n") != std::string::npos);
+  TEST_ASSERT_TRUE(a.size() >= 7 && memcmp(a.data() + a.size() - 7, gz, 7) == 0);
+  TEST_ASSERT_TRUE(b.rfind("HTTP/1.1 406", 0) == 0);   // twin: no Accept-Encoding
+  TEST_ASSERT_TRUE(b.find("Content-Encoding") == std::string::npos);
+  TEST_ASSERT_TRUE(c.rfind("HTTP/1.1 406", 0) == 0);   // gzip refused with q=0
+}
+
 void test_websocket_messages_ping_and_close() {
   static vr::net::WebServer web;
   g_web = &web;
@@ -421,6 +471,8 @@ int main() {
   RUN_TEST(test_websocket_messages_ping_and_close);
   RUN_TEST(test_too_many_websocket_clients_get_503);
   RUN_TEST(test_an_idle_connection_does_not_hold_up_others);
+  RUN_TEST(test_accept_encoding_gzip);
+  RUN_TEST(test_gzip_asset_for_browsers_406_for_plain_clients);
   RUN_TEST(test_silent_connections_give_way_when_every_buffer_is_taken);
   RUN_TEST(test_a_request_in_pieces_is_put_together);
   RUN_TEST(test_a_silent_websocket_client_is_dropped);

@@ -45,6 +45,17 @@ ESP-only) and keeps memory fixed and visible: a W5500 has 8 sockets for everythi
 build-time number. SHA-1 is here (60 lines) rather than mbedTLS so the STM32 build needs no crypto library;
 it only makes the handshake key, not security.
 
+## Compressed pages (2026-12-01)
+
+`WebServer::asset(path, type, gz, n)` serves bytes that are already gzip-compressed, with
+`Content-Encoding: gzip` and `Vary: Accept-Encoding`; `Request::gzip` (from Accept-Encoding, q=0 respected)
+and `Response::send_gzip()` let a handler do the same. A client that does not take gzip gets 406 rather
+than bytes it cannot read; every browser asks for gzip. `tools/web_assets.py` turns a project's `web/`
+folder into `include/web_assets.h` (gzip level 9, time 0: the same bytes every build), and `verino_pre.py`
+runs it before each build of a project that has `web/`. Measured on `examples/web_dashboard`: the page is
+2837 bytes, 1480 compressed; BlackPill flash 25068 -> 24176 B, RAM 4624 -> 4720 B (each of the
+`VR_WEB_ROUTES` route slots carries the asset's type, pointer and length: 8 x 12 B).
+
 ## Impact
 
 - New: `src/verino_web.h`, `tests/native/test/test_web` (SHA-1 and RFC 6455 vectors, HTTP routes and errors,
