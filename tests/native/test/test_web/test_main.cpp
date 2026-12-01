@@ -306,6 +306,40 @@ void test_an_idle_connection_does_not_hold_up_others() {
   TEST_ASSERT_TRUE(idle_closed_ms >= 1900 && idle_closed_ms < 3500);
 }
 
+void test_silent_connections_give_way_when_every_buffer_is_taken() {
+  // Two browsers opening the page at once: their preconnects take both request buffers. The next request
+  // is answered once a silent connection has waited VR_WEB_IDLE_MS, not after the full VR_WEB_TIMEOUT_MS.
+  static vr::net::WebServer web;
+  g_web = &web;
+  web.on("GET", "/", page);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(web.begin(kPort + 6)));
+  long answered_ms = -1;
+  run_with([&] {
+    auto open_to = [] {
+      int fd = socket(AF_INET, SOCK_STREAM, 0);
+      sockaddr_in sa{};
+      sa.sin_family = AF_INET;
+      sa.sin_port = htons(kPort + 6);
+      sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+      connect(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+      timeval tv{4, 0};
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+      return fd;
+    };
+    const uint32_t t0 = vr::millis();
+    int idle1 = open_to(), idle2 = open_to();
+    usleep(50000);
+    int fd = open_to();
+    send(fd, "GET / HTTP/1.1\r\n\r\n", 18, 0);
+    const std::string r = read_to_close(fd);
+    close(fd);
+    if (r.rfind("HTTP/1.1 200", 0) == 0) answered_ms = long(vr::millis() - t0);
+    close(idle1);
+    close(idle2);
+  });
+  TEST_ASSERT_TRUE(answered_ms >= VR_WEB_IDLE_MS && answered_ms < VR_WEB_IDLE_MS + 400);
+}
+
 void test_a_request_in_pieces_is_put_together() {
   // A slow client: the head byte by byte and the body in two parts, read across many polls.
   static vr::net::WebServer web;
@@ -387,6 +421,7 @@ int main() {
   RUN_TEST(test_websocket_messages_ping_and_close);
   RUN_TEST(test_too_many_websocket_clients_get_503);
   RUN_TEST(test_an_idle_connection_does_not_hold_up_others);
+  RUN_TEST(test_silent_connections_give_way_when_every_buffer_is_taken);
   RUN_TEST(test_a_request_in_pieces_is_put_together);
   RUN_TEST(test_a_silent_websocket_client_is_dropped);
   return UNITY_END();

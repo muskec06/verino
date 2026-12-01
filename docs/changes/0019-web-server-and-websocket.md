@@ -25,7 +25,9 @@ parses HTTP by hand.
   handler, ping answered, close answered, `send()` / `broadcast()`;
 - `poll()` never waits: up to `VR_WEB_HTTP` requests are read as their bytes arrive (a request in pieces is
   put together; one that is not complete within `VR_WEB_TIMEOUT_MS` is dropped), and the server pings each
-  WebSocket client every `VR_WEB_PING_MS` and drops one silent for three of those. A browser's idle
+  WebSocket client every `VR_WEB_PING_MS` and drops one silent for three of those; with every request
+  buffer taken, a connection silent for `VR_WEB_IDLE_MS` (500) gives way to the next (as esp_http_server's
+  `lru_purge_enable`). A browser's idle
   preconnect, a slow client or a phone that went away therefore cannot stop the pushes to the other pages.
   Measured in Simora (BlackPill + W5500 and ESP32-C3): with an idle connection, three reloading tabs or a
   WebSocket peer that stopped reading, the pushes kept their 1 s period (worst gap 1000 ms); the first

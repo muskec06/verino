@@ -7,7 +7,8 @@
 // or sends slowly holds only its own slot and the loop and the other clients go on.
 //
 // HTTP: VR_WEB_HTTP (2) requests at once, each in its own VR_WEB_BUFFER (1024) bytes for head and body; a
-// larger request gets 413, one that is not complete after VR_WEB_TIMEOUT_MS (2000) is dropped. One request
+// larger request gets 413, one that is not complete after VR_WEB_TIMEOUT_MS (2000) is dropped; when every
+// buffer is taken, a connection that has sent nothing for VR_WEB_IDLE_MS (500) gives way. One request
 // per connection (the reply says Connection: close). Routes match the method and the exact path (the query
 // string is apart); up to VR_WEB_ROUTES (8). No route: 404; the path with another method: 405. A handler
 // answers with Response::send(); one that does not gives 500.
@@ -45,6 +46,9 @@
 #endif
 #ifndef VR_WEB_HTTP
 #define VR_WEB_HTTP 2            // requests read at once
+#endif
+#ifndef VR_WEB_IDLE_MS
+#define VR_WEB_IDLE_MS 500       // with every request buffer taken, a connection silent this long gives way
 #endif
 #ifndef VR_WEB_TIMEOUT_MS
 #define VR_WEB_TIMEOUT_MS 2000   // a request (or a WebSocket frame) not complete this long after it began is dropped
@@ -212,6 +216,16 @@ class WebServer {
       if (!slot_[i].ws && slot_[i].buf < 0) free_slot = i;
     for (int b = 0; b < VR_WEB_HTTP && free_buf < 0; b++)
       if (!buf_used_[b]) free_buf = b;
+    if (free_buf < 0 && free_slot >= 0) {   // every buffer taken: a silent connection (a browser's preconnect,
+      int idle = -1;                        // which it reopens when it needs one) gives way to the next
+      for (int i = 0; i < kSlots; i++)
+        if (!slot_[i].ws && slot_[i].buf >= 0 && slot_[i].n == 0 && now - slot_[i].t0 > VR_WEB_IDLE_MS &&
+            (idle < 0 || slot_[i].t0 - slot_[idle].t0 > 0x80000000u)) idle = i;
+      if (idle >= 0) {
+        free_buf = slot_[idle].buf;
+        end_http(idle);
+      }
+    }
     if (free_slot < 0 || free_buf < 0) return;   // the next connection waits in the listener
     if (server_.accept(slot_[free_slot].tcp) != Err::Ok) return;
     slot_[free_slot].buf = int8_t(free_buf);
