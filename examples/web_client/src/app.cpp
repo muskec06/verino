@@ -23,7 +23,7 @@
 namespace {
 
 struct Body {
-  char text[256];
+  char text[256];   // longer answers are cut here (and then fail to parse: the defaults stay)
   size_t n;
 };
 
@@ -51,6 +51,7 @@ int request(esp_http_client_method_t method, const char* path, const char* json,
   cfg.event_handler = on_event;
   cfg.user_data = &out;
   esp_http_client_handle_t c = esp_http_client_init(&cfg);
+  if (!c) return -1;   // out of memory
   if (json) {
     esp_http_client_set_header(c, "Content-Type", "application/json");
     esp_http_client_set_post_field(c, json, int(strlen(json)));
@@ -93,7 +94,7 @@ VR_APP() {
     cJSON_AddBoolToObject(r, "alarm", temp_c > threshold_c);
     char* json = cJSON_PrintUnformatted(r);
     cJSON_Delete(r);
-    const int s = request(HTTP_METHOD_POST, "/api/readings", json, body);
+    const int s = json ? request(HTTP_METHOD_POST, "/api/readings", json, body) : -1;   // null: out of memory
     cJSON_free(json);
     vr::log::info("CLIENT reading %u sent (%.1f C), status %d", seq, temp_c, s);
   }

@@ -2,18 +2,24 @@
 //
 // HTTP/1.1 and WebSocket (RFC 6455) over vr::net::TcpServer, so the same web app runs on ESP32 (Wi-Fi or the
 // simulator's Ethernet), on STM32 with a W5500 and in the native build, as vr::net::Mqtt does (D-052; change
-// note 0019). Header-only, no heap, no task: call poll() in the loop.
+// note 0019). Header-only, no heap, no task: call poll() in the loop. poll() never waits for a client: a
+// request is read as it arrives, across polls, so a connection that sends nothing (a browser's preconnect)
+// or sends slowly holds only its own slot and the loop and the other clients go on.
 //
-// HTTP: one request per connection (the reply says Connection: close). The request head and body go into one
-// buffer of VR_WEB_BUFFER bytes (default 1024); a larger request gets 413. Routes match the method and the
-// exact path (the query string is apart); up to VR_WEB_ROUTES (8). No route: 404; the path with another
-// method: 405. A handler answers with Response::send(); one that does not gives 500.
+// HTTP: VR_WEB_HTTP (2) requests at once, each in its own VR_WEB_BUFFER (1024) bytes for head and body; a
+// larger request gets 413, one that is not complete after VR_WEB_TIMEOUT_MS (2000) is dropped. One request
+// per connection (the reply says Connection: close). Routes match the method and the exact path (the query
+// string is apart); up to VR_WEB_ROUTES (8). No route: 404; the path with another method: 405. A handler
+// answers with Response::send(); one that does not gives 500.
 //
 // WebSocket: a route made with websocket() upgrades GET requests (Sec-WebSocket-Key; the accept key is SHA-1
 // and base64, both here). Up to VR_WEB_SOCKETS (2) clients at once, each holding one TCP connection (a W5500
-// has 8 sockets for everything). Text and binary messages up to VR_WEB_WS_MESSAGE bytes (default 256) reach
-// the handler whole; fragmented or larger ones close the connection (1009). Pings are answered. The server
-// sends unmasked frames: send() to one client, broadcast() to all.
+// has 8 sockets for everything: VR_WEB_SOCKETS + VR_WEB_HTTP + the listener). Another upgrade gets 503.
+// Text and binary messages up to VR_WEB_WS_MESSAGE (256) bytes reach the handler whole; fragmented or larger
+// ones close the connection (1009). Pings are answered; the server pings each client every VR_WEB_PING_MS
+// (10000) and drops one that sent nothing (browsers answer pings by themselves) for 3 intervals, so a phone
+// that left the network frees its slot instead of filling the send buffer. send() to one client,
+// broadcast() to all; messages up to 65535 bytes.
 //
 //   vr::net::WebServer web;
 //   web.on("GET", "/", [](const vr::net::Request&, vr::net::Response& r) { r.send(200, "text/html", kPage); });
@@ -37,11 +43,16 @@
 #ifndef VR_WEB_WS_MESSAGE
 #define VR_WEB_WS_MESSAGE 256
 #endif
+#ifndef VR_WEB_HTTP
+#define VR_WEB_HTTP 2            // requests read at once
+#endif
 #ifndef VR_WEB_TIMEOUT_MS
-#define VR_WEB_TIMEOUT_MS 2000   // a request head or a frame that stalls this long drops the connection
+#define VR_WEB_TIMEOUT_MS 2000   // a request (or a WebSocket frame) not complete this long after it began is dropped
+#endif
+#ifndef VR_WEB_PING_MS
+#define VR_WEB_PING_MS 10000     // the server pings WebSocket clients this often; 3 silent intervals drop one
 #endif
 
-static_assert(VR_WEB_WS_MESSAGE < VR_WEB_BUFFER, "a WebSocket message is read into the request buffer");
 
 namespace verino::net {
 
@@ -166,7 +177,7 @@ class Response {
 class WebServer {
  public:
   using Handler = void (*)(const Request& req, Response& res);
-  using WsHandler = void (*)(int client, const char* data, size_t n);   // client: a slot, 0 .. VR_WEB_SOCKETS
+  using WsHandler = void (*)(int client, const char* data, size_t n);   // client: a slot number
   using WsEvent = void (*)(int client, bool connected);
 
   // A route: method ("GET", "POST", ...) and exact path. Err::Busy when VR_WEB_ROUTES are taken.
@@ -185,22 +196,37 @@ class WebServer {
   }
   Err begin(uint16_t port = 80) { return server_.begin(port); }
 
-  // Serves every WebSocket client's waiting frames and one waiting HTTP request, if any.
+  // One step for every connection, no waiting: WebSocket frames that arrived, requests read as far as they
+  // came (answered when whole), pings due, a waiting connection taken.
   void poll() {
-    for (int i = 0; i < kSlots; i++)
-      if (ws_[i]) ws_poll(i);
-    for (int i = 0; i < kSlots; i++) {   // the first free connection takes the next request
-      if (ws_[i]) continue;
-      if (server_.accept(pool_[i]) == Err::Ok) serve(i);
-      return;
+    const uint32_t now = millis();
+    for (int i = 0; i < kSlots; i++) {
+      if (slot_[i].ws) {
+        ws_poll(i, now);
+      } else if (slot_[i].buf >= 0) {
+        http_step(i, now);
+      }
     }
+    int free_slot = -1, free_buf = -1;
+    for (int i = 0; i < kSlots && free_slot < 0; i++)
+      if (!slot_[i].ws && slot_[i].buf < 0) free_slot = i;
+    for (int b = 0; b < VR_WEB_HTTP && free_buf < 0; b++)
+      if (!buf_used_[b]) free_buf = b;
+    if (free_slot < 0 || free_buf < 0) return;   // the next connection waits in the listener
+    if (server_.accept(slot_[free_slot].tcp) != Err::Ok) return;
+    slot_[free_slot].buf = int8_t(free_buf);
+    slot_[free_slot].n = 0;
+    slot_[free_slot].t0 = now;
+    buf_used_[free_buf] = true;
+    requests_++;
+    http_step(free_slot, now);   // the request is often there already
   }
 
   // A message to one WebSocket client: Err::Ok; Err::Invalid when it is not open or the connection broke
   // (it is then closed).
   Err send(int client, const char* text) { return send(client, text, strlen(text), 0x1); }
   Err send(int client, const void* data, size_t n, uint8_t opcode = 0x2) {
-    if (client < 0 || client >= kSlots || !ws_[client] || n > 0xFFFF) return Err::Invalid;
+    if (client < 0 || client >= kSlots || !slot_[client].ws || n > 0xFFFF) return Err::Invalid;
     uint8_t h[4] = {uint8_t(0x80 | opcode), 0, 0, 0};
     size_t hn = 2;
     if (n < 126) {
@@ -211,7 +237,7 @@ class WebServer {
       h[3] = uint8_t(n);
       hn = 4;
     }
-    Tcp& c = pool_[client];
+    Tcp& c = slot_[client].tcp;
     if (c.write(h, hn) != hn || (n && c.write(data, n) != n)) {
       drop(client);
       return Err::Invalid;
@@ -222,56 +248,109 @@ class WebServer {
   int broadcast(const char* text) {
     int k = 0;
     for (int i = 0; i < kSlots; i++)
-      if (ws_[i] && send(i, text) == Err::Ok) k++;
+      if (slot_[i].ws && send(i, text) == Err::Ok) k++;
     return k;
   }
   int clients() const {
     int k = 0;
-    for (const Route* w : ws_) k += w != nullptr;
+    for (const Slot& s : slot_) k += s.ws != nullptr;
     return k;
   }
   unsigned requests() const { return requests_; }
 
  private:
-  static constexpr int kSlots = VR_WEB_SOCKETS + 1;   // WebSocket clients, and one more for HTTP
+  static constexpr int kSlots = VR_WEB_SOCKETS + VR_WEB_HTTP;
   struct Route {
     const char* method;
     const char* path;
     Handler handler;
     WsHandler ws;
   };
+  struct Slot {
+    Tcp tcp;
+    const Route* ws = nullptr;   // an open WebSocket client
+    int8_t buf = -1;             // reading a request into req_buf_[buf]
+    uint16_t n = 0;              // bytes of it so far
+    uint32_t t0 = 0;             // when it began (HTTP) / last frame from the client (WebSocket)
+    uint32_t pinged = 0;         // last ping sent (WebSocket)
+  };
 
-  // Reads the head (and body) into buf_, parses it, answers or upgrades.
-  void serve(int slot) {
-    Tcp& c = pool_[slot];
-    requests_++;
-    size_t n = 0;
-    const uint32_t t0 = millis();
-    char* end = nullptr;
-    while (!(end = find_head_end(n))) {
-      if (n == sizeof(buf_) - 1) return reply_close(c, 413, "request too large\n");
-      const size_t r = c.read(buf_ + n, sizeof(buf_) - 1 - n, 50);
-      if (r == 0 && (!c.connected() || millis() - t0 > VR_WEB_TIMEOUT_MS)) return c.close();
-      n += r;
+  void end_http(int i) {
+    Slot& s = slot_[i];
+    buf_used_[s.buf] = false;
+    s.buf = -1;
+    if (!s.ws) s.tcp.close();
+  }
+
+  void reply_close(int i, int status, const char* text) {
+    Response(slot_[i].tcp).send(status, "text/plain", text);
+    end_http(i);
+  }
+
+  // Reads what arrived of slot i's request; parses and answers it once head and body are whole.
+  void http_step(int i, uint32_t now) {
+    Slot& s = slot_[i];
+    Tcp& c = s.tcp;
+    char* buf = req_buf_[s.buf];
+    for (size_t avail; (avail = c.available()) > 0;) {
+      const size_t room = sizeof(req_buf_[0]) - 1 - s.n;
+      if (room == 0) return reply_close(i, 413, "request too large\n");
+      const size_t r = c.read(buf + s.n, avail < room ? avail : room, 0);
+      if (r == 0) break;
+      s.n = uint16_t(s.n + r);
     }
+    buf[s.n] = 0;
+    char* end = s.n >= 4 ? strstr(buf, "\r\n\r\n") : nullptr;
+    if (!end || !body_complete(buf, end, s.n)) {
+      if (now - s.t0 > VR_WEB_TIMEOUT_MS || (!c.connected() && !c.available())) end_http(i);   // gave up or left
+      return;
+    }
+    handle(i, buf, end);
+  }
+
+  // Content-Length bytes after the head are in (or there is no body); a body that cannot fit is "whole"
+  // so handle() answers 413.
+  bool body_complete(char* buf, char* end, size_t n) {
+    const size_t len = content_length(buf, end);
+    const size_t head = size_t(end + 4 - buf);
+    return head + len >= sizeof(req_buf_[0]) || n >= head + len;
+  }
+
+  static size_t content_length(const char* buf, const char* end) {
+    for (const char* h = strstr(buf, "\r\n"); h && h < end; h = strstr(h + 2, "\r\n")) {
+      const char* k = h + 2;
+      const char* colon = static_cast<const char*>(memchr(k, ':', size_t(end - k)));
+      const char* e = strstr(k, "\r\n");
+      if (!colon || (e && colon > e)) continue;
+      if (web_detail::iequal(k, size_t(colon - k), "content-length")) {   // digits only (no strtoul)
+        size_t v = 0;
+        for (const char* d = colon + 1; *d == ' ' || (*d >= '0' && *d <= '9'); d++)
+          if (*d != ' ' && v < 0xFFFF) v = v * 10 + size_t(*d - '0');
+        return v;
+      }
+    }
+    return 0;
+  }
+
+  void handle(int i, char* buf, char* end) {
     Request req;
-    char* line_end = strstr(buf_, "\r\n");
+    const size_t len = content_length(buf, end);   // before the request line is cut into strings
+    char* line_end = strstr(buf, "\r\n");
     *line_end = 0;
-    char* sp1 = strchr(buf_, ' ');
+    char* sp1 = strchr(buf, ' ');
     char* sp2 = sp1 ? strchr(sp1 + 1, ' ') : nullptr;
-    if (!sp1 || !sp2) return reply_close(c, 400, "bad request line\n");
+    if (!sp1 || !sp2) return reply_close(i, 400, "bad request line\n");
     *sp1 = *sp2 = 0;
-    req.method = buf_;
+    req.method = buf;
     req.path = sp1 + 1;
     if (char* q = strchr(sp1 + 1, '?')) {
       *q = 0;
       req.query = q + 1;
     }
-    size_t content_len = 0;
     const char* ws_key = nullptr;
     size_t ws_key_len = 0;
     bool upgrade = false;
-    for (char* h = line_end + 2; h < end;) {   // headers: the three that matter here
+    for (char* h = line_end + 2; h < end;) {   // the headers that matter here
       char* e = strstr(h, "\r\n");
       char* colon = static_cast<char*>(memchr(h, ':', size_t(e - h)));
       if (colon) {
@@ -279,11 +358,6 @@ class WebServer {
         char* v = colon + 1;
         while (*v == ' ') v++;
         const size_t vn = size_t(e - v);
-        if (web_detail::iequal(h, kn, "content-length")) {   // digits only (no strtoul: newlib's reentrancy)
-          content_len = 0;
-          for (const char* d = v; d < e && *d >= '0' && *d <= '9' && content_len < sizeof(buf_); d++)
-            content_len = content_len * 10 + size_t(*d - '0');
-        }
         if (web_detail::iequal(h, kn, "upgrade")) upgrade = web_detail::iequal(v, vn, "websocket");
         if (web_detail::iequal(h, kn, "sec-websocket-key")) {
           ws_key = v;
@@ -293,74 +367,68 @@ class WebServer {
       h = e + 2;
     }
     char* body = end + 4;
-    const size_t head = size_t(body - buf_);
-    if (head + content_len >= sizeof(buf_)) return reply_close(c, 413, "request too large\n");
-    size_t have = n - head;
-    while (have < content_len) {
-      const size_t r = c.read(body + have, content_len - have, 50);
-      if (r == 0 && (!c.connected() || millis() - t0 > VR_WEB_TIMEOUT_MS)) return c.close();
-      have += r;
-    }
-    body[content_len] = 0;
+    if (size_t(body - buf) + len >= sizeof(req_buf_[0])) return reply_close(i, 413, "request too large\n");
+    body[len] = 0;
     req.body = body;
-    req.body_len = content_len;
+    req.body_len = len;
 
     const Route* match = nullptr;
     bool path_known = false;
-    for (int i = 0; i < n_routes_ && !match; i++) {
-      if (strcmp(routes_[i].path, req.path) != 0) continue;
+    for (int k = 0; k < n_routes_ && !match; k++) {
+      if (strcmp(routes_[k].path, req.path) != 0) continue;
       path_known = true;
-      if (strcmp(routes_[i].method, req.method) == 0) match = &routes_[i];
+      if (strcmp(routes_[k].method, req.method) == 0) match = &routes_[k];
     }
-    if (!match) return reply_close(c, path_known ? 405 : 404, path_known ? "method not allowed\n" : "not found\n");
+    if (!match) return reply_close(i, path_known ? 405 : 404, path_known ? "method not allowed\n" : "not found\n");
     if (match->ws) {
-      if (!upgrade || !ws_key) return reply_close(c, 400, "WebSocket upgrade expected\n");
-      if (clients() == VR_WEB_SOCKETS) return reply_close(c, 503, "too many WebSocket clients\n");
+      if (!upgrade || !ws_key) return reply_close(i, 400, "WebSocket upgrade expected\n");
+      if (clients() >= VR_WEB_SOCKETS) return reply_close(i, 503, "too many WebSocket clients\n");
       char accept[29];
       web_detail::ws_accept(ws_key, ws_key_len, accept);
       char reply[160];
       format(reply, sizeof(reply),
              "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
              "Sec-WebSocket-Accept: %s\r\n\r\n", accept);
-      c.write(reply);
-      ws_[slot] = match;   // this connection is now the client in this slot
-      if (on_event_) on_event_(slot, true);
+      Slot& s = slot_[i];
+      s.tcp.write(reply);
+      s.ws = match;   // this connection is now the client in this slot
+      end_http(i);    // frees the request buffer, keeps the connection
+      s.t0 = s.pinged = millis();
+      if (on_event_) on_event_(i, true);
       return;
     }
-    Response res(c);
+    Response res(slot_[i].tcp);
     match->handler(req, res);
     if (!res.sent()) res.send(500, "text/plain", "no reply\n");
-    c.close();
+    end_http(i);
   }
 
-  char* find_head_end(size_t n) {
-    buf_[n] = 0;
-    return n >= 4 ? strstr(buf_, "\r\n\r\n") : nullptr;
-  }
-
-  void reply_close(Tcp& c, int status, const char* text) {
-    Response(c).send(status, "text/plain", text);
-    c.close();
-  }
-
-  // Exactly n bytes, or false when the connection stalls VR_WEB_TIMEOUT_MS or closes.
+  // Exactly n bytes of a frame whose start arrived; false when the rest does not come in time.
   bool read_all(Tcp& c, uint8_t* p, size_t n) {
     const uint32_t t0 = millis();
     for (size_t got = 0; got < n;) {
-      const size_t r = c.read(p + got, n - got, 50);
+      const size_t r = c.read(p + got, n - got, 20);
       if (r == 0 && (!c.connected() || millis() - t0 > VR_WEB_TIMEOUT_MS)) return false;
       got += r;
     }
     return true;
   }
 
-  // One waiting frame of client i, if any (client frames are masked, RFC 6455 section 5.3).
-  void ws_poll(int i) {
-    Tcp& c = pool_[i];
-    if (!c.connected()) return drop(i);
-    if (c.available() < 2) return;
+  // One waiting frame of client i, if any (client frames are masked, RFC 6455 section 5.3); keepalive.
+  void ws_poll(int i, uint32_t now) {
+    Slot& s = slot_[i];
+    Tcp& c = s.tcp;
+    if (c.available() < 2) {
+      if (!c.connected() || now - s.t0 > 3u * VR_WEB_PING_MS) return drop(i);   // gone, or silent too long
+      if (now - s.pinged >= VR_WEB_PING_MS) {
+        s.pinged = now;
+        send(i, "", 0, 0x9);
+      }
+      return;
+    }
     uint8_t h[2];
     if (!read_all(c, h, 2)) return drop(i);
+    s.t0 = now;   // the client is there
     const uint8_t opcode = h[0] & 0x0F;
     uint64_t len = h[1] & 0x7F;
     if (len >= 126) {
@@ -374,35 +442,36 @@ class WebServer {
     if ((h[1] & 0x80) && !read_all(c, mask, 4)) return drop(i);
     const bool fin = h[0] & 0x80;
     if (!fin || opcode == 0x0 || len > VR_WEB_WS_MESSAGE) return close_ws(i, 1009);   // not handled here
-    uint8_t* p = reinterpret_cast<uint8_t*>(buf_);
+    uint8_t* p = reinterpret_cast<uint8_t*>(ws_buf_);
     if (!read_all(c, p, size_t(len))) return drop(i);
     for (size_t j = 0; j < len; j++) p[j] ^= mask[j & 3];
     p[len] = 0;
     switch (opcode) {
       case 0x1:
       case 0x2:
-        if (ws_[i] && ws_[i]->ws) ws_[i]->ws(i, buf_, size_t(len));
+        if (s.ws->ws) s.ws->ws(i, ws_buf_, size_t(len));
         break;
       case 0x8:   // close: answer it, then the connection goes
         return close_ws(i, 1000);
       case 0x9:   // ping: pong with the same data
         send(i, p, size_t(len), 0xA);
         break;
-      default:    // pong and reserved opcodes: nothing to do
+      default:    // pong and reserved opcodes: the client is alive, nothing else
         break;
     }
   }
 
   void close_ws(int i, uint16_t code) {
     const uint8_t frame[4] = {0x88, 2, uint8_t(code >> 8), uint8_t(code)};
-    pool_[i].write(frame, sizeof(frame));
+    slot_[i].tcp.write(frame, sizeof(frame));
     drop(i);
   }
 
   void drop(int i) {
-    pool_[i].close();
-    if (ws_[i]) {
-      ws_[i] = nullptr;
+    Slot& s = slot_[i];
+    s.tcp.close();
+    if (s.ws) {
+      s.ws = nullptr;
       if (on_event_) on_event_(i, false);
     }
   }
@@ -411,10 +480,11 @@ class WebServer {
   Route routes_[VR_WEB_ROUTES] = {};
   int n_routes_ = 0;
   WsEvent on_event_ = nullptr;
-  Tcp pool_[kSlots];
-  const Route* ws_[kSlots] = {};   // the WebSocket route of a slot's open client, nullptr: free or HTTP
+  Slot slot_[kSlots];
+  bool buf_used_[VR_WEB_HTTP] = {};
   unsigned requests_ = 0;
-  char buf_[VR_WEB_BUFFER];
+  char req_buf_[VR_WEB_HTTP][VR_WEB_BUFFER];
+  char ws_buf_[VR_WEB_WS_MESSAGE + 1];
 };
 
 }  // namespace verino::net

@@ -7,9 +7,11 @@
 #include <unity.h>
 #include <verino.h>
 #include <verino_native.h>
+#define VR_WEB_PING_MS 200   // keepalive tests in under a second
 #include <verino_web.h>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <string>
 #include <thread>
@@ -74,13 +76,21 @@ std::string client_frame(uint8_t opcode, const std::string& payload) {
   return f;
 }
 
-// A server frame: returns opcode and payload (unmasked, short).
-int server_frame(int fd, std::string* payload) {
+// A server frame: returns opcode and payload (unmasked, short). The server's own keepalive pings are skipped
+// unless want_pings.
+int server_frame(int fd, std::string* payload, bool want_pings = false);
+int server_frame_raw(int fd, std::string* payload) {
   uint8_t h[2];
   if (recv(fd, h, 2, MSG_WAITALL) != 2) return -1;
   payload->assign(h[1] & 0x7F, '\0');
   if (!payload->empty() && recv(fd, &(*payload)[0], payload->size(), MSG_WAITALL) != ssize_t(payload->size())) return -1;
   return h[0] & 0x0F;
+}
+int server_frame(int fd, std::string* payload, bool want_pings) {
+  for (;;) {
+    const int op = server_frame_raw(fd, payload);
+    if (op != 0x9 || want_pings) return op;
+  }
 }
 
 // The server under test, polled by the test thread while `client` runs.
@@ -95,11 +105,14 @@ void run_with(const std::function<void()>& client) {
     client();
     done = true;
   });
-  const uint32_t t0 = vr::millis();
-  while (!done && vr::millis() - t0 < 8000) {
+  // The native clock is virtual (delay_ms does not sleep): a real millisecond per step keeps it in step
+  // with the client thread, which works in real time.
+  const auto t0 = std::chrono::steady_clock::now();
+  while (!done && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(10)) {
     g_web->poll();
     if (g_tick) g_tick();
     vr::delay_ms(1);
+    usleep(1000);
   }
   t.join();
   TEST_ASSERT_TRUE(done.load());
@@ -257,6 +270,115 @@ void test_too_many_websocket_clients_get_503() {
   TEST_ASSERT_TRUE(third.rfind("HTTP/1.1 503", 0) == 0);
 }
 
+void test_an_idle_connection_does_not_hold_up_others() {
+  // A browser preconnect: a connection that sends nothing. Another request is answered at once meanwhile,
+  // and the idle one is closed after VR_WEB_TIMEOUT_MS.
+  static vr::net::WebServer web;
+  g_web = &web;
+  web.on("GET", "/", page);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(web.begin(kPort + 3)));
+  long answered_ms = -1, idle_closed_ms = -1;
+  run_with([&] {
+    auto open_to = [] {
+      int fd = socket(AF_INET, SOCK_STREAM, 0);
+      sockaddr_in sa{};
+      sa.sin_family = AF_INET;
+      sa.sin_port = htons(kPort + 3);
+      sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+      connect(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+      timeval tv{4, 0};
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+      return fd;
+    };
+    const uint32_t t0 = vr::millis();
+    int idle = open_to();
+    usleep(50000);
+    int fd = open_to();
+    send(fd, "GET / HTTP/1.1\r\n\r\n", 18, 0);
+    const std::string r = read_to_close(fd);
+    close(fd);
+    if (r.rfind("HTTP/1.1 200", 0) == 0) answered_ms = long(vr::millis() - t0);
+    char b;
+    if (recv(idle, &b, 1, 0) == 0) idle_closed_ms = long(vr::millis() - t0);   // the server gave up on it
+    close(idle);
+  });
+  TEST_ASSERT_TRUE(answered_ms >= 0 && answered_ms < 300);
+  TEST_ASSERT_TRUE(idle_closed_ms >= 1900 && idle_closed_ms < 3500);
+}
+
+void test_a_request_in_pieces_is_put_together() {
+  // A slow client: the head byte by byte and the body in two parts, read across many polls.
+  static vr::net::WebServer web;
+  g_web = &web;
+  web.on("POST", "/api/led", echo);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(web.begin(kPort + 4)));
+  std::string r;
+  run_with([&] {
+    sockaddr_in sa{};
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(kPort + 4);
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    connect(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+    timeval tv{3, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    const std::string head = "POST /api/led HTTP/1.1\r\nContent-Length: 11\r\n\r\n";
+    for (char ch : head) {
+      send(fd, &ch, 1, 0);
+      usleep(2000);
+    }
+    send(fd, "{\"on\":", 6, 0);
+    usleep(100000);
+    send(fd, "true}", 5, 0);
+    r = read_to_close(fd);
+    close(fd);
+  });
+  TEST_ASSERT_TRUE(r.find("201 Created") != std::string::npos);
+  TEST_ASSERT_TRUE(r.find("POST /api/led? {\"on\":true}") != std::string::npos);
+}
+
+void test_a_silent_websocket_client_is_dropped() {
+  // A phone that left the network: it never answers the server's pings and is dropped after 3 intervals.
+  // Twin: a client that answers them (as browsers do) stays.
+  static vr::net::WebServer web;
+  g_web = &web;
+  g_events = 0;
+  web.websocket("/ws", on_ws, on_event);
+  TEST_ASSERT_EQUAL(int(vr::Err::Ok), int(web.begin(kPort + 5)));
+  int clients_after = -1, pings_seen = 0;
+  run_with([&] {
+    const std::string up = "GET /ws HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n";
+    int fds[2];
+    for (int& fd : fds) {
+      sockaddr_in sa{};
+      fd = socket(AF_INET, SOCK_STREAM, 0);
+      sa.sin_family = AF_INET;
+      sa.sin_port = htons(kPort + 5);
+      sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+      connect(fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
+      timeval tv{0, 50000};
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+      send(fd, up.data(), up.size(), 0);
+      read_head(fd);
+    }
+    // fds[0] answers pings, fds[1] stays silent; 1.2 s = 6 ping intervals
+    for (uint32_t t0 = vr::millis(); vr::millis() - t0 < 1200;) {
+      std::string payload;
+      const int op = server_frame(fds[0], &payload, true);
+      if (op == 0x9) {
+        pings_seen++;
+        const std::string pong = client_frame(0xA, payload);
+        send(fds[0], pong.data(), pong.size(), 0);
+      }
+    }
+    clients_after = g_web->clients();
+    for (int fd : fds) close(fd);
+  });
+  TEST_ASSERT_TRUE(pings_seen >= 4);
+  TEST_ASSERT_EQUAL(1, clients_after);     // the silent one went, the answering one stayed
+  TEST_ASSERT_TRUE(g_events >= 102);       // two opened, at least the silent one left
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_sha1_vectors);
@@ -264,5 +386,8 @@ int main() {
   RUN_TEST(test_http_routes_and_errors);
   RUN_TEST(test_websocket_messages_ping_and_close);
   RUN_TEST(test_too_many_websocket_clients_get_503);
+  RUN_TEST(test_an_idle_connection_does_not_hold_up_others);
+  RUN_TEST(test_a_request_in_pieces_is_put_together);
+  RUN_TEST(test_a_silent_websocket_client_is_dropped);
   return UNITY_END();
 }

@@ -679,7 +679,10 @@ inline int listen_socket(uint16_t port) {
   const int s = open_socket(TCP, port);
   if (s < 0) return -1;
   command(s, LISTEN);
-  if (status(s) != S_LISTEN) {
+  // A connection can come in between LISTEN and this read (the simulator's W5500 takes a waiting one at
+  // once): ESTABLISHED is a good listener too, accept() hands it over. Anything else failed.
+  const uint8_t st = status(s);
+  if (st != S_LISTEN && st != S_ESTABLISHED) {
     free_socket(s);
     return -1;
   }

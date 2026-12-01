@@ -33,9 +33,11 @@ const char kPage[] = R"html(<!doctype html><html><head><meta charset="utf-8">
 <p>Uptime <b id="up">-</b> s &middot; requests <span id="n">-</span> &middot; free heap <span id="heap">-</span> KB</p>
 <p>LED <b id="led">-</b> <button onclick="set(true)">On</button> <button onclick="set(false)">Off</button></p>
 <script>
-async function poll(){const s=await (await fetch('/api/status')).json();
+let busy=false;   // one request at a time, given up after 3 s: a device that went away must not pile them up
+async function poll(){if(busy)return;busy=true;
+ try{const s=await (await fetch('/api/status',{signal:AbortSignal.timeout(3000)})).json();
  up.textContent=(s.uptime_ms/1000).toFixed(0);n.textContent=s.requests;heap.textContent=s.heap_free_kb;
- led.textContent=s.led?'on':'off';}
+ led.textContent=s.led?'on':'off';}catch(e){led.textContent='?';}finally{busy=false;}}
 async function set(on){await fetch('/api/led',{method:'POST',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({on})});poll();}
 poll();setInterval(poll,1000);
@@ -101,6 +103,9 @@ VR_APP() {
 
   httpd_handle_t server = nullptr;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  // Browsers keep connections open (keep-alive) and a few tabs fill esp_http_server's sockets
+  // (max_open_sockets 7); without this the next connection is refused and the page stops updating.
+  config.lru_purge_enable = true;
   if (httpd_start(&server, &config) != ESP_OK) vr::log::fatal("WEB cannot start the server");
   const httpd_uri_t routes[] = {
       {.uri = "/", .method = HTTP_GET, .handler = page, .user_ctx = nullptr},

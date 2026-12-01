@@ -21,8 +21,15 @@ parses HTTP by hand.
   body) and `Response::send()`; one request per connection (`Connection: close`), head and body in one
   `VR_WEB_BUFFER` buffer; 400, 404, 405, 413, 500 and 503 answered by the server;
 - WebSocket (RFC 6455) on a route made with `websocket()`: the accept key with its own SHA-1 and base64,
-  `VR_WEB_SOCKETS` clients each in a fixed slot (+1 slot for HTTP), whole text/binary messages up to
-  `VR_WEB_WS_MESSAGE` to one handler, ping answered, close answered, `send()` / `broadcast()`.
+  `VR_WEB_SOCKETS` clients each in a fixed slot, whole text/binary messages up to `VR_WEB_WS_MESSAGE` to one
+  handler, ping answered, close answered, `send()` / `broadcast()`;
+- `poll()` never waits: up to `VR_WEB_HTTP` requests are read as their bytes arrive (a request in pieces is
+  put together; one that is not complete within `VR_WEB_TIMEOUT_MS` is dropped), and the server pings each
+  WebSocket client every `VR_WEB_PING_MS` and drops one silent for three of those. A browser's idle
+  preconnect, a slow client or a phone that went away therefore cannot stop the pushes to the other pages.
+  Measured in Simora (BlackPill + W5500 and ESP32-C3): with an idle connection, three reloading tabs or a
+  WebSocket peer that stopped reading, the pushes kept their 1 s period (worst gap 1000 ms); the first
+  version, which read a request to its end before going on, left a 2258 ms gap per idle connection.
 
 The same rule as D-052: on ESP32, ESP-IDF's `esp_http_server` stays the choice for many connections, TLS or
 file serving (`examples/web_server`).
