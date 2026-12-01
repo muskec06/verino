@@ -21,3 +21,5 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0015](0015-net-tcp-server.md) | vr::net::TcpServer (a server on the device) | applied-pending-review | 0.4 |
 | [0016](0016-arduino-sketch-entry-and-analogread.md) | Arduino layer: setup()/loop() sketches and analogRead | applied-pending-review | 0.4 |
 | [0017](0017-arduino-virtual-print-and-string.md) | Arduino layer: an overridable Print::write and a fixed-size String | proposed | 0.4 |
+| [0018](0018-external-ram-vr-ext-ram.md) | External RAM (PSRAM) through VR_EXT_RAM and the pin tool | applied-pending-review | 0.4 |
+| [0019](0019-web-server-and-websocket.md) | Verino web server with WebSocket (verino_web.h) | applied-pending-review | 0.4 |
