@@ -1,0 +1,23 @@
+# Twin that must fail (step 3 expects the LED on before any POST).
+# Web server mode on an ESP32-C3 (QEMU, emulated Ethernet; the host's requests go to port 80 through hostfwd).
+# Build first: pio run -e esp32c3_sim. The page, the JSON API and the LED on GPIO3.
+board:
+  name: esp32c3-web-server
+  engine: qemu
+  machine: esp32c3
+  network: user
+  serve: [80]
+firmware: ../.pio/build/esp32c3_sim/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'WEB open http://10\.0\.2\.15/', within: 10s}
+  - request: {http: {port: 80, path: /, reply: '<title>Verino device</title>'}}
+  - request: {http: {port: 80, path: /api/status, reply: '"led":true,"requests":2,'}}
+  - request: {http: {port: 80, method: POST, path: /api/led, body: '{"on": true}', reply: '^\{"led":true\}$'}}
+  - expect: {pin: {name: GPIO3, level: 1}, within: 1s}
+  - expect: {uart: 'WEB led on', within: 1s, new: false}
+  - request: {http: {port: 80, path: /api/status, reply: '"led":true,"requests":4,'}}
+  - request: {http: {port: 80, method: POST, path: /api/led, body: '{"on": "yes"}', status: 400}}
+  - request: {http: {port: 80, method: POST, path: /api/led, body: '{"on": false}', reply: '^\{"led":false\}$'}}
+  - expect: {pin: {name: GPIO3, level: 0}, within: 1s}
+  - request: {http: {port: 80, path: /nothing, status: 404}}
