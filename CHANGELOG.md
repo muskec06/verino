@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `examples/psram`: a 1 MB ring and a 256 KB static table in the module's PSRAM with ESP-IDF's own API (`heap_caps_malloc(MALLOC_CAP_SPIRAM)`, `EXT_RAM_BSS_ATTR`) on ESP32-WROVER, ESP32-S3-WROOM-1 N8R2 (quad) and N8R8 (octal); Verino's core stays heap-free. Runs in Simora with QEMU's PSRAM model (`psram_mb`, `psram_octal`).
 - `vr::Settings` (flash store) on STM32F1, STM32G0 and STM32L4, as on F4: two 8 KB areas at the end of the flash the board's linker script gives the program; the generated `vr_hal.h` has `VR_FLASH_SIZE`. Examples/settings runs on Blue Pill, Nucleo-G071RB and Nucleo-L476RG in Simora.
 - `vr::sleep` on STM32L4, STM32G0 and STM32F1 (STOP and STANDBY, RTC timer or pin wake-up; on F1 the RTC alarm is the timer, 1 ms steps), checked in Simora.
 - `examples/analog` runs on the ESP32 in the simulator (Simora's SAR ADC model); knob and pwm-hz measure PWM on the ESP32 through the new LEDC model.

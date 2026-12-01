@@ -1,0 +1,16 @@
+# Twin that must fail (step 1 expects 4 MB of PSRAM on an 8 MB module).
+# PSRAM example on an ESP32-S3-WROOM-1 N8R8 (QEMU esp32s3 with 8 MB octal PSRAM, Espressif's SSI PSRAM model).
+# Build first: pio run -e esp32s3_n8r8. The 1 MB ring and the 256 KB table must land in PSRAM and read back.
+board:
+  name: esp32s3-n8r8-psram
+  engine: qemu
+  machine: esp32s3
+  psram_mb: 8
+  psram_octal: true
+firmware: ../.pio/build/esp32s3_n8r8/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'PSRAM 4096 KB, heap free: external \d+ KB, internal \d+ KB', within: 3s}
+  - expect: {uart: 'ring 1024 KB in PSRAM, table 256 KB in PSRAM', within: 1s, new: false}
+  - expect: {uart: 'samples \d+, ring 0% full, check ok', within: 2s}
+  - expect: {uart: 'samples \d+, ring 1% full, check ok', within: 4s}   # 1 % of 262 144 samples: after 2.6 s
