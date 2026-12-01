@@ -1,0 +1,17 @@
+# Web client on an ESP32-C3 when the server has no settings (GET /api/config is 404): the app keeps its defaults
+# (5 s, 30.0 C) and still posts. Build first: pio run -e esp32c3_sim.
+board:
+  name: esp32c3-web-client-no-config
+  engine: qemu
+  machine: esp32c3
+  network: user
+services:
+  http:
+    routes:
+      - {method: POST, path: /api/readings, status: 201, type: application/json, body: '{"ok": true}'}
+firmware: ../.pio/build/esp32c3_sim/firmware.elf
+timeout: 16s
+steps:
+  - expect: {uart: 'CLIENT no config \(status 404\): defaults 5000 ms, 30\.0 C', within: 8s}
+  - expect: {http: {method: POST, body: '"seq":1,"temp_c":20\.5,"alarm":false'}, within: 7s}
+  - expect: {http: {method: POST, body: '"seq":2,'}, within: 6s}   # 5 s later

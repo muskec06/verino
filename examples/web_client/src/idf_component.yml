@@ -1,0 +1,3 @@
+## ESP-IDF components: espressif/cjson (MIT), the JSON parser ESP-IDF shipped as `json` before v6.
+dependencies:
+  espressif/cjson: "^1.7.19"
