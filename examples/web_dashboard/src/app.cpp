@@ -1,7 +1,8 @@
 // Live web dashboard with WebSocket, the Verino way: one app for an ESP32 (Wi-Fi; Ethernet in the simulator)
 // and a BlackPill with a W5500. verino_web.h serves the page at / and pushes the pot voltage, the LED and the
-// uptime to every open page over /ws (when the pot moves by 20 mV or more, and once a second); a page's
-// On/Off buttons send "led:1" / "led:0" back on the same connection and every page sees the change at once.
+// uptime to every open page over /ws (when the pot moves by 20 mV or more, and once a second); the page's
+// LED switch sends "led:1" / "led:0" back on the same connection and every page sees the change at once.
+// The page (2.8 KB, light and dark) shows the value, a bar and the last minute as a line, drawn in the browser.
 // GET /api/status gives the same JSON for scripts. No heap: the server's buffers are fixed (VR_WEB_*).
 #include <verino.h>
 #include <verino_net.h>
@@ -29,21 +30,31 @@ vr::net::WebServer web;
 bool led_on = false;
 int pot_mv = -1;
 
-const char kPage[] = R"html(<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Verino live</title>
-<style>body{font:16px system-ui;margin:2em;max-width:30em}.v{font-size:2.4em;font-weight:600}
-button{font-size:1em;padding:.5em 1.4em;margin-right:.4em}#st{color:#888}</style></head><body>
-<h1>Verino live</h1><p>Pot <span class="v" id="mv">-</span> mV</p>
-<p>LED <b id="led">-</b> <button onclick="cmd('led:1')">On</button><button onclick="cmd('led:0')">Off</button></p>
-<p id="st">connecting</p>
-<script>
-let ws;function cmd(c){if(ws&&ws.readyState===1)ws.send(c)}
-function open(){ws=new WebSocket('ws://'+location.host+'/ws');
-ws.onopen=()=>st.textContent='live';ws.onclose=()=>{st.textContent='reconnecting';setTimeout(open,1000)};
-ws.onmessage=e=>{const s=JSON.parse(e.data);mv.textContent=s.mv;led.textContent=s.led?'on':'off';
-st.textContent='live, up '+(s.up/1000).toFixed(0)+' s'}}
-open();
-</script></body></html>)html";
+const char kPage[] = R"html(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verino live</title><style>:root{color-scheme:light dark;--b:light-dark(#f3f4f6,#111317);--c:light-dark(#fff,#1a1d23);
+--m:light-dark(#687080,#8d939d);--l:light-dark(#e2e5e9,#2b3038);--a:#0f9d8c}body{margin:0;font:15px system-ui;background:var(--b)}
+main{max-width:26rem;margin:auto;padding:1rem}header,.r{display:flex;align-items:center;justify-content:space-between}
+h1{font-size:1rem}#st,.k,p{font-size:.8rem;color:var(--m)}#st:before{content:"● ";color:#d9a43a}#st.on:before{color:#2fb36b}
+section{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:1rem;margin-bottom:.8rem}
+.n{font-size:2.6rem;font-weight:600;font-variant-numeric:tabular-nums}small{font-size:1rem;color:var(--m)}
+.bar{height:6px;border-radius:3px;background:var(--l);margin:.5rem 0}.bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--a);transition:width .3s}
+svg{width:100%;height:3rem}polyline{fill:none;stroke:var(--a);stroke-width:1.5;vector-effect:non-scaling-stroke}
+button{all:unset;width:52px;height:28px;border-radius:14px;background:var(--l);cursor:pointer;transition:.2s}
+button:after{content:"";display:block;width:22px;height:22px;margin:3px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:.2s}
+[aria-checked=true]{background:var(--a)}[aria-checked=true]:after{transform:translateX(24px)}button:focus-visible{outline:2px solid var(--a)}
+.off section{opacity:.5}a{color:inherit}</style></head><body><main id="m" class="off">
+<header><h1>Verino live</h1><span id="st">connecting</span></header>
+<section><div class="k">Potentiometer</div><div class="n"><span id="mv">-</span> <small>mV</small></div><div class="bar"><i id="bar"></i></div>
+<svg viewBox="0 0 59 100" preserveAspectRatio="none"><polyline id="ln"/></svg></section>
+<section class="r"><div><div class="k">LED</div><b id="led">-</b></div><button id="sw" role="switch" aria-checked="false" aria-label="LED" onclick="cmd()"></button></section>
+<p>JSON: <a href="/api/status">/api/status</a></p></main><script>
+let ws,h=[];function cmd(){if(ws&&ws.readyState===1)ws.send('led:'+(sw.ariaChecked==='true'?0:1))}
+function open(){ws=new WebSocket('ws://'+location.host+'/ws');ws.onopen=()=>{m.className='';st.className='on';st.textContent='live'};
+ws.onclose=()=>{m.className='off';st.className='';st.textContent='reconnecting';setTimeout(open,1000)};
+ws.onmessage=e=>{const s=JSON.parse(e.data),p=Math.min(100,s.mv/33);mv.textContent=s.mv;bar.style.width=p+'%';
+h.push(100-p);if(h.length>60)h.shift();ln.setAttribute('points',h.map((v,i)=>i+60-h.length+','+v).join(' '));
+led.textContent=s.led?'On':'Off';sw.ariaChecked=s.led;st.textContent='live, up '+(s.up/1000|0)+' s'}}
+open()</script></body></html>)html";
 
 void state_json(char* out, size_t n) {
   vr::format(out, n, "{\"mv\":%d,\"led\":%s,\"up\":%u}", pot_mv, led_on ? "true" : "false", unsigned(vr::millis()));
