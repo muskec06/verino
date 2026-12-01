@@ -86,6 +86,7 @@ VR_APP() {
 #else
   if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("WEB no network");
 #endif
+  pot_mv = int(pot.read_mv().value_or(0));   // a page that connects first gets a real value
   web.on("GET", "/", page);
   web.on("GET", "/api/status", status);
   web.websocket("/ws", on_message, on_event);
