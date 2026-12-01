@@ -410,7 +410,11 @@ void systick_catch_up();
 void tick_catch_up() { systick_catch_up(); }   // called by the outermost NoIrq as it ends
 }  // namespace detail
 uint32_t micros() { return detail::systick_micros(); }
-void delay_ms(uint32_t ms) { HAL_Delay(ms); }
+void delay_ms(uint32_t ms) {   // HAL_Delay's wait (+1 tick: the first may come at once), asleep between ticks:
+  const uint32_t start = HAL_GetTick();   // less power, and an emulator skips the idle time instead of running it
+  const uint32_t want = ms < 0xFFFFFFFFu ? ms + uint32_t(uwTickFreq) : ms;   // the longest wait stays as it is
+  while (HAL_GetTick() - start < want) __WFI();   // SysTick (or any interrupt) wakes it
+}
 void delay_us(uint32_t us) { uint32_t s = micros(); while (micros() - s < us) {} }
 
 Err Pin::begin() {
