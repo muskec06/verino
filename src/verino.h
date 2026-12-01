@@ -23,7 +23,36 @@
 #endif
 #endif
 
+// VR_EXT_RAM: put a static buffer in the board's external RAM (PSRAM) when the build has it, so a large
+// buffer needs no heap. ESP-IDF with CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY: ESP-IDF's EXT_RAM_BSS_ATTR
+// (zero-initialised, no initialiser allowed). Elsewhere it is an ordinary static in internal RAM. Size the
+// buffer from pins::EXT_RAM_BYTES, which the pin tool writes for a brief with `ext_ram: true` (0 without
+// PSRAM); the tool also checks sdkconfig against the board.
+//   VR_EXT_RAM static uint32_t ring[pins::EXT_RAM_BYTES ? 256 * 1024 : 4096];
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
+#if defined(ESP_PLATFORM) && defined(CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY)
+#include "esp_attr.h"
+#define VR_EXT_RAM EXT_RAM_BSS_ATTR
+#else
+#define VR_EXT_RAM
+#endif
+#if defined(ESP_PLATFORM) && defined(CONFIG_SPIRAM)
+#include "esp_memory_utils.h"
+#endif
+
 namespace verino {
+
+// True when p points into external RAM (PSRAM); false on chips and builds without it.
+inline bool in_ext_ram(const void* p) {
+#if defined(ESP_PLATFORM) && defined(CONFIG_SPIRAM)
+  return esp_ptr_external_ram(p);
+#else
+  (void)p;
+  return false;
+#endif
+}
 
 uint32_t millis();
 uint32_t micros();

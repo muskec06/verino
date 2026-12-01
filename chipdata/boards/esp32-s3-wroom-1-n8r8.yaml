@@ -4,6 +4,7 @@
 board: esp32-s3-wroom-1-n8r8
 chip: esp32s3
 soc: ESP32-S3R8          # octal PSRAM -> GPIO33..37 reserved by the chip data
+psram: {mb: 8, mode: octal}   # Table 1-1 Series Comparison: N8R8 = 8 MB flash + 8 MB Octal SPI PSRAM (ESP32-S3R8)
 module: true             # only the pads below are reachable
 taken:
   43: console U0TXD (Verino's log)

@@ -1,0 +1,5 @@
+# Brief for tools/pins.py: the app sizes its VR_EXT_RAM ring from pins::EXT_RAM_BYTES.
+project: ext-ram-esp32s3_n8r8
+board: esp32-s3-wroom-1-n8r8
+ext_ram: true
+pins: []

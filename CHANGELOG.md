@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- External RAM the Verino way (change note 0018): board data `psram`, brief `ext_ram: true` gives `pins::EXT_RAM_BYTES` and an sdkconfig check, `VR_EXT_RAM` / `vr::in_ext_ram()` in Core; `examples/ext_ram` runs one app on an ESP32-S3 with PSRAM (1 MB ring) and an ESP32-C3 without (16 KB). `pins.py sim-board` writes the S3/C3 machine and the PSRAM.
 - `examples/web_client`: a REST client with ESP-IDF's `esp_http_client` and cJSON: settings from `GET /api/config`, readings posted as JSON to `/api/readings`, defaults when the server has no settings; runs in Simora on the ESP32, S3 and C3 against the HTTP stub.
 - `examples/web_server`: web server mode with ESP-IDF's `esp_http_server`: a dashboard page and a JSON API (`GET /api/status`, `POST /api/led` with cJSON), several connections at once; runs in Simora on the ESP32, S3 and C3.
 - `examples/psram`: a 1 MB ring and a 256 KB static table in the module's PSRAM with ESP-IDF's own API (`heap_caps_malloc(MALLOC_CAP_SPIRAM)`, `EXT_RAM_BSS_ATTR`) on ESP32-WROVER, ESP32-S3-WROOM-1 N8R2 (quad) and N8R8 (octal); Verino's core stays heap-free. Runs in Simora with QEMU's PSRAM model (`psram_mb`, `psram_octal`).

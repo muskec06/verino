@@ -1,0 +1,10 @@
+# Twin that must fail (step 1 expects the ring in PSRAM).
+# ext_ram on esp32c3 (QEMU; the board file comes from the pin tool: pins.py sim-board boards/esp32c3/verino.yaml).
+# Build first: pio run -e esp32c3. The ring is 16 KB in internal RAM; it fills and reads back.
+board: board-esp32c3.yaml
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'EXT board PSRAM 0 KB; ring 4096 samples \(16 KB\) in PSRAM', within: 4s}
+  - expect: {uart: 'EXT samples \d+, history [0-9] s, check ok', within: 2s}
+  - expect: {uart: 'EXT samples \d+, history 4 s, check ok', within: 4s}

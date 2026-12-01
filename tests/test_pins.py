@@ -297,7 +297,7 @@ def test_sim_board_for_simora(tmp_path):
     assert b["engine"] == "qemu" and b["machine"] == "esp32"
     assert b["parts"] == [{"name": "env", "model": "bme280", "bus": "i2c0", "address": 0x76}]
     assert "not wired: adc (spi)" in text
-    brief["board"] = "esp32-s3-devkitc-1"
+    brief["board"] = "esp32-c6-devkitc-1"   # twin: a chip Simora does not run
     f.write_text(yaml.safe_dump(brief))
     with pytest.raises(SystemExit, match="simulates esp32"):
         pins.main(["sim-board", str(f), "--out", str(tmp_path / "x.yaml")])
@@ -338,3 +338,26 @@ def test_xiao_boards_only_hand_out_labelled_pins(board_name, outside):
     assert {a.gpio for a in res} <= labelled
     with pytest.raises(SystemExit, match="not usable"):   # twin: a GPIO that has no pin on the board
         pins.solve(board, [{"name": "x", "role": "output", "gpio": outside}], wifi=False)
+
+
+def test_ext_ram_follows_the_board_psram():
+    import yaml
+    from pins import check_ext_ram, load_board, render_pins_h, render_sim_board
+    n8r8, n8r2, c3 = (load_board(b) for b in ("esp32-s3-wroom-1-n8r8", "esp32-s3-wroom-1-n8r2", "esp32-c3-devkitm-1"))
+    good_oct = "CONFIG_SPIRAM=y\nCONFIG_SPIRAM_MODE_OCT=y\nCONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y\n"
+    assert check_ext_ram(n8r8, good_oct) == []
+    assert check_ext_ram(n8r2, good_oct) == ["esp32-s3-wroom-1-n8r2 has 2 MB quad PSRAM: remove CONFIG_SPIRAM_MODE_OCT=y"]
+    assert check_ext_ram(n8r8, "") == [                                   # twin: PSRAM left off
+        "esp32-s3-wroom-1-n8r8 has 8 MB octal PSRAM: add CONFIG_SPIRAM=y",
+        "esp32-s3-wroom-1-n8r8 has 8 MB octal PSRAM: add CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y",
+        "esp32-s3-wroom-1-n8r8 has 8 MB octal PSRAM: add CONFIG_SPIRAM_MODE_OCT=y"]
+    assert check_ext_ram(c3, "") == []
+    assert "no PSRAM" in check_ext_ram(c3, "CONFIG_SPIRAM=y\n")[0]         # twin: a board without the chip
+    assert "constexpr size_t EXT_RAM_BYTES = 8388608;" in render_pins_h(n8r8, [], ext_ram=True)
+    assert "constexpr size_t EXT_RAM_BYTES = 0;" in render_pins_h(c3, [], ext_ram=True)
+    assert "EXT_RAM_BYTES" not in render_pins_h(n8r8, [])                  # only when the brief asks
+    sim = render_sim_board({"project": "x"}, n8r8, [])
+    assert "machine: esp32s3" in sim and "psram_mb: 8" in sim and "psram_octal: true" in sim
+    sim = render_sim_board({"project": "x"}, c3, [])
+    assert "machine: esp32c3" in sim and "psram" not in sim
+    assert yaml.safe_load(sim)["parts"] == []   # no devices: an empty list, which Simora's schema wants

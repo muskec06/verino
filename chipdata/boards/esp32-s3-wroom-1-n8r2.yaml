@@ -5,6 +5,7 @@
 board: esp32-s3-wroom-1-n8r2
 chip: esp32s3
 soc: ESP32-S3R2          # quad PSRAM: GPIO26, 28..32 reserved by the chip data (not pads)
+psram: {mb: 2, mode: quad}    # Table 1-1 Series Comparison: N8R2 = 8 MB flash + 2 MB Quad SPI PSRAM (ESP32-S3R2)
 module: true             # only the pads below are reachable
 taken:
   43: console U0TXD (Verino's log)

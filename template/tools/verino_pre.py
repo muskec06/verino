@@ -170,8 +170,12 @@ def solve_pins(env, force=False):
     except ImportError:
         print("verino: installing pyyaml into PlatformIO's Python for the pin solver")
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pyyaml"], check=False)
+    # the ESP-IDF configuration the build uses, for the PSRAM check (brief `ext_ram: true`)
+    m = re.search(r"-DSDKCONFIG_DEFAULTS=(\S+)", env.GetProjectOption("board_build.cmake_extra_args", ""))
+    sdk = [project / f for f in (m.group(1).strip("\"'").split(";") if m else ["sdkconfig.defaults"])]
     r = subprocess.run([sys.executable, str(root / "tools" / "pins.py"), "solve", str(brief),
-                        "--out", str(out), "--check-yaml", str(check)], capture_output=True, text=True)
+                        "--out", str(out), "--check-yaml", str(check)] + [a for f in sdk for a in ("--sdkconfig", str(f))],
+                       capture_output=True, text=True)
     sys.stdout.write("".join(f"verino pins: {line}\n" for line in r.stdout.splitlines()))
     if r.returncode != 0:
         sys.stdout.write(r.stderr)
