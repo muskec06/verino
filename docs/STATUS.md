@@ -37,6 +37,7 @@
   WebSocket over vr::net with a non-blocking `poll()` (0019), `examples/web_dashboard` on ESP32-C3 and BlackPill +
   W5500. Measured in Simora: an idle browser connection, three reloading tabs or a dead WebSocket peer keep the 1 s
   push period (worst gap 1000 ms); workbench in headless Chromium for 60-120 s: no stall, no console error.
+  Placement decided: `verino_web.h` stays an opt-in Core header (0019).
 - STM32 `delay_ms` sleeps (`WFI`) between ticks, same wait as HAL_Delay (0008 still holds); all 192 Renode
   scenarios and twins rerun.
 - Breakout module catalog (`chipdata/modules`), board header/label/on-board data for Simora's workbench.
@@ -66,7 +67,6 @@
   (G071RB morpho) or is not readable here (F446RE/G071RB Arduino, F767ZI Zio)? Used so far, named in each file.
 - Should the `morpho`, `shared` and `may_be_joined` board keys go into the design's board-data section?
 - D-012 and the Arduino layer: exempt `src/arduino/` from the `virtual` rule (0017)?
-- `verino_web.h` (0019): keep it in Core as an opt-in header, or move it to a separate library like the drivers?
 
 ## Risks / blockers
 

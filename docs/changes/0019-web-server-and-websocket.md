@@ -54,3 +54,18 @@ it only makes the handshake key, not security.
 ## Questions for the design session
 
 - Should `verino_web.h` get a decision of its own next to D-052?
+
+## Placement (decided 2026-12-01)
+
+`verino_web.h` stays in this repository as an opt-in Core header, next to `verino_net.h`, not in
+verino-drivers or a library of its own:
+
+- it keeps the Core rules (no heap, no exceptions, no `std::function`, fixed slots, every wait bounded), which
+  the drivers repository does not demand; its native tests run with Core's (`tests/native/test/test_web`);
+- it depends only on `vr::net` and changes with it (the W5500 listener fix of 2026-12-01 touched both), so one
+  repository keeps them in step without a version matrix;
+- nothing is linked unless an app includes it: the BlackPill weather build does not change.
+
+A separate library would make sense if it grew past HTTP + WebSocket (TLS, file serving, a router with
+patterns); for those, ESP-IDF's `esp_http_server` stays the answer on ESP32 (same rule as D-052).
+
