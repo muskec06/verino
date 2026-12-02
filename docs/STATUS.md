@@ -6,7 +6,7 @@
 - **Phase:** C — sim level (via Simora), rig, loose ends
 - **Current task:** phase C code work is done (C-65 i.MX RT1064 and C-66 ESP32-C3 pass in Simora). Open, all
   the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
-- **Last updated:** 2026-12-01
+- **Last updated:** 2026-12-02
 
 ## Done since last design sync (v0.4)
 
@@ -28,8 +28,8 @@
   lines, F1 remap groups, DAC caps, console pins per board, solder-bridged pairs (`may_be_joined`), shared pins
   with a note (`shared`), ST morpho connectors used after the Arduino header (`morpho`). ESP: modules hand out
   only their pads, labelled boards (XIAO) only their labels.
-- Board files (`chipdata/boards/`, each with its source): Nucleo F411RE/F446RE/G071RB/L476RG/L432KC/F767ZI,
-  Blue Pill, BlackPill F401CC, ESP32-C3/S3 modules, XIAO ESP32S3 (ST UMs, Zephyr, ST BSPs, Espressif, Seeed).
+- Board files (`chipdata/boards/`, each with its source): Nucleo F411RE/F446RE/G071RB/L476RG/L432KC/F767ZI, Blue Pill,
+  BlackPill F401CC, ESP32-C3/S3 modules, XIAO ESP32S3 (ST UMs, Zephyr, ST BSPs, Espressif, Seeed).
 - Arduino layer (0016, 0017): `setup()`/`loop()` sketches, `analogRead`, overridable `Print`, fixed-size `String`;
   unchanged Adafruit libraries (BME280, SSD1306, MAX31855, RTClib) pass in Simora (`arduino_*` examples).
 - PSRAM and web: `examples/psram`, `web_server` (esp_http_server, `lru_purge_enable`), `web_client`
@@ -42,9 +42,8 @@
   scenarios and twins rerun.
 - Breakout module catalog (`chipdata/modules`), board header/label/on-board data for Simora's workbench.
 - verino-drivers: 29 drivers at `sim` level in Simora (plus the sensirion-i2c support library).
-- Simora's model evaluations (13 rounds, 21 tasks): 30 of 36 failed builds with a visible error were Verino-specific;
-  0020 adds vr::High/Low, I2cDevice::write_read and a compile-time message for `!err`; the verino skill lists the costly
-  mistakes. Report: simora docs/evals/.
+- Simora's model evaluations: most failed builds were Verino-specific; 0020 adds vr::High/Low, I2cDevice::write_read,
+  a compile-time message for `!err`; the skill lists the costly mistakes (simora docs/evals/).
 
 ## Measurements (flash, `pio run`)
 
@@ -59,16 +58,15 @@
 
 ## Change notes awaiting review
 
-- 0008 delay_ms at least, 0009 simulator renamed Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
-  0013 STM32 pin solver, 0014 STM32F767 stand-alone, 0015 TCP server, 0016 Arduino sketch entry and
-  analogRead, 0018 external RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that
-  LLMs write: applied-pending-review.
+- Applied-pending-review: 0008 delay_ms at least, 0009 Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
+  0013 STM32 pin solver, 0014 F767 stand-alone, 0015 TCP server, 0016 sketch entry and analogRead, 0018 external
+  RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write.
 - 0010 NXP i.MX RT1064 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session
 
-- Board files: is a Zephyr devicetree an acceptable source when ST's manual has the table only as a figure
-  (G071RB morpho) or is not readable here (F446RE/G071RB Arduino, F767ZI Zio)? Used so far, named in each file.
+- Board files: is a Zephyr devicetree an acceptable source when ST's manual has the table only as a figure or is
+  not readable here (G071RB morpho, F446RE/G071RB Arduino, F767ZI Zio)? Used so far, named in each file.
 - Should the `morpho`, `shared` and `may_be_joined` board keys go into the design's board-data section?
 - D-012 and the Arduino layer: exempt `src/arduino/` from the `virtual` rule (0017)?
 
@@ -76,9 +74,8 @@
 
 - Nothing has run on a board yet (A-12, B-12, C-04, C-09): every backend is compiled, host-tested and simulated.
 - i.MX RT1064 pad, channel and clock tables are not checked against the reference manual.
-- L432KC SB16/SB18 default state not read (pairs kept as one signal); F767ZI D11/PA7 shared with the PHY (JP6).
-- verino-drivers is local only; Verino CI and verino-drivers CI check out each other: publish both together
-  (needs the user's yes). GitHub Actions blocked by billing (user).
-- `espins-cli check` runs only in CI (installing it is refused here).
+- L432KC SB16/SB18 default not read (pairs kept as one signal); F767ZI D11/PA7 shared with the PHY (JP6).
+- verino-drivers is local only; both CIs check out each other: publish together (user's yes); Actions blocked by
+  billing (user). `espins-cli check` runs only in CI (installing it is refused here).
 - design_check: ok=60, fail=1: D-012 on `src/arduino/Print.h` (virtual `Print::write`, needed by Adafruit GFX;
   change note 0017 asks the design session to exempt the opt-in Arduino layer).
