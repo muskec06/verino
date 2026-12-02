@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <optional>
+#include <type_traits>
 
 // VR_HAS_DAC: 1 when the chip has a DAC that vr::AnalogOut drives. ESP32 and ESP32-S2 have one; the
 // STM32 lines with stand-alone support (F411) have none, and STM32 DACs in CubeMX mode are not wired
@@ -64,6 +65,18 @@ using PinId = uint8_t;  // STM32: port * 16 + pin; ESP32: GPIO number; native: a
 // high), read() returns the line. For shared lines such as 1-Wire, where set_mode() per bit is too slow.
 enum PinMode : uint8_t { Output, Input, InputPullup, InputPulldown, OpenDrain };
 enum class Err : uint8_t { Ok, Timeout, Nack, Busy, Invalid };
+
+// pin.write(vr::High) reads like Arduino's digitalWrite; write() takes a bool, so these are just names for it.
+inline constexpr bool High = true, Low = false;
+
+namespace detail { template <class T> inline constexpr bool always_false = false; }
+// `if (!err)` is the most common mistake with vr::Err (measured in Simora's model evaluations): Err is an enum
+// class and Ok is its first value, so a bool reading would invert the meaning. Say so at compile time.
+template <class E, std::enable_if_t<std::is_same_v<E, Err>, int> = 0>   // Err only, never another type
+constexpr bool operator!(E) {
+  static_assert(detail::always_false<E>, "vr::Err is not a bool: write `err == vr::Err::Ok` or `err != vr::Err::Ok`");
+  return false;
+}
 
 namespace detail {
 // Core peripherals register themselves; VR_APP() starts them before user code. No heap.
@@ -322,6 +335,7 @@ class I2cDevice {
   constexpr I2cDevice(I2c& bus, uint8_t addr) : bus_(bus), addr_(addr) {}
   Err write(const uint8_t* data, size_t n) { return bus_.write(addr_, data, n); }
   Err write_reg(uint8_t reg, uint8_t v) { const uint8_t b[2] = {reg, v}; return bus_.write(addr_, b, 2); }
+  Err write_read(const uint8_t* w, size_t wn, uint8_t* r, size_t rn) { return bus_.write_read(addr_, w, wn, r, rn); }
   Err read_reg(uint8_t reg, uint8_t* buf, size_t n) { return bus_.write_read(addr_, &reg, 1, buf, n); }
   Err read(uint8_t* buf, size_t n) { return bus_.read(addr_, buf, n); }   // no register address first
  private:

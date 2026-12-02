@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- Core: `vr::High`/`vr::Low`, `I2cDevice::write_read`, and a compile-time message for `!err` on `vr::Err` (change note 0020).
+
 - `verino_web.h` (change note 0019): a header-only web server with WebSocket over vr::net (routes, fixed buffers, RFC 6455 with its own SHA-1), so one web app runs on ESP32 and STM32 + W5500. `examples/web_dashboard`: a live page (pot pushed when it moves, LED commands back over the same WebSocket) on the ESP32, the ESP32-C3 simulator and a BlackPill with a W5500. `poll()` never waits: requests are read as their bytes arrive, idle and half-sent ones time out (`VR_WEB_TIMEOUT_MS`), silent WebSocket clients are pinged and dropped (`VR_WEB_PING_MS`), so an idle browser connection or a phone that went away does not stop the live page. When every request buffer is taken, a connection that has sent nothing for `VR_WEB_IDLE_MS` (500 ms) gives way, so two browsers opening the page at once wait half a second instead of two.
 - STM32: `vr::delay_ms` sleeps (`WFI`) between SysTick interrupts instead of spinning like `HAL_Delay`; the same wait, less power, and Renode skips the idle time (the BlackPill + W5500 dashboard in the workbench went from 0.73x to 0.89x real time on a 2-core machine, Renode CPU 100 % to 60 %).
 - `verino_web.h`: gzip-compressed pages. A project's `web/` folder is compressed into `include/web_assets.h` at every build (`tools/web_assets.py`, run by `verino_pre.py`) and served with `WebServer::asset()` (`Content-Encoding: gzip`; 406 to a client without gzip). `examples/web_dashboard` keeps its page in `web/index.html`: 2837 bytes in 1480 of flash (BlackPill flash 25068 -> 24176 B, RAM +96 B).

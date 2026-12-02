@@ -23,3 +23,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0017](0017-arduino-virtual-print-and-string.md) | Arduino layer: an overridable Print::write and a fixed-size String | proposed | 0.4 |
 | [0018](0018-external-ram-vr-ext-ram.md) | External RAM (PSRAM) through VR_EXT_RAM and the pin tool | applied-pending-review | 0.4 |
 | [0019](0019-web-server-and-websocket.md) | Verino web server with WebSocket (verino_web.h) | applied-pending-review | 0.4 |
+| [0020](0020-llm-friendly-core-names.md) | Core names and diagnostics for code that LLMs write | applied-pending-review | 0.4 |

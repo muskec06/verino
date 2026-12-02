@@ -48,6 +48,10 @@ static void test_pin_output() {
   TEST_ASSERT_TRUE(led.read());
   led.low();
   TEST_ASSERT_FALSE(native::pin_level(2));
+  led.write(vr::High);   // Arduino's names, accepted because models write them
+  TEST_ASSERT_TRUE(native::pin_level(2));
+  led.write(vr::Low);
+  TEST_ASSERT_FALSE(native::pin_level(2));
 }
 
 static int falls = 0, rises = 0;

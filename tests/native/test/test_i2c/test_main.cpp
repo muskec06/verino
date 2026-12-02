@@ -88,6 +88,17 @@ static void test_read_without_register_address() {
   TEST_ASSERT_EQUAL_STRING("W 44 FD\nR 44 > ?6\n", native::trace());
 }
 
+static void test_device_write_read_sends_then_reads() {
+  // A 16-bit register read the way register maps describe it (INA219: pointer byte, then two bytes).
+  TEST_ASSERT_TRUE(native::script_load("R 76 01 > 0B B8\n"));
+  const uint8_t reg = 0x01;
+  uint8_t b[2] = {};
+  TEST_ASSERT_EQUAL(vr::Err::Ok, dev.write_read(&reg, 1, b, 2));
+  TEST_ASSERT_EQUAL_HEX8(0x0B, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xB8, b[1]);
+  TEST_ASSERT_TRUE_MESSAGE(native::script_done(), native::script_error());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_empty_bus_nacks);
@@ -97,5 +108,6 @@ int main() {
   RUN_TEST(test_scripted_errors);
   RUN_TEST(test_parse_errors);
   RUN_TEST(test_read_without_register_address);
+  RUN_TEST(test_device_write_read_sends_then_reads);
   return UNITY_END();
 }
