@@ -42,6 +42,9 @@
   scenarios and twins rerun.
 - Breakout module catalog (`chipdata/modules`), board header/label/on-board data for Simora's workbench.
 - verino-drivers: 29 drivers at `sim` level in Simora (plus the sensirion-i2c support library).
+- Simora's model evaluations (13 rounds, 21 tasks): 30 of 36 failed builds with a visible error were Verino-specific;
+  0020 adds vr::High/Low, I2cDevice::write_read and a compile-time message for `!err`; the verino skill lists the costly
+  mistakes. Report: simora docs/evals/.
 
 ## Measurements (flash, `pio run`)
 
@@ -58,7 +61,8 @@
 
 - 0008 delay_ms at least, 0009 simulator renamed Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
   0013 STM32 pin solver, 0014 STM32F767 stand-alone, 0015 TCP server, 0016 Arduino sketch entry and
-  analogRead, 0018 external RAM, 0019 web server with WebSocket: applied-pending-review.
+  analogRead, 0018 external RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that
+  LLMs write: applied-pending-review.
 - 0010 NXP i.MX RT1064 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session
