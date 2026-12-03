@@ -15,7 +15,9 @@
   Details in `docs/plan/phase-a.md`, `phase-b.md`, `phase-b-review.md`.
 - Phase C (D-049): Simora (separate repository, 0009) holds emulator, models and runner; Verino the `sim` level.
 - C-65 NXP i.MX RT1064 (change note 0010, proposed): `mcuxpresso` backend; 15 examples pass in Simora's Renode
-  on `mimxrt1064_evk` with twins (`stream` added 2026-12-03: PIT interrupt per sample, 0021; Simora PIT model). Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
+  on `mimxrt1064_evk` with twins (`stream` added 2026-12-03: PIT interrupt per sample, 0021; Simora PIT model).
+  i.MX RT `delay_ms` now waits at least the time asked and sleeps (WFI) between ticks, as on STM32 (0008); all 29
+  RT scenario pairs (examples and Simora spikes) rerun. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
   ESP32-S3: the same connectivity set.

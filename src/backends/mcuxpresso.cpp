@@ -66,10 +66,13 @@ uint32_t micros() {
   } while (ms != g_ms);
   return ms * 1000u + (kReload - val) * 1000u / (kReload + 1u);
 }
+// At least `ms` (change note 0008), asleep between SysTick ticks as on STM32: the first tick may come at once, so
+// one more is waited; WFI saves power and lets an emulator skip the idle time. Before (2026-12-03): millis() - t0 <
+// ms returned up to one tick early (an AHT20 read 79.985 ms after its trigger, the model still busy) and spun.
 void delay_ms(uint32_t ms) {
   const uint32_t t0 = millis();
-  while (millis() - t0 < ms) {
-  }
+  const uint32_t want = ms < 0xFFFFFFFFu ? ms + 1u : ms;   // the longest wait stays as it is
+  while (millis() - t0 < want) __WFI();                      // SysTick (or any interrupt) wakes it
 }
 void delay_us(uint32_t us) {
   const uint32_t t0 = micros();

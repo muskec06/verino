@@ -1,4 +1,4 @@
-# Negative twin: expects the WDOG1 restart within 0.5 s of the hang (it takes 1 s); must fail at step 4.
+# Negative twin: expects the WDOG1 restart within 0.5 s of the hang (it takes about 0.8 s, a 1 s timeout started before the hang); must fail at step 4.
 board:
   name: mimxrt1064-watchdog
   engine: renode
@@ -10,5 +10,4 @@ steps:
   - expect: {uart: 'WDT start after power-on', within: 3s}
   - expect: {uart: 'WDT fed 3', within: 3s}
   - expect: {uart: 'WDT hang', within: 100ms, new: false}
-  - expect: {uart: 'WDT start after watchdog', within: 1500ms}
-  - expect: {uart: 'WDT start after watchdog', within: 500ms}
+  - expect: {uart: 'WDT start after watchdog', within: 500ms}   # the restart comes about 0.8 s after the hang
