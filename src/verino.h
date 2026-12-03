@@ -149,7 +149,8 @@ class AnalogIn {
 // One stream at a time, and while it runs it owns the ADC: AnalogIn reads on that ADC fail (STM32 ADC1,
 // ESP32 ADC1). Rates: STM32 1 Hz .. 1 MHz (a timer triggers ADC1; the sampling time is the longest that
 // fits); ESP32 adc_continuous within the chip's range (ESP32 20 kHz .. 2 MHz, S3 / C3 611 Hz .. 83 kHz),
-// ADC1 pins only. Raw values are 12 bit; to_mv() converts with the same calibration as AnalogIn.
+// ADC1 pins only; i.MX RT: not DMA but a PIT interrupt per sample (change note 0021), 1 Hz .. 240 kHz.
+// Raw values are 12 bit; to_mv() converts with the same calibration as AnalogIn.
 class AnalogStream {
  public:
   AnalogStream(PinId pin, uint32_t hz) : pin_(pin), hz_(hz), reg_(&thunk, this) {}

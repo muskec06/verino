@@ -1,0 +1,18 @@
+# Stream example on a MIMXRT1064-EVK (Renode: IMXRT_ADC and Simora's PIT model, one sample per PIT interrupt).
+# Build first: pio run -e mimxrt1064_evk. GPIO1_IO27 (ADC1 channel 0) is sampled at 20 kHz: the log counts the
+# samples of the last second and shows min, max and mean. Expected: raw = V / 3.3 V x 4095, mV = raw x 3300 / 4095
+# (the backend's to_mv): 1.65 V -> 2048 -> 1650 mV, 2.5 V -> 3102 -> 2500 mV.
+board:
+  name: mimxrt1064-stream
+  engine: renode
+  platform: platforms/boards/mimxrt1064_evk.repl
+  uart: lpuart1
+  pit_hz: 24000000        # the backend's VR_MCUX_PIT_HZ (assumed PERCLK)
+firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
+timeout: 8s
+steps:
+  - analog: {GPIO1_IO27: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 16[45]\d \.\. 16[45]\d mV, mean 16[45]\d mV', within: 3s}
+  - at: 3s
+    analog: {GPIO1_IO27: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2[45]\d\d \.\. 2[45]\d\d mV, mean 2[45]\d\d mV', within: 2.5s}

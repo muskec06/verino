@@ -6,7 +6,7 @@
 - **Phase:** C — sim level (via Simora), rig, loose ends
 - **Current task:** phase C code work is done (C-65 i.MX RT1064 and C-66 ESP32-C3 pass in Simora). Open, all
   the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
-- **Last updated:** 2026-12-02
+- **Last updated:** 2026-12-03
 
 ## Done since last design sync (v0.4)
 
@@ -14,8 +14,8 @@
   CubeMX mode (`tools/ioc.py`), pin solver, chip/caps data, drivers repository, size bench, Arduino layer.
   Details in `docs/plan/phase-a.md`, `phase-b.md`, `phase-b-review.md`.
 - Phase C (D-049): Simora (separate repository, 0009) holds emulator, models and runner; Verino the `sim` level.
-- C-65 NXP i.MX RT1064 (change note 0010, proposed): `mcuxpresso` backend; 14 examples pass in Simora's Renode
-  on `mimxrt1064_evk` with twins. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
+- C-65 NXP i.MX RT1064 (change note 0010, proposed): `mcuxpresso` backend; 15 examples pass in Simora's Renode
+  on `mimxrt1064_evk` with twins (`stream` added 2026-12-03: PIT interrupt per sample, 0021; Simora PIT model). Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
   ESP32-S3: the same connectivity set.
@@ -60,7 +60,8 @@
 
 - Applied-pending-review: 0008 delay_ms at least, 0009 Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
   0013 STM32 pin solver, 0014 F767 stand-alone, 0015 TCP server, 0016 sketch entry and analogRead, 0018 external
-  RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write.
+  RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write, 0021 AnalogStream
+  on i.MX RT by a PIT interrupt per sample.
 - 0010 NXP i.MX RT1064 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session

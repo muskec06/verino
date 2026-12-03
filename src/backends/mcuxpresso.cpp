@@ -313,14 +313,15 @@ bool adc_wait(volatile uint32_t* reg, uint32_t mask, bool set) {
 }
 }  // namespace
 
-Err AnalogIn::begin() {
-  if (channel_ != 0xFF) return Err::Ok;
+namespace {
+// The pad's ADC unit and channel; powers and calibrates the unit on first use. AnalogIn and AnalogStream.
+Err adc_open(PinId pin, uint8_t* unit, uint8_t* channel) {
   const AdcPad* pad = nullptr;
-  if (pin_ < 32)   // GPIO1 only: the pads with an ADC input are all on GPIO1
+  if (pin < 32)   // GPIO1 only: the pads with an ADC input are all on GPIO1
     for (const AdcPad& a : kAdcPads)
-      if (a.io == pin_) pad = &a;
+      if (a.io == pin) pad = &a;
   if (!pad) {
-    log::error("GPIO1_IO%02u has no ADC input", unsigned(pin_ & 31u));
+    log::error("GPIO1_IO%02u has no ADC input", unsigned(pin & 31u));
     return Err::Invalid;
   }
   ADC_Type* a = adc_base(pad->unit);
@@ -331,9 +332,15 @@ Err AnalogIn::begin() {
     if (!adc_wait(&a->GC, ADC_GC_CAL_MASK, false)) return Err::Timeout;
     adc_ready[pad->unit] = true;
   }
-  unit_ = pad->unit;
-  channel_ = pad->ch;
+  *unit = pad->unit;
+  *channel = pad->ch;
   return Err::Ok;
+}
+}  // namespace
+
+Err AnalogIn::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  return adc_open(pin_, &unit_, &channel_);
 }
 
 std::optional<uint16_t> AnalogIn::read_raw() {
@@ -350,6 +357,88 @@ std::optional<uint16_t> AnalogIn::read_mv() {
   if (!raw) return std::nullopt;
   return uint16_t((uint32_t(*raw) * 3300u + 2047u) / 4095u);
 }
+
+// AnalogStream: PIT channel 0 interrupts at the stream rate; its handler takes the conversion it started on the
+// previous tick (COCO0 set) and starts the next one, so it never waits for the ADC. One stream at a time; the
+// stream owns its ADC unit's HC0, so an AnalogIn on the same unit reads while streaming are not allowed.
+// Not ADC_ETC/XBAR/eDMA (hardware-triggered, no interrupt per sample): Renode has none of them, and at 20 kHz
+// the interrupt costs a few percent of a 600 MHz Cortex-M7. The PIT counts PERCLK_CLK_ROOT, assumed to be
+// VR_MCUX_PIT_HZ (default 24 MHz) because the clock tree is not set up yet (C-65); its clock gate CCGR1 CG6
+// is from the SDK's fsl_clock.h (kCLOCK_Pit). NOT checked on a real board.
+#ifndef VR_ANALOG_STREAM_SAMPLES
+#define VR_ANALOG_STREAM_SAMPLES 256
+#endif
+#ifndef VR_MCUX_PIT_HZ
+#define VR_MCUX_PIT_HZ 24000000u
+#endif
+namespace {
+struct StreamState {
+  ADC_Type* adc = nullptr;
+  uint8_t channel = 0;
+  volatile uint16_t head = 0;
+  uint16_t ring[VR_ANALOG_STREAM_SAMPLES] = {};   // {}: constant init, dropped when unused
+};
+StreamState g_stream;
+}  // namespace
+
+void stream_isr() {
+  StreamState& s = g_stream;
+  PIT->CHANNEL[0].TFLG = PIT_TFLG_TIF_MASK;
+  if (!s.adc) return;
+  if (s.adc->HS & ADC_HS_COCO0_MASK) {   // reading R0 clears COCO0
+    s.ring[s.head] = uint16_t(s.adc->R[0] & 0xFFFu);
+    s.head = uint16_t((s.head + 1) % VR_ANALOG_STREAM_SAMPLES);
+  }
+  s.adc->HC[0] = ADC_HC_ADCH(s.channel);   // the next sample, taken on the next tick
+}
+
+Err AnalogStream::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > VR_MCUX_PIT_HZ / 100u) {   // at least 100 PIT counts per sample
+    log::error("AnalogStream: %u Hz is outside 1 .. %u Hz here", unsigned(hz_), unsigned(VR_MCUX_PIT_HZ / 100u));
+    return Err::Invalid;
+  }
+  if (g_stream.adc) {
+    log::error("AnalogStream: one stream at a time on this chip");
+    return Err::Busy;
+  }
+  uint8_t unit = 0, ch = 0;
+  Err e = adc_open(pin_, &unit, &ch);
+  if (e != Err::Ok) return e;
+  g_stream.channel = ch;
+  g_stream.head = 0;
+  g_stream.adc = adc_base(unit);
+  CCM->CCGR1 |= CCM_CCGR1_CG6_MASK;   // PIT clock gate (kCLOCK_Pit)
+  PIT->MCR = 0;                        // module on (MDIS = 0), timers run in debug halt too (FRZ = 0)
+  PIT->CHANNEL[0].TCTRL = 0;
+  PIT->CHANNEL[0].LDVAL = VR_MCUX_PIT_HZ / hz_ - 1u;
+  PIT->CHANNEL[0].TFLG = PIT_TFLG_TIF_MASK;
+  NVIC_SetPriority(PIT_IRQn, 2);
+  NVIC_EnableIRQ(PIT_IRQn);
+  g_stream.adc->HC[0] = ADC_HC_ADCH(ch);   // the first conversion
+  PIT->CHANNEL[0].TCTRL = PIT_TCTRL_TIE_MASK | PIT_TCTRL_TEN_MASK;
+  tail_ = 0;
+  channel_ = ch;
+  return Err::Ok;
+}
+
+size_t AnalogStream::available() {
+  if (channel_ == 0xFF) return 0;
+  return (g_stream.head + VR_ANALOG_STREAM_SAMPLES - tail_) % VR_ANALOG_STREAM_SAMPLES;
+}
+
+size_t AnalogStream::read(uint16_t* raw, size_t n) {
+  size_t k = 0;
+  if (channel_ == 0xFF) return 0;
+  for (uint16_t at = g_stream.head; k < n && tail_ != at; ++k) {
+    raw[k] = g_stream.ring[tail_];
+    tail_ = uint16_t((tail_ + 1) % VR_ANALOG_STREAM_SAMPLES);
+  }
+  return k;
+}
+
+// As AnalogIn::read_mv(): against 3.3 V, VREFH not measured.
+uint16_t AnalogStream::to_mv(uint16_t raw) const { return uint16_t((uint32_t(raw) * 3300u + 2047u) / 4095u); }
 
 // Spi on LPSPI1..4, master, polled, one byte per frame. Chip select is a GPIO (the Spi API drives it). The
 // LPSPI root clock is assumed to be VR_MCUX_SPI_CLK_HZ (default 60 MHz) because the clock tree is not set up
@@ -888,5 +977,6 @@ extern "C" void GPIO5_Combined_16_31_IRQHandler() { verino::gpio_isr(4, 0xFFFF00
 extern "C" void CAN1_IRQHandler() { verino::can_isr(0); }
 extern "C" void CAN2_IRQHandler() { verino::can_isr(1); }
 extern "C" void GPT1_IRQHandler() { verino::timer_isr(0); }
+extern "C" void PIT_IRQHandler() { verino::stream_isr(); }
 extern "C" void GPT2_IRQHandler() { verino::timer_isr(1); }
 #endif

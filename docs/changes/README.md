@@ -24,3 +24,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0018](0018-external-ram-vr-ext-ram.md) | External RAM (PSRAM) through VR_EXT_RAM and the pin tool | applied-pending-review | 0.4 |
 | [0019](0019-web-server-and-websocket.md) | Verino web server with WebSocket (verino_web.h) | applied-pending-review | 0.4 |
 | [0020](0020-llm-friendly-core-names.md) | Core names and diagnostics for code that LLMs write | applied-pending-review | 0.4 |
+| [0021](0021-analogstream-imxrt-pit-interrupt.md) | AnalogStream on i.MX RT with a PIT interrupt per sample instead of DMA | applied-pending-review | 0.4 |
