@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
+#include "esp_private/esp_gpio_reserve.h"   // esp_gpio_revoke: see Pin::begin
 #include "driver/i2c_master.h"
 #include "driver/spi_master.h"
 #include "driver/uart.h"
@@ -123,14 +124,22 @@ namespace { portMUX_TYPE g_irq_mux = portMUX_INITIALIZER_UNLOCKED; }
 NoIrq::NoIrq() : state_(0) { portENTER_CRITICAL_SAFE(&g_irq_mux); }
 NoIrq::~NoIrq() { portEXIT_CRITICAL_SAFE(&g_irq_mux); }
 
+// gpio_config() reserves every output pin and warns "conflict found for GPIO[n]" when the pin is reserved
+// already, which a second begin() of the same Pin did (Verino begins file-scope pins before VR_APP and a driver's
+// begin() begins its pins again; set_mode() reconfigures). Pins Verino reserved itself are released first.
+namespace { uint64_t g_reserved = 0; }
 Err Pin::begin() {
+  const uint64_t bit = 1ull << id_;
+  if (g_reserved & bit) esp_gpio_revoke(bit);
   gpio_config_t c{};
   c.pin_bit_mask = 1ull << id_;
   c.mode = mode_ == Output ? GPIO_MODE_INPUT_OUTPUT : mode_ == OpenDrain ? GPIO_MODE_INPUT_OUTPUT_OD : GPIO_MODE_INPUT;
   c.pull_up_en = mode_ == InputPullup || mode_ == OpenDrain ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
   if (mode_ == OpenDrain) high();   // released before the driver is enabled: no glitch low on the line
   c.pull_down_en = mode_ == InputPulldown ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
-  return gpio_config(&c) == ESP_OK ? Err::Ok : Err::Invalid;
+  const bool ok = gpio_config(&c) == ESP_OK;
+  g_reserved = mode_ == Output || mode_ == OpenDrain ? g_reserved | bit : g_reserved & ~bit;
+  return ok ? Err::Ok : Err::Invalid;
 }
 void Pin::high() { g_out[id_ >> 5 & 1] |= 1u << (id_ & 31); gpio_set_level(gpio_num_t(id_), 1); }
 void Pin::low() { g_out[id_ >> 5 & 1] &= ~(1u << (id_ & 31)); gpio_set_level(gpio_num_t(id_), 0); }

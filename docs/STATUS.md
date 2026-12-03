@@ -20,6 +20,8 @@
   RT scenario pairs (examples and Simora spikes) rerun. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
+- ESP-IDF `Pin::begin()` releases its own GPIO reservation first: a second begin (file-scope pin, then a driver's
+  begin) no longer logs "gpio: conflict found" (seen in Simora eval round 17 with verino-drivers tm1637/hx711).
   ESP32-S3: the same connectivity set.
 - Core: `vr::Pin` OpenDrain (0011); ESP-IDF app-core idle task no longer in the task watchdog (0012);
   `vr::net::TcpServer` and `examples/net_server` (0015); STM32 `micros()` and the HAL tick stay right inside
