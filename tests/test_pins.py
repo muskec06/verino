@@ -51,6 +51,14 @@ def test_input_only_pins_are_never_outputs():
         assert b.gpio[a.gpio].get("is_output") is not False
 
 
+def test_inputs_that_need_a_pull_skip_input_only_pins():
+    """ESP32 GPIO34-39 have no internal pull-up or pull-down: eight pulled inputs (a 4x4 keypad's columns and
+    more) take other pins, while plain inputs may still use them."""
+    pulled = solve("esp32dev", [{"name": f"c{i}", "role": "input_pull"} for i in range(8)])
+    assert not {a.gpio for a in pulled.values()} & set(range(34, 40))
+    plain = solve("esp32dev", [{"name": f"c{i}", "role": "input"} for i in range(8)])
+    assert {a.gpio for a in plain.values()} & set(range(34, 40))
+
 def test_strapping_pin_gets_a_note():
     assert any("strapping" in n for n in solve("esp32dev", GREENHOUSE)["led"].notes)
 

@@ -20,7 +20,8 @@ grouped by `bus` (default MAIN) into one descriptor each in pins.h: vr::I2cBus I
 vr::SpiBus SPI_MAIN, vr::UartBus UART_GPS. spi_cs is a plain output (Verino drives CS as GPIO).
 spi_* pins take `hz`: above 40 MHz the bus needs its IO_MUX pins (the GPIO matrix tops out at 40 MHz).
 pwm takes `hz` (default 1000): pwm pins with the same frequency share an LEDC timer, so the chip's
-timer count limits the number of different frequencies. dac takes a DAC pin. counter takes a PCNT
+timer count limits the number of different frequencies. input_pull is an input that needs the pin's own pull
+resistor (a button or switch to GND, keypad columns): never an input-only pin, which has none on the ESP32. dac takes a DAC pin. counter takes a PCNT
 unit; encoder_a / encoder_b, grouped by `bus` like bus pins, take one unit per encoder.
 
 Design: v0.4, "ESP32 pin solver". Output is deterministic: same input, same bytes.
@@ -46,9 +47,9 @@ BUS_ROLES = {
     "uart_tx": ("UART", "TXD"), "uart_rx": ("UART", "RXD"),
 }
 OUTPUT_ROLES = {"output", "spi_cs", "i2c_sda", "i2c_scl", "spi_clk", "spi_mosi", "uart_tx", "pwm"}
-INPUT_ROLES = {"input", "input_irq", "spi_miso", "uart_rx", "counter", "encoder_a", "encoder_b"}
+INPUT_ROLES = {"input", "input_pull", "input_irq", "spi_miso", "uart_rx", "counter", "encoder_a", "encoder_b"}
 ROLES = OUTPUT_ROLES | INPUT_ROLES | {"adc", "dac"}
-MATRIX_FUNCTION = {"output": "OUTPUT", "spi_cs": "OUTPUT", "pwm": "OUTPUT", "input": "INPUT", "input_irq": "INPUT",
+MATRIX_FUNCTION = {"output": "OUTPUT", "spi_cs": "OUTPUT", "pwm": "OUTPUT", "input": "INPUT", "input_pull": "INPUT", "input_irq": "INPUT",
                    "counter": "INPUT", "encoder_a": "INPUT", "encoder_b": "INPUT"}
 JTAG = {"MTCK", "MTDO", "MTMS", "MTDI"}
 # Bus ports Verino uses when the board table does not say (ESP-IDF numbering: I2C_NUM_n,
@@ -171,7 +172,7 @@ def cost(g: dict, role: str, want: str = "") -> float:
         c += 3
     if any(x.startswith("XTAL_32K") for x in f):
         c += 5
-    if role in ("input", "input_irq") and g.get("rtc"):
+    if role in ("input", "input_pull", "input_irq") and g.get("rtc"):
         c -= 1  # RTC pins can wake the chip from deep sleep
     return c
 
@@ -184,6 +185,8 @@ def candidates(board: Board, role: str, wifi: bool, used: set[int], want: str = 
         f = g.get("functions", [])
         if role in OUTPUT_ROLES and g.get("is_output") is False:
             continue  # input-only pin
+        if role == "input_pull" and g.get("is_output") is False:
+            continue  # ESP32 GPIO34-39 are input only and have no internal pull-up or pull-down (ESP32 datasheet)
         fn = MATRIX_FUNCTION.get(role, want)
         if role == "adc":
             taken = set(board.caps["adc"]["wifi_conflict_units"]) if wifi else set()

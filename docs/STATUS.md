@@ -20,6 +20,8 @@
   RT scenario pairs (examples and Simora spikes) rerun. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
+- Pin solver role `input_pull` (ESP32 and STM32): an input that needs the pin's own pull resistor never lands on
+  ESP32 GPIO34-39, which have none (a keypad's columns, buttons to GND); Simora uses it.
 - ESP-IDF `Pin::begin()` releases its own GPIO reservation first: a second begin (file-scope pin, then a driver's
   begin) no longer logs "gpio: conflict found" (seen in Simora eval round 17 with verino-drivers tm1637/hx711).
   ESP32-S3: the same connectivity set.

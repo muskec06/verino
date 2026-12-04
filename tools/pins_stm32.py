@@ -35,7 +35,7 @@ PWM_ORDER = [2, 3, 4, 5, 9, 10, 11, 14, 15, 16, 17, 1]                         #
 KIND = {"I2C": 1, "SPI": 2, "UART": 3}
 SLOT = {"i2c_sda": ("I2C", 0), "i2c_scl": ("I2C", 1), "spi_clk": ("SPI", 0), "spi_mosi": ("SPI", 1),
         "spi_miso": ("SPI", 2), "uart_tx": ("UART", 0), "uart_rx": ("UART", 1)}
-PLAIN = {"output", "input", "input_irq", "spi_cs"}
+PLAIN = {"output", "input", "input_pull", "input_irq", "spi_cs"}   # every STM32 GPIO has PUPDR pull-ups
 ROLES = PLAIN | {"pwm", "adc"} | set(SLOT)
 NAMES = {"I2C": "I2C", "SPI": "SPI", "UART": "USART"}
 
