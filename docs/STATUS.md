@@ -30,23 +30,14 @@
   `vr::NoIrq` (SysTick wrap counted, caught up when interrupts come back).
 - STM32F767 stand-alone (0014): Nucleo-F767ZI clock tree (216 MHz), 8 UARTs, USART3 console; I2C, SPI and
   W5500 MQTT pass in Simora.
-- Pin solver for STM32 stand-alone boards (0013): AF table abilities, the timer order of `Pwm::begin()`, EXTI
-  lines, F1 remap groups, DAC caps, console pins per board, solder-bridged pairs (`may_be_joined`), shared pins
-  with a note (`shared`), ST morpho connectors used after the Arduino header (`morpho`). ESP: modules hand out
-  only their pads, labelled boards (XIAO) only their labels.
-- Board files (`chipdata/boards/`, each with its source): Nucleo F411RE/F446RE/G071RB/L476RG/L432KC/F767ZI, Blue Pill,
-  BlackPill F401CC, ESP32-C3/S3 modules, XIAO ESP32S3 (ST UMs, Zephyr, ST BSPs, Espressif, Seeed).
+- Pin solver for STM32 stand-alone boards (0013: AF tables, timer order, EXTI, F1 remaps, DAC, console pins,
+  `may_be_joined`, `shared`, `morpho`); board files in `chipdata/boards/`, each naming its source.
 - Arduino layer (0016, 0017): `setup()`/`loop()` sketches, `analogRead`, overridable `Print`, fixed-size `String`;
   unchanged Adafruit libraries (BME280, SSD1306, MAX31855, RTClib) pass in Simora (`arduino_*` examples).
-- PSRAM and web: `examples/psram`, `web_server` (esp_http_server, `lru_purge_enable`), `web_client`
-  (esp_http_client + cJSON) on ESP-IDF; `VR_EXT_RAM` and brief `ext_ram: true` (0018); `verino_web.h` HTTP +
-  WebSocket over vr::net with a non-blocking `poll()` (0019), `examples/web_dashboard` on ESP32-C3 and BlackPill +
-  W5500. Measured in Simora: an idle browser connection, three reloading tabs or a dead WebSocket peer keep the 1 s
-  push period (worst gap 1000 ms); workbench in headless Chromium for 60-120 s: no stall, no console error.
-  Placement decided: `verino_web.h` stays an opt-in Core header (0019).
-- STM32 `delay_ms` sleeps (`WFI`) between ticks, same wait as HAL_Delay (0008 still holds); all 192 Renode
-  scenarios and twins rerun.
-- Breakout module catalog (`chipdata/modules`), board header/label/on-board data for Simora's workbench.
+- PSRAM and web: `examples/psram`, `web_server`, `web_client` on ESP-IDF; `VR_EXT_RAM` (0018); `verino_web.h`
+  HTTP + WebSocket over vr::net, opt-in Core header (0019), `examples/web_dashboard` keeps its 1 s push with idle,
+  reloading or dead peers (measured in Simora).
+- STM32 `delay_ms` sleeps (`WFI`) between ticks (0008 holds); breakout module catalog (`chipdata/modules`).
 - verino-drivers: 39 drivers at `sim` level in Simora (plus the sensirion-i2c support library). New since
   2026-12-03: hx711, tm1637, keypad, hc165, tca9548a, mcp23008, mcp23s17, pca9555/tca9555, mcp23017 interrupts,
   and `quectel` 0.4.0 (Quectel EG91xN/EC200U LTE over AT: TCP, TLS and MQTT through the module, no heap; checked
