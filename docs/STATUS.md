@@ -6,7 +6,7 @@
 - **Phase:** C — sim level (via Simora), rig, loose ends
 - **Current task:** phase C code work is done (C-65 i.MX RT1064 and C-66 ESP32-C3 pass in Simora). Open, all
   the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
-- **Last updated:** 2026-12-03
+- **Last updated:** 2026-12-06
 
 ## Done since last design sync (v0.4)
 
@@ -47,7 +47,10 @@
 - STM32 `delay_ms` sleeps (`WFI`) between ticks, same wait as HAL_Delay (0008 still holds); all 192 Renode
   scenarios and twins rerun.
 - Breakout module catalog (`chipdata/modules`), board header/label/on-board data for Simora's workbench.
-- verino-drivers: 29 drivers at `sim` level in Simora (plus the sensirion-i2c support library).
+- verino-drivers: 39 drivers at `sim` level in Simora (plus the sensirion-i2c support library). New since
+  2026-12-03: hx711, tm1637, keypad, hc165, tca9548a, mcp23008, mcp23s17, pca9555/tca9555, mcp23017 interrupts,
+  and `quectel` 0.4.0 (Quectel EG91xN/EC200U LTE over AT: TCP, TLS and MQTT through the module, no heap; checked
+  in Simora against its modem model on the ESP32 and the BlackPill, both families).
 - Simora's model evaluations: most failed builds were Verino-specific; 0020 adds vr::High/Low, I2cDevice::write_read,
   a compile-time message for `!err`; the skill lists the costly mistakes (simora docs/evals/).
 
@@ -80,6 +83,7 @@
 ## Risks / blockers
 
 - Nothing has run on a board yet (A-12, B-12, C-04, C-09): every backend is compiled, host-tested and simulated.
+  The `quectel` driver too: its first board run is planned on the user's ESP32 + EC200U (PMS) hardware.
 - i.MX RT1064 pad, channel and clock tables are not checked against the reference manual.
 - L432KC SB16/SB18 default not read (pairs kept as one signal); F767ZI D11/PA7 shared with the PHY (JP6).
 - verino-drivers is local only; both CIs check out each other: publish together (user's yes); Actions blocked by
