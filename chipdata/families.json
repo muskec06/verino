@@ -214,5 +214,33 @@
         ]
       }
     }
+  },
+  "nordic": {
+    "_comment": "Nordic nRF52 (change note 0022). Vendored SoC files under chipdata/nordic/<soc>/, see its README.md. Boards: the console's UARTE and pins; nrf52840_dk: P0.06 TXD, from Zephyr's boards/nordic/nrf52840dk pin control file.",
+    "cxxflags": [
+      "-std=gnu++17",
+      "-fno-exceptions",
+      "-fno-rtti",
+      "-fno-threadsafe-statics",
+      "-fno-use-cxa-atexit"
+    ],
+    "fpu": {
+      "cortex-m4": [
+        "-mfloat-abi=hard",
+        "-mfpu=fpv4-sp-d16"
+      ]
+    },
+    "socs": {
+      "nrf52840": {
+        "define": "NRF52840_XXAA",
+        "ldscript": "nrf52840_xxaa.ld",
+        "boards": {
+          "nrf52840_dk": {
+            "VR_LOG_UART_PORT": 0,
+            "VR_LOG_TX_PIN": 6
+          }
+        }
+      }
+    }
   }
 }

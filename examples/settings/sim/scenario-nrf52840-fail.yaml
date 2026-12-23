@@ -1,0 +1,13 @@
+# Negative twin: expects a fourth boot; must fail at step 4.
+board:
+  name: nrf52840-settings
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SETTINGS boot 1 name greenhouse-1 offset -0\.40 gain 1\.02', within: 3s}
+  - expect: {uart: 'SETTINGS boot 2 name greenhouse-1', within: 3s}
+  - expect: {uart: 'SETTINGS boot 3 name greenhouse-1 offset -0\.40', within: 3s}
+  - expect: {uart: 'SETTINGS boot 4', within: 1s}

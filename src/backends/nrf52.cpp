@@ -1,0 +1,772 @@
+// Nordic nRF52840 backend (change note 0022), straight on the registers of chipdata/nordic/<soc>/include. The units with DMA
+// are used: UARTE, TWIM, SPIM. Facts from the nRF52840 Product Specification v1.1 (section numbers below); checked in
+// Simora (Renode) only, NOT on a board. Apache-2.0.
+//
+// PinId = port * 32 + pin: P0.13 is 13, P1.02 is 34. Bus numbers are Nordic's instance numbers and start at 0.
+//   TIMER4: millis() and micros(), 1 MHz from the crystal (SysTick stops while the CPU sleeps).   TIMER0..3: vr::Timer.
+//   RTC2 on the 32768 Hz clock: vr::sleep.   GPIOTE channels 0..7: pin interrupts, one pin each.
+//   I2c 0, 1 = TWIM0, 1; Spi 0..3 = SPIM0..3. Units 0 and 1 are either I2C or SPI, not both.
+// EasyDMA reads RAM only: data in flash is copied through a buffer (I2C: up to VR_NRF_I2C_BOUNCE bytes in one write).
+// Not done yet: AnalogIn, Pwm, Counter, Encoder, AnalogStream; BLE and the USB console. A program that uses them does not link.
+// Build flags: VR_LOG_UART_PORT and VR_LOG_TX_PIN (console, from chipdata/families.json), VR_NRF_LFCLK_SRC (1 crystal, as
+// most boards have it; 0 RC oscillator, up to 5 % off).
+#if defined(VR_BACKEND_NRF52)
+#include "verino.h"
+#include "verino_sleep.h"
+#include "verino_watchdog.h"
+#include "nrf.h"
+
+#include <stdarg.h>
+#include <string.h>
+
+#ifndef VR_LOG_UART_PORT
+#define VR_LOG_UART_PORT 0
+#endif
+#ifndef VR_LOG_TX_PIN
+#define VR_LOG_TX_PIN 6
+#endif
+#ifndef VR_NRF_LFCLK_SRC
+#define VR_NRF_LFCLK_SRC 1
+#endif
+#ifndef VR_NRF_I2C_BOUNCE
+#define VR_NRF_I2C_BOUNCE 256
+#endif
+#ifndef VR_UART_RX_BUFFER
+#define VR_UART_RX_BUFFER 256
+#endif
+static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
+
+namespace verino {
+namespace {
+// An event is cleared by a write that takes a few cycles to arrive; reading it back keeps an interrupt from running twice.
+inline void clear(volatile uint32_t& event) {
+  event = 0;
+  [[maybe_unused]] const uint32_t back = event;
+}
+inline bool in_ram(const void* p) { return (uint32_t(p) >> 28) == 2; }
+
+NRF_GPIO_Type* port_of(PinId id) { return id < 32 ? NRF_P0 : NRF_P1; }
+constexpr uint32_t bit_of(PinId id) { return 1u << (id & 31u); }
+constexpr bool pin_ok(PinId id) { return id < 48; }   // P0.00..P0.31, P1.00..P1.15
+constexpr uint32_t kPullUp = 3u << 2, kPullDown = 1u << 2, kInputOff = 1u << 1, kDirOut = 1u, kDriveOd = 6u << 8;
+void pin_cnf(PinId id, uint32_t cnf) { port_of(id)->PIN_CNF[id & 31u] = cnf; }
+bool level_of(PinId id) { return port_of(id)->IN & bit_of(id); }
+
+// ---- time: TIMER4 runs free at 1 MHz; compare 0 moves on by 1000 in each interrupt ----
+volatile uint32_t g_ms = 0;
+volatile uint32_t g_us_off = 0;   // time before TIMER4 last started (light sleep stops it)
+void tick_isr() {
+  clear(NRF_TIMER4->EVENTS_COMPARE[0]);
+  uint32_t next = NRF_TIMER4->CC[0];
+  do {   // interrupts were off for more than 1 ms: catch up
+    ++g_ms;
+    next += 1000;
+    NRF_TIMER4->CC[0] = next;
+    NRF_TIMER4->TASKS_CAPTURE[2] = 1;
+  } while (int32_t(NRF_TIMER4->CC[2] - next) >= 0);
+}
+uint32_t timer_us(uint8_t cc) {
+  NRF_TIMER4->TASKS_CAPTURE[cc] = 1;
+  return NRF_TIMER4->CC[cc];
+}
+}  // namespace
+
+NoIrq::NoIrq() : state_(__get_PRIMASK()) { __disable_irq(); }
+NoIrq::~NoIrq() {
+  if (!state_) __enable_irq();
+}
+
+uint32_t millis() { return g_ms; }
+uint32_t micros() { return g_us_off + timer_us(1); }
+// At least `ms` (change note 0008): the first tick may come at once, so one more is waited.
+void delay_ms(uint32_t ms) {
+  const uint32_t t0 = millis();
+  const uint32_t want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
+  while (millis() - t0 < want) __WFI();
+}
+void delay_us(uint32_t us) {
+  const uint32_t t0 = micros();
+  while (micros() - t0 < us) {
+  }
+}
+
+// ---- pins (6.9 GPIO, 6.10 GPIOTE) ----
+Err Pin::begin() {
+  if (!pin_ok(id_)) return Err::Invalid;
+  NRF_GPIO_Type* p = port_of(id_);
+  switch (mode_) {
+    case Output: pin_cnf(id_, kDirOut); break;            // the input buffer stays on, so read() gives the pin's level
+    case Input: pin_cnf(id_, 0); break;
+    case InputPullup: pin_cnf(id_, kPullUp); break;
+    case InputPulldown: pin_cnf(id_, kPullDown); break;
+    case OpenDrain: p->OUTCLR = bit_of(id_); pin_cnf(id_, 0); break;   // by direction: output low, or input (released)
+  }
+  return Err::Ok;
+}
+void Pin::high() {
+  if (mode_ == OpenDrain) port_of(id_)->DIRCLR = bit_of(id_);
+  else port_of(id_)->OUTSET = bit_of(id_);
+}
+void Pin::low() {
+  if (mode_ == OpenDrain) port_of(id_)->DIRSET = bit_of(id_);
+  else port_of(id_)->OUTCLR = bit_of(id_);
+}
+void Pin::toggle() {
+  NRF_GPIO_Type* p = port_of(id_);
+  if (mode_ == OpenDrain) (p->DIR & bit_of(id_)) ? high() : low();
+  else (p->OUT & bit_of(id_)) ? low() : high();
+}
+bool Pin::read() const { return level_of(id_); }
+
+namespace {
+struct PinIsr {
+  Pin::Callback cb;
+  void* ctx;
+  uint8_t id;
+};
+PinIsr g_pin_isr[8];
+volatile bool g_port_event = false;   // a pin's SENSE level, for light sleep
+void gpiote_isr() {
+  for (uint8_t i = 0; i < 8; ++i) {
+    if (!NRF_GPIOTE->EVENTS_IN[i]) continue;
+    clear(NRF_GPIOTE->EVENTS_IN[i]);
+    if (g_pin_isr[i].cb) g_pin_isr[i].cb(g_pin_isr[i].ctx);
+  }
+  if (NRF_GPIOTE->EVENTS_PORT) {
+    clear(NRF_GPIOTE->EVENTS_PORT);
+    g_port_event = true;
+  }
+}
+}  // namespace
+
+void Pin::attach(Callback cb, void* ctx, uint8_t edge) {   // edge: 0 falling, 1 rising, 2 both
+  if (!pin_ok(id_)) return;
+  uint8_t ch = 0xFF;
+  for (uint8_t i = 0; i < 8; ++i)
+    if (g_pin_isr[i].cb && g_pin_isr[i].id == id_) ch = i;
+  if (!cb) {   // detach
+    if (ch == 0xFF) return;
+    NRF_GPIOTE->INTENCLR = 1u << ch;
+    NRF_GPIOTE->CONFIG[ch] = 0;
+    g_pin_isr[ch].cb = nullptr;
+    return;
+  }
+  for (uint8_t i = 0; ch == 0xFF && i < 8; ++i)
+    if (!g_pin_isr[i].cb) ch = i;
+  if (ch == 0xFF) {
+    log::error("P%u.%02u: all 8 pin interrupts are in use", unsigned(id_ >> 5), unsigned(id_ & 31u));
+    return;
+  }
+  NRF_GPIOTE->INTENCLR = 1u << ch;
+  g_pin_isr[ch] = {cb, ctx, id_};
+  NRF_GPIOTE->CONFIG[ch] = 1u | uint32_t(id_) << 8 | (edge == 0 ? 2u : edge == 1 ? 1u : 3u) << 16;   // MODE event
+  clear(NRF_GPIOTE->EVENTS_IN[ch]);
+  NRF_GPIOTE->INTENSET = 1u << ch;
+  NVIC_SetPriority(GPIOTE_IRQn, 3);
+  NVIC_EnableIRQ(GPIOTE_IRQn);
+}
+void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
+void Pin::on_rising(Callback cb, void* ctx) { attach(cb, ctx, 1); }
+
+// ---- vr::Timer on TIMER0..3: free running at 16 MHz, the compare moves on by one period in each interrupt ----
+namespace {
+struct TimerSlot {
+  NRF_TIMER_Type* t;
+  IRQn_Type irq;
+  Timer::Callback cb;
+  void* ctx;
+  uint32_t period;
+};
+TimerSlot g_timer[] = {{NRF_TIMER0, TIMER0_IRQn, nullptr, nullptr, 0}, {NRF_TIMER1, TIMER1_IRQn, nullptr, nullptr, 0},
+                       {NRF_TIMER2, TIMER2_IRQn, nullptr, nullptr, 0}, {NRF_TIMER3, TIMER3_IRQn, nullptr, nullptr, 0}};
+uint8_t g_timers_used = 0;
+void timer_isr(uint8_t i) {
+  TimerSlot& s = g_timer[i];
+  clear(s.t->EVENTS_COMPARE[0]);
+  uint32_t next = s.t->CC[0] + s.period;
+  s.t->TASKS_CAPTURE[1] = 1;
+  const uint32_t now = s.t->CC[1];
+  if (int32_t(now - next) >= 0) next = now + s.period;   // late by a period or more: missed ones are not made up
+  s.t->CC[0] = next;
+  if (s.cb) s.cb(s.ctx);
+}
+void timer_run(TimerSlot& s) {
+  s.t->TASKS_CLEAR = 1;
+  s.t->CC[0] = s.period;
+  clear(s.t->EVENTS_COMPARE[0]);
+  s.t->TASKS_START = 1;
+}
+}  // namespace
+
+Err Timer::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 100000u) return Err::Invalid;
+  if (g_timers_used >= sizeof g_timer / sizeof g_timer[0]) return Err::Busy;
+  unit_ = g_timers_used++;
+  TimerSlot& s = g_timer[unit_];
+  s.cb = cb_;
+  s.ctx = ctx_;
+  s.period = 16000000u / hz_;
+  s.t->MODE = 0;
+  s.t->BITMODE = TIMER_BITMODE_BITMODE_32Bit;
+  s.t->PRESCALER = 0;
+  s.t->INTENSET = TIMER_INTENSET_COMPARE0_Msk;
+  NVIC_SetPriority(s.irq, 2);
+  NVIC_EnableIRQ(s.irq);
+  timer_run(s);
+  return Err::Ok;
+}
+void Timer::stop() {
+  if (unit_ != 0xFF) g_timer[unit_].t->TASKS_STOP = 1;
+}
+void Timer::start() {
+  if (unit_ == 0xFF) return;
+  g_timer[unit_].t->TASKS_STOP = 1;
+  timer_run(g_timer[unit_]);
+}
+
+// ---- Uart on UARTE0, 1 (6.34): writes wait for the DMA; receiving takes one byte per DMA transfer into a ring, and the
+// unit's own FIFO holds what arrives until the interrupt has started the next one ----
+namespace {
+NRF_UARTE_Type* const kUarts[] = {NRF_UARTE0, NRF_UARTE1};
+struct Ring {
+  volatile uint8_t buf[VR_UART_RX_BUFFER];
+  volatile uint16_t head, tail;
+  volatile uint8_t dma;   // where EasyDMA puts the byte
+};
+Ring g_rings[2];
+bool g_uart_open[2];
+uint32_t g_uart_baud[2];
+
+uint32_t baud_reg(uint32_t baud) {   // 6.34.9 BAUDRATE: the values Nordic lists, nothing in between
+  static constexpr struct { uint32_t baud, reg; } kBauds[] = {
+      {1200, 0x0004F000},   {2400, 0x0009D000},   {4800, 0x0013B000},   {9600, 0x00275000},   {14400, 0x003AF000},
+      {19200, 0x004EA000},  {28800, 0x0075C000},  {31250, 0x00800000},  {38400, 0x009D0000},  {56000, 0x00E50000},
+      {57600, 0x00EB0000},  {76800, 0x013A9000},  {115200, 0x01D60000}, {230400, 0x03B00000}, {250000, 0x04000000},
+      {460800, 0x07400000}, {921600, 0x0F000000}, {1000000, 0x10000000}};
+  for (const auto& b : kBauds)
+    if (b.baud == baud) return b.reg;
+  return 0;
+}
+
+size_t uart_tx(uint8_t port, const uint8_t* d, size_t n) {
+  NRF_UARTE_Type* u = kUarts[port];
+  uint8_t bounce[64];
+  size_t done = 0;
+  while (done < n) {
+    size_t chunk = n - done;
+    const uint8_t* from = d + done;
+    if (!in_ram(from)) {
+      if (chunk > sizeof bounce) chunk = sizeof bounce;
+      memcpy(bounce, from, chunk);
+      from = bounce;
+    } else if (chunk > 0xFFFF) {
+      chunk = 0xFFFF;
+    }
+    clear(u->EVENTS_ENDTX);
+    u->TXD.PTR = uint32_t(from);
+    u->TXD.MAXCNT = uint32_t(chunk);
+    u->TASKS_STARTTX = 1;
+    const uint32_t t0 = micros();
+    const uint32_t limit = uint32_t(uint64_t(chunk) * 10000000u / g_uart_baud[port]) + 10000u;
+    while (!u->EVENTS_ENDTX)
+      if (micros() - t0 > limit) {
+        u->TASKS_STOPTX = 1;
+        return done;
+      }
+    done += chunk;
+  }
+  return done;
+}
+
+void uart_isr(uint8_t port) {
+  NRF_UARTE_Type* u = kUarts[port];
+  Ring& r = g_rings[port];
+  if (u->EVENTS_ERROR) {
+    clear(u->EVENTS_ERROR);
+    u->ERRORSRC = u->ERRORSRC;
+  }
+  if (!u->EVENTS_ENDRX) return;
+  clear(u->EVENTS_ENDRX);
+  if (u->RXD.AMOUNT) {
+    const uint16_t next = uint16_t((r.head + 1) % VR_UART_RX_BUFFER);
+    if (next != r.tail) {   // a full ring drops the byte
+      r.buf[r.head] = r.dma;
+      r.head = next;
+    }
+  }
+  u->TASKS_STARTRX = 1;
+}
+
+Err uart_open(uint8_t port, PinId tx, PinId rx, uint32_t baud) {
+  const uint32_t reg = baud_reg(baud);
+  if (!reg) {
+    log::error("UARTE%u: %u baud is not one of the chip's rates", unsigned(port), unsigned(baud));
+    return Err::Invalid;
+  }
+  if ((tx != kNoPin && !pin_ok(tx)) || (rx != kNoPin && !pin_ok(rx))) return Err::Invalid;
+  NRF_UARTE_Type* u = kUarts[port];
+  u->ENABLE = 0;
+  if (tx != kNoPin) {
+    port_of(tx)->OUTSET = bit_of(tx);
+    pin_cnf(tx, kDirOut | kInputOff);
+  }
+  if (rx != kNoPin) pin_cnf(rx, kPullUp);
+  u->PSEL.TXD = tx == kNoPin ? 0xFFFFFFFFu : tx;
+  u->PSEL.RXD = rx == kNoPin ? 0xFFFFFFFFu : rx;
+  u->PSEL.CTS = u->PSEL.RTS = 0xFFFFFFFFu;
+  u->CONFIG = 0;
+  u->BAUDRATE = reg;
+  g_uart_baud[port] = baud;
+  u->ENABLE = UARTE_ENABLE_ENABLE_Enabled;
+  if (rx != kNoPin) {
+    const IRQn_Type irq = port == 0 ? UARTE0_UART0_IRQn : UARTE1_IRQn;
+    u->RXD.PTR = uint32_t(&g_rings[port].dma);
+    u->RXD.MAXCNT = 1;
+    clear(u->EVENTS_ENDRX);
+    u->INTENSET = UARTE_INTENSET_ENDRX_Msk | UARTE_INTENSET_ERROR_Msk;
+    NVIC_SetPriority(irq, 4);
+    NVIC_EnableIRQ(irq);
+    u->TASKS_STARTRX = 1;
+  }
+  g_uart_open[port] = true;
+  return Err::Ok;
+}
+}  // namespace
+
+Err Uart::begin() {
+  if (bus_.port > 1 || baud_ == 0) return Err::Invalid;
+  if (g_uart_open[bus_.port] && bus_.port != VR_LOG_UART_PORT) return Err::Ok;
+  return uart_open(bus_.port, bus_.tx, bus_.rx, baud_);
+}
+size_t Uart::write(const uint8_t* d, size_t n) {
+  return bus_.port > 1 || !g_uart_open[bus_.port] ? 0 : uart_tx(bus_.port, d, n);
+}
+Err Uart::flush(uint32_t) { return bus_.port > 1 ? Err::Invalid : Err::Ok; }   // write() returns after the last stop bit
+size_t Uart::available() {
+  if (bus_.port > 1) return 0;
+  const Ring& r = g_rings[bus_.port];
+  return size_t(r.head + VR_UART_RX_BUFFER - r.tail) % VR_UART_RX_BUFFER;
+}
+size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
+  if (bus_.port > 1) return 0;
+  Ring& r = g_rings[bus_.port];
+  const uint32_t t0 = millis();
+  size_t k = 0;
+  while (k < n) {
+    if (r.tail != r.head) {
+      buf[k++] = r.buf[r.tail];
+      r.tail = uint16_t((r.tail + 1) % VR_UART_RX_BUFFER);
+    } else if (millis() - t0 >= timeout_ms) {
+      break;
+    }
+  }
+  return k;
+}
+
+namespace {
+void vlog(const char* tag, const char* fmt, va_list ap) {
+  char buf[128];
+  size_t n = format(buf, sizeof buf, "[%s] ", tag);
+  n += vformat(buf + n, sizeof buf - n - 2, fmt, ap);
+  if (n > sizeof buf - 3) n = sizeof buf - 3;
+  buf[n++] = '\r';
+  buf[n++] = '\n';
+  uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(buf), n);
+}
+
+// Units 0 and 1 are TWIM or SPIM (one address, one set of pins): the first begin() takes the unit.
+enum class Use : uint8_t { None, I2c, Spi };
+Use g_unit[2];
+Err claim(uint8_t unit, Use use) {
+  if (unit > 1) return Err::Ok;
+  if (g_unit[unit] != Use::None && g_unit[unit] != use) {
+    log::error("I2C%u and SPI%u are one unit of the chip: use another number for one of them", unsigned(unit), unsigned(unit));
+    return Err::Busy;
+  }
+  g_unit[unit] = use;
+  return Err::Ok;
+}
+bool wait_event(volatile uint32_t& event, uint32_t us) {
+  const uint32_t t0 = micros();
+  while (!event)
+    if (micros() - t0 > us) return event != 0;
+  return true;
+}
+}  // namespace
+
+// ---- I2c on TWIM0, 1 (6.31) ----
+namespace {
+NRF_TWIM_Type* const kTwims[] = {NRF_TWIM0, NRF_TWIM1};
+uint32_t twim_hz(uint32_t hz) { return hz >= 400000u ? 400000u : hz >= 250000u ? 250000u : 100000u; }
+
+Err twim_run(uint8_t port, uint32_t hz, uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+  if (port > 1 || wn > 0xFFFF || rn > 0xFFFF) return Err::Invalid;
+  NRF_TWIM_Type* t = kTwims[port];
+  static uint8_t bounce[VR_NRF_I2C_BOUNCE];
+  if (wn && !in_ram(w)) {   // one transfer cannot be split without a repeated START
+    if (wn > sizeof bounce) {
+      log::error("I2C%u: %u bytes from flash, at most %u (VR_NRF_I2C_BOUNCE)", unsigned(port), unsigned(wn), unsigned(sizeof bounce));
+      return Err::Invalid;
+    }
+    memcpy(bounce, w, wn);
+    w = bounce;
+  }
+  t->ADDRESS = addr;
+  t->ERRORSRC = 7;
+  clear(t->EVENTS_STOPPED);
+  clear(t->EVENTS_ERROR);
+  clear(t->EVENTS_TXSTARTED);
+  t->TXD.PTR = uint32_t(w);
+  t->TXD.MAXCNT = uint32_t(wn);
+  t->RXD.PTR = uint32_t(r);
+  t->RXD.MAXCNT = uint32_t(rn);
+  t->SHORTS = rn ? (wn ? TWIM_SHORTS_LASTTX_STARTRX_Msk : 0) | TWIM_SHORTS_LASTRX_STOP_Msk
+                 : wn ? TWIM_SHORTS_LASTTX_STOP_Msk : 0;
+  if (wn || !rn) t->TASKS_STARTTX = 1;
+  else t->TASKS_STARTRX = 1;
+  const uint32_t limit = uint32_t(uint64_t(wn + rn + 3) * 9000000u / twim_hz(hz)) + 25000u;   // 25 ms of clock stretching
+  if (!wn && !rn) {   // the address alone (a bus scan): no LASTTX comes, so STOP is given at once
+    wait_event(t->EVENTS_TXSTARTED, 1000);
+    t->TASKS_STOP = 1;
+  }
+  const uint32_t t0 = micros();
+  while (!t->EVENTS_STOPPED && !t->EVENTS_ERROR && micros() - t0 <= limit) {
+  }
+  if (!t->EVENTS_STOPPED) {   // an error does not end the transfer by itself (6.31.2)
+    t->TASKS_RESUME = 1;
+    t->TASKS_STOP = 1;
+    if (!wait_event(t->EVENTS_STOPPED, 1000)) {   // the bus hangs (SCL held low): start again from a disabled unit
+      t->ENABLE = 0;
+      t->ENABLE = TWIM_ENABLE_ENABLE_Enabled;
+      return Err::Timeout;
+    }
+  }
+  const uint32_t why = t->ERRORSRC;
+  if (why & (TWIM_ERRORSRC_ANACK_Msk | TWIM_ERRORSRC_DNACK_Msk)) return Err::Nack;
+  if (why) return Err::Busy;
+  // AMOUNT of a direction that was not used keeps its last value
+  return (!wn || t->TXD.AMOUNT == wn) && (!rn || t->RXD.AMOUNT == rn) ? Err::Ok : Err::Timeout;
+}
+}  // namespace
+
+Err I2c::begin() {
+  if (bus_.port > 1 || !pin_ok(bus_.sda) || !pin_ok(bus_.scl)) return Err::Invalid;
+  if (Err e = claim(bus_.port, Use::I2c); e != Err::Ok) return e;
+  NRF_TWIM_Type* t = kTwims[bus_.port];
+  t->ENABLE = 0;
+  pin_cnf(bus_.sda, kPullUp | kDriveOd);   // 13 kOhm: enough for a short bus at 100 kHz, boards have their own
+  pin_cnf(bus_.scl, kPullUp | kDriveOd);
+  t->PSEL.SDA = bus_.sda;
+  t->PSEL.SCL = bus_.scl;
+  const uint32_t hz = twim_hz(hz_);
+  t->FREQUENCY = hz == 400000u ? TWIM_FREQUENCY_FREQUENCY_K400 : hz == 250000u ? TWIM_FREQUENCY_FREQUENCY_K250
+                                                                              : TWIM_FREQUENCY_FREQUENCY_K100;
+  t->ENABLE = TWIM_ENABLE_ENABLE_Enabled;
+  return Err::Ok;
+}
+Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) { return twim_run(bus_.port, hz_, addr, data, n, nullptr, 0); }
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+  return twim_run(bus_.port, hz_, addr, w, wn, r, rn);
+}
+
+// ---- Spi on SPIM0..3 (6.25): 8 MHz at most, 32 MHz on SPIM3 ----
+namespace {
+NRF_SPIM_Type* const kSpims[] = {NRF_SPIM0, NRF_SPIM1, NRF_SPIM2, NRF_SPIM3};
+struct SpiRate { uint32_t hz, reg; };
+constexpr SpiRate kSpiRates[] = {{32000000, SPIM_FREQUENCY_FREQUENCY_M32}, {16000000, SPIM_FREQUENCY_FREQUENCY_M16},
+                                 {8000000, SPIM_FREQUENCY_FREQUENCY_M8},   {4000000, SPIM_FREQUENCY_FREQUENCY_M4},
+                                 {2000000, SPIM_FREQUENCY_FREQUENCY_M2},   {1000000, SPIM_FREQUENCY_FREQUENCY_M1},
+                                 {500000, SPIM_FREQUENCY_FREQUENCY_K500},  {250000, SPIM_FREQUENCY_FREQUENCY_K250},
+                                 {125000, SPIM_FREQUENCY_FREQUENCY_K125}};
+
+Err spim_run(NRF_SPIM_Type* s, uint32_t hz, const uint8_t* w, uint8_t* r, size_t n) {   // w or r may be null
+  uint8_t bounce[64];
+  while (n) {
+    size_t chunk = n > 0xFFFF ? 0xFFFF : n;
+    const uint8_t* from = w;
+    if (w && !in_ram(w)) {
+      if (chunk > sizeof bounce) chunk = sizeof bounce;
+      memcpy(bounce, w, chunk);
+      from = bounce;
+    }
+    s->TXD.PTR = uint32_t(from);
+    s->TXD.MAXCNT = w ? uint32_t(chunk) : 0;
+    s->RXD.PTR = uint32_t(r);
+    s->RXD.MAXCNT = r ? uint32_t(chunk) : 0;
+    clear(s->EVENTS_END);
+    s->TASKS_START = 1;
+    if (!wait_event(s->EVENTS_END, uint32_t(uint64_t(chunk) * 8000000u / hz) + 10000u)) {
+      s->TASKS_STOP = 1;
+      return Err::Timeout;
+    }
+    if (w) w += chunk;
+    if (r) r += chunk;
+    n -= chunk;
+  }
+  return Err::Ok;
+}
+}  // namespace
+
+Err Spi::begin() {
+  if (bus_.port > 3 || !pin_ok(bus_.sck)) return Err::Invalid;
+  if ((bus_.mosi != kNoPin && !pin_ok(bus_.mosi)) || (bus_.miso != kNoPin && !pin_ok(bus_.miso))) return Err::Invalid;
+  if (Err e = claim(bus_.port, Use::Spi); e != Err::Ok) return e;
+  NRF_SPIM_Type* s = kSpims[bus_.port];
+  s->ENABLE = 0;
+  port_of(bus_.sck)->OUTCLR = bit_of(bus_.sck);
+  pin_cnf(bus_.sck, kDirOut);
+  if (bus_.mosi != kNoPin) pin_cnf(bus_.mosi, kDirOut | kInputOff);
+  if (bus_.miso != kNoPin) pin_cnf(bus_.miso, 0);
+  s->PSEL.SCK = bus_.sck;
+  s->PSEL.MOSI = bus_.mosi == kNoPin ? 0xFFFFFFFFu : bus_.mosi;
+  s->PSEL.MISO = bus_.miso == kNoPin ? 0xFFFFFFFFu : bus_.miso;
+  s->ORC = 0xFF;                // sent while only receiving, as on STM32
+  return Err::Ok;
+}
+
+Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn, bool duplex) {
+  if (bus_.port > 3 || hz == 0 || (cs != kNoPin && !pin_ok(cs))) return Err::Invalid;
+  NRF_SPIM_Type* s = kSpims[bus_.port];
+  SpiRate rate = kSpiRates[8];
+  for (const SpiRate& k : kSpiRates)
+    if (k.hz <= hz && (k.hz <= 8000000u || bus_.port == 3)) {
+      rate = k;
+      break;
+    }
+  s->ENABLE = 0;
+  if (mode & 2) port_of(bus_.sck)->OUTSET = bit_of(bus_.sck);   // SCK idles at CPOL also while the unit is off
+  else port_of(bus_.sck)->OUTCLR = bit_of(bus_.sck);
+  s->FREQUENCY = rate.reg;
+  s->CONFIG = (mode & 1u) << 1 | ((mode >> 1) & 1u) << 2;       // CPHA, CPOL; MSB first
+  s->ENABLE = SPIM_ENABLE_ENABLE_Enabled;
+  if (cs != kNoPin) {
+    port_of(cs)->OUTSET = bit_of(cs);   // idle high before the first select
+    pin_cnf(cs, kDirOut);
+    port_of(cs)->OUTCLR = bit_of(cs);
+  }
+  Err e = duplex ? spim_run(s, rate.hz, w, r, wn) : spim_run(s, rate.hz, w, nullptr, wn);
+  if (e == Err::Ok && !duplex) e = spim_run(s, rate.hz, nullptr, r, rn);
+  if (cs != kNoPin) port_of(cs)->OUTSET = bit_of(cs);
+  s->ENABLE = 0;                        // the DMA clock request goes away
+  return e;
+}
+
+// ---- reset reasons, watchdog (6.36), sleep (5.3) ----
+namespace {
+constexpr uint8_t kMarkTimer = 0xB1, kMarkPin = 0xB2;   // GPREGRET2: why deep() restarted the chip
+uint32_t g_resetreas = 0;
+sleep::Wake g_wake = sleep::Wake::PowerOn;
+bool g_from_sleep = false;
+volatile bool g_rtc_event = false;
+
+// Runs at once from the RC oscillator, on the crystal about 0.25 s later (5.4.2).
+void lfclk_start() {
+  if (NRF_CLOCK->LFCLKRUN & CLOCK_LFCLKRUN_STATUS_Msk) return;
+  NRF_CLOCK->LFCLKSRC = VR_NRF_LFCLK_SRC;
+  NRF_CLOCK->TASKS_LFCLKSTART = 1;
+}
+
+// Idles in System ON until the time is over or the pin is at its level; the 1 MHz timer and the crystal are off meanwhile
+// and the time is taken from RTC2. Other interrupts run and the sleep goes on after them.
+sleep::Wake idle(uint32_t ms, PinId pin, bool wake_level) {
+  lfclk_start();
+
+  uint32_t cnf = 0;
+  if (pin != kNoPin) {
+    cnf = port_of(pin)->PIN_CNF[pin & 31u];
+    port_of(pin)->LATCH = bit_of(pin);
+    clear(NRF_GPIOTE->EVENTS_PORT);
+    g_port_event = false;
+    NRF_GPIOTE->INTENSET = GPIOTE_INTENSET_PORT_Msk;
+    NVIC_SetPriority(GPIOTE_IRQn, 3);
+    NVIC_EnableIRQ(GPIOTE_IRQn);
+    pin_cnf(pin, (cnf & ~GPIO_PIN_CNF_SENSE_Msk) | (wake_level ? 2u : 3u) << 16);
+  }
+
+  // stop the tick: what the timer counted since the last whole millisecond is carried over
+  uint32_t since;
+  {
+    NoIrq lock;
+    const uint32_t c = timer_us(1);
+    NRF_TIMER4->TASKS_STOP = 1;
+    NRF_TIMER4->TASKS_SHUTDOWN = 1;   // STOP alone leaves the timer's clock request on (anomaly 78)
+    since = c - (NRF_TIMER4->CC[0] - 1000u);
+    g_us_off = g_us_off + c;
+  }
+  NRF_CLOCK->TASKS_HFCLKSTOP = 1;
+
+  uint64_t want = ms ? (uint64_t(ms) * 32768u + 999u) / 1000u : ~uint64_t(0), slept = 0;
+  bool by_pin = false;
+  NRF_RTC2->PRESCALER = 0;
+  NRF_RTC2->INTENSET = RTC_INTENSET_COMPARE0_Msk;
+  NVIC_SetPriority(RTC2_IRQn, 3);
+  NVIC_EnableIRQ(RTC2_IRQn);
+  while (slept < want && !by_pin) {
+    uint32_t part = want - slept > 0x7FFFFFu ? 0x7FFFFFu : uint32_t(want - slept);   // the counter has 24 bits
+    if (part < 3) part = 3;                                                          // a compare needs two ticks ahead
+    g_rtc_event = false;
+    NRF_RTC2->TASKS_CLEAR = 1;
+    NRF_RTC2->CC[0] = part;
+    clear(NRF_RTC2->EVENTS_COMPARE[0]);
+    NRF_RTC2->TASKS_START = 1;
+    for (;;) {
+      __disable_irq();   // an interrupt between the check and WFI still ends the WFI
+      by_pin = pin != kNoPin && (g_port_event || level_of(pin) == wake_level);
+      if (g_rtc_event || by_pin) {
+        __enable_irq();
+        break;
+      }
+      __WFI();
+      __enable_irq();
+      __ISB();
+    }
+    slept += NRF_RTC2->COUNTER;
+    NRF_RTC2->TASKS_STOP = 1;
+  }
+  NRF_RTC2->INTENCLR = RTC_INTENCLR_COMPARE0_Msk;
+  if (pin != kNoPin) {
+    NRF_GPIOTE->INTENCLR = GPIOTE_INTENCLR_PORT_Msk;
+    pin_cnf(pin, cnf);
+  }
+
+  NRF_CLOCK->TASKS_HFCLKSTART = 1;
+  const uint64_t slept_us = slept * 1000000u / 32768u;
+  const uint64_t advance = since + slept_us;
+  {
+    NoIrq lock;
+    g_us_off = g_us_off + uint32_t(slept_us);
+    g_ms = g_ms + uint32_t(advance / 1000u);
+    const uint32_t next = 1000u - uint32_t(advance % 1000u);
+    NRF_TIMER4->TASKS_CLEAR = 1;
+    clear(NRF_TIMER4->EVENTS_COMPARE[0]);
+    NRF_TIMER4->CC[0] = next < 10u ? 10u : next;
+    NRF_TIMER4->TASKS_START = 1;
+  }
+  return by_pin ? sleep::Wake::Pin : sleep::Wake::Timer;
+}
+}  // namespace
+
+namespace sleep {
+Wake reason() { return g_wake; }
+
+Err light(uint32_t ms, PinId wake_pin, bool wake_level) {
+  if ((ms == kNoTimer && wake_pin == kNoPin) || (wake_pin != kNoPin && !pin_ok(wake_pin))) return Err::Invalid;
+  g_wake = idle(ms, wake_pin, wake_level);
+  return Err::Ok;
+}
+
+Err deep(uint32_t ms, PinId wake_pin, bool wake_level) {
+  if ((ms == kNoTimer && wake_pin == kNoPin) || (wake_pin != kNoPin && !pin_ok(wake_pin))) return Err::Invalid;
+  if (wake_pin != kNoPin) pin_cnf(wake_pin, wake_level ? kPullDown : kPullUp);   // holds the idle level meanwhile
+  if (ms) {
+    NRF_POWER->GPREGRET2 = idle(ms, wake_pin, wake_level) == Wake::Pin ? kMarkPin : kMarkTimer;
+    NVIC_SystemReset();
+  }
+  __disable_irq();
+  for (auto& bank : NRF_POWER->RAM) bank.POWERSET = 0xFFFF0000u;   // keep all RAM: VR_KEEP
+  port_of(wake_pin)->LATCH = bit_of(wake_pin);
+  pin_cnf(wake_pin, (wake_level ? kPullDown : kPullUp) | (wake_level ? 2u : 3u) << 16);
+  NRF_POWER->SYSTEMOFF = 1;
+  __DSB();
+  for (;;) __WFE();   // with a debugger attached System OFF is only emulated and the CPU goes on
+}
+}  // namespace sleep
+
+Reset reset_reason() {
+  if (g_from_sleep) return Reset::Sleep;
+  if (g_resetreas & POWER_RESETREAS_DOG_Msk) return Reset::Watchdog;
+  if (g_resetreas & POWER_RESETREAS_LOCKUP_Msk) return Reset::Panic;
+  if (g_resetreas & POWER_RESETREAS_SREQ_Msk) return Reset::Software;
+  if (g_resetreas & POWER_RESETREAS_RESETPIN_Msk) return Reset::Pin;
+  return g_resetreas ? Reset::Other : Reset::PowerOn;   // no bit: power-on or brownout (5.3.7.9)
+}
+void restart() {
+  NVIC_SystemReset();
+}
+
+namespace watchdog {
+Err begin(uint32_t timeout_ms) {
+  if (timeout_ms == 0 || timeout_ms > 131000000u) return Err::Invalid;
+  uint32_t crv = uint32_t(uint64_t(timeout_ms) * 32768u / 1000u);
+  crv = crv > 16u ? crv - 1u : 15u;     // timeout = (CRV + 1) / 32768 s, CRV at least 15
+  if (NRF_WDT->RUNSTATUS & 1u) {         // running: its registers are locked
+    if (NRF_WDT->CRV != crv) return Err::Busy;
+    feed();
+    return Err::Ok;
+  }
+  lfclk_start();
+  NRF_WDT->CONFIG = WDT_CONFIG_SLEEP_Msk;   // counts while the CPU sleeps, not while a debugger holds it
+  NRF_WDT->CRV = crv;
+  NRF_WDT->RREN = 1;
+  NRF_WDT->TASKS_START = 1;
+  return Err::Ok;
+}
+void feed() { NRF_WDT->RR[0] = WDT_RR_RR_Reload; }
+}  // namespace watchdog
+
+namespace log {
+void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
+void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
+void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); va_end(ap); }
+void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); for (;;) {} }
+}  // namespace log
+
+namespace detail {
+void log_raw(const char* s, size_t n) { uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(s), n); }
+
+void system_init() {
+  NRF_CLOCK->TASKS_HFCLKSTART = 1;   // the crystal: millis() and the baud rates are exact with it
+  lfclk_start();
+  NRF_TIMER4->MODE = 0;
+  NRF_TIMER4->BITMODE = TIMER_BITMODE_BITMODE_32Bit;
+  NRF_TIMER4->PRESCALER = 4;         // 16 MHz / 16
+  NRF_TIMER4->CC[0] = 1000;
+  NRF_TIMER4->INTENSET = TIMER_INTENSET_COMPARE0_Msk;
+  NVIC_SetPriority(TIMER4_IRQn, 1);
+  NVIC_EnableIRQ(TIMER4_IRQn);
+  NRF_TIMER4->TASKS_START = 1;
+  uart_open(VR_LOG_UART_PORT, VR_LOG_TX_PIN, kNoPin, 115200);
+}
+}  // namespace detail
+
+// Before the constructors run: why the chip started, and VR_KEEP variables to zero unless RAM is known to be kept.
+void boot_reason() {
+  g_resetreas = NRF_POWER->RESETREAS;
+  NRF_POWER->RESETREAS = g_resetreas;   // the bits add up until written 1
+  const uint8_t mark = uint8_t(NRF_POWER->GPREGRET2);
+  NRF_POWER->GPREGRET2 = 0;
+  if (g_resetreas & POWER_RESETREAS_OFF_Msk) g_wake = sleep::Wake::Pin;
+  else if ((g_resetreas & POWER_RESETREAS_SREQ_Msk) && mark == kMarkTimer) g_wake = sleep::Wake::Timer;
+  else if ((g_resetreas & POWER_RESETREAS_SREQ_Msk) && mark == kMarkPin) g_wake = sleep::Wake::Pin;
+  g_from_sleep = g_wake != sleep::Wake::PowerOn;
+}
+}  // namespace verino
+
+// The startup file ends in __START (= vr_start, set by tools/verino_pre.py), after SystemInit() with Nordic's workarounds:
+// run the C++ constructors (the AutoBegin lists), then main().
+extern "C" int main();
+extern "C" void __libc_init_array(void);
+extern "C" uint32_t __noinit_start, __noinit_end, __bss_start__, __bss_end__;
+extern "C" void vr_start() {
+  for (volatile uint32_t* p = &__bss_start__; p < &__bss_end__; ++p) *p = 0;
+  verino::boot_reason();
+  if (!verino::g_from_sleep && verino::g_resetreas != POWER_RESETREAS_SREQ_Msk)
+    for (volatile uint32_t* p = &__noinit_start; p < &__noinit_end; ++p) *p = 0;
+  __libc_init_array();
+  main();
+  for (;;) {}
+}
+extern "C" void TIMER4_IRQHandler() { verino::tick_isr(); }
+extern "C" void TIMER0_IRQHandler() { verino::timer_isr(0); }
+extern "C" void TIMER1_IRQHandler() { verino::timer_isr(1); }
+extern "C" void TIMER2_IRQHandler() { verino::timer_isr(2); }
+extern "C" void TIMER3_IRQHandler() { verino::timer_isr(3); }
+extern "C" void GPIOTE_IRQHandler() { verino::gpiote_isr(); }
+extern "C" void UARTE0_UART0_IRQHandler() { verino::uart_isr(0); }
+extern "C" void UARTE1_IRQHandler() { verino::uart_isr(1); }
+extern "C" void RTC2_IRQHandler() {
+  verino::clear(NRF_RTC2->EVENTS_COMPARE[0]);
+  verino::g_rtc_event = true;
+}
+#endif

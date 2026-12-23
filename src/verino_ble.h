@@ -76,7 +76,7 @@ struct Ring {
 
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_ble.ipp"
-#elif !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX) && !defined(VR_MODE_IOC)
+#elif !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX) && !defined(VR_BACKEND_NRF52) && !defined(VR_MODE_IOC)
 namespace verino::ble::detail_native {
 inline bool g_started = false, g_connected = false, g_subscribed = false;
 inline char g_name[32] = "";

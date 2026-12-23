@@ -104,6 +104,18 @@ inline void feed() {
 }  // namespace watchdog
 }  // namespace verino
 
+#elif defined(VR_BACKEND_NRF52)
+// nRF52 (backends/nrf52.cpp): WDT on the 32768 Hz clock, 1 ms .. 36 h. It runs in light sleep and stops in System OFF.
+// Its timeout cannot be changed once it runs, not even by a software restart: begin() then returns Err::Busy.
+namespace verino {
+Reset reset_reason();
+[[noreturn]] void restart();
+namespace watchdog {
+Err begin(uint32_t timeout_ms);
+void feed();
+}  // namespace watchdog
+}  // namespace verino
+
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #include "vr_hal.h"
 

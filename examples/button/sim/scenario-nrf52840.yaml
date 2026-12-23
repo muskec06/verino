@@ -1,0 +1,21 @@
+# Button example on the nRF52840 DK (Renode): BUTTON1 on a GPIOTE channel. Build first: pio run -e nrf52840_dk
+# A press (falling edge on P0.11) toggles P0.13; a release (rising edge) must not count.
+board:
+  name: nrf52840-button
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 5s
+steps:
+  - drive: {P0.11: 1}              # released
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {P0.11: 0}              # press
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - expect: {pin: {name: P0.13, level: 1}, within: 100ms}
+  - at: 1.5s
+    drive: {P0.11: 1}              # release: no new press
+  - at: 2s
+    drive: {P0.11: 0}              # second press
+  - expect: {uart: 'BTN press 2 led off', within: 500ms, new: false}

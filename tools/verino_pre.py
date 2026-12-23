@@ -335,6 +335,31 @@ elif env.get("PIOPLATFORM") == "nxpimxrt":  # noqa: F821
     env.BuildSources(str(Path(env.subst("$BUILD_DIR")) / "verino_startup"), str(base / "gcc"),  # noqa: F821
                      "-<*> +<startup_*.S>")
     print(f"verino: nxpimxrt {soc}, cpu={board.get('build.cpu', '')}, link={link}")
+elif env.get("PIOPLATFORM") == "nordicnrf52" and not frameworks:  # noqa: F821
+    # Nordic nRF52 without a framework: Nordic's MDK is vendored in chipdata/nordic/<soc>/ (change note 0022).
+    root = find_verino(env, "chipdata/nordic/README.md")  # noqa: F821
+    if not root:
+        print("verino: ERROR the nRF52 backend needs the Verino library (chipdata/nordic); run `pio pkg install` once")
+        env.Exit(1)  # noqa: F821
+    nordic = strip_comments(json.loads((root / "chipdata" / "families.json").read_text())["nordic"])  # noqa: F821
+    board_id = env.subst("$BOARD")  # noqa: F821
+    soc = next((k for k, v in nordic["socs"].items() if board_id in v["boards"]), None)
+    if not soc:
+        print(f"verino: ERROR board {board_id} is not in chipdata/families.json (nordic.socs)")
+        env.Exit(1)  # noqa: F821
+    base = root / "chipdata" / "nordic" / soc
+    chip = nordic["socs"][soc]
+    fpu = nordic["fpu"].get(board.get("build.cpu", ""), [])
+    defines = [chip["define"], "VR_BACKEND_NRF52", ("__START", "vr_start")]
+    defines += list(chip["boards"][board_id].items())   # console pins
+    env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=nordic["cxxflags"], CPPDEFINES=defines,  # noqa: F821
+               CPPPATH=[str(base / "include")], ASFLAGS=fpu, LIBPATH=[str(base / "gcc")])
+    env.Replace(LDSCRIPT_PATH=str(base / "gcc" / chip["ldscript"]))  # noqa: F821
+    env.Append(LINKFLAGS=["-Wl,--gc-sections"])  # noqa: F821
+    build = Path(env.subst("$BUILD_DIR"))  # noqa: F821
+    env.BuildSources(str(build / "verino_startup"), str(base / "gcc"), "-<*> +<gcc_startup_*.S>")  # noqa: F821
+    env.BuildSources(str(build / "verino_system"), str(base / "src"), f"-<*> +<system_{soc}.c>")  # noqa: F821
+    print(f"verino: nordicnrf52 {soc}, cpu={board.get('build.cpu', '')}, fpu={'on' if fpu else 'off'}")
 elif "espidf" in frameworks:
     print("verino: espidf (compiler flags left to ESP-IDF; see template sdkconfig.defaults)")
     if env.GetProjectOption("custom_verino_pins", "auto") == "auto":  # noqa: F821

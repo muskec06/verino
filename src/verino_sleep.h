@@ -101,6 +101,19 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #include "backends/stm32_sleep.ipp"
 
+#elif defined(VR_BACKEND_NRF52)
+// nRF52 (backends/nrf52.cpp): light() is System ON idle with the clocks off, woken by RTC2 or the pin's SENSE. deep() with
+// ms = 0 is System OFF, woken by the pin; System OFF has no timer, so deep() with a time idles in System ON for it (more
+// current than System OFF: about that of light()) and then restarts the chip, as the other chips do. All RAM is retained,
+// so VR_KEEP variables survive both; they are zero after power-on (an initial value written in the code is ignored).
+#define VR_KEEP __attribute__((section(".noinit")))
+
+namespace verino::sleep {
+Wake reason();
+Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+}  // namespace verino::sleep
+
 #else   // native
 #define VR_KEEP
 

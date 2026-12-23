@@ -5,7 +5,11 @@
 #include <verino.h>
 #include <verino_sleep.h>
 
+#if defined(VR_BACKEND_NRF52)
+constexpr vr::PinId kButton = 11;   // nRF52840 DK: BUTTON1, P0.11
+#else
 constexpr vr::PinId kButton = 0;
+#endif
 vr::Pin button{kButton, vr::InputPullup};
 VR_KEEP uint32_t starts;   // zero after power-on, kept across deep sleep
 

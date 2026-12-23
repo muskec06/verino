@@ -1,0 +1,22 @@
+# Twin that must FAIL (step 5 expects a wrong temperature): the nRF52840 weather example.
+board:
+  name: nrf52840-weather
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: env, model: bme280, bus: i2c0, address: 0x76}
+    - {name: oled, model: ssd1306, bus: i2c0, address: 0x3C}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 8s
+steps:
+  - drive: {P0.11: 1}
+  - expect: {uart: 'T: 25\.1 C  H: 55 %  P: 1006\.\d hPa', within: 3s}
+  - expect: {display: {device: oled, powered: true, lit: {min: 50}, region: [0, 0, 128, 32]}}   # temperature and humidity, size 2
+  - at: 3s
+    set: {env: {temperature_c: 31.5, humidity_pct: 80}}
+  - expect: {uart: 'T: 99\.5 C  H: 80 %', within: 2s}
+  - at: 5s
+    drive: {P0.11: 0}
+  - expect: {uart: 'button: page 1', within: 2s, new: false}
+  - expect: {display: {device: oled, lit: {min: 100, max: 300}, region: [0, 0, 128, 8]}}   # pressure line, size 1

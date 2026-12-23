@@ -1,0 +1,18 @@
+# Negative twin: expects the release to count as a press; must fail at the last step.
+board:
+  name: nrf52840-button
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 5s
+steps:
+  - drive: {P0.11: 1}              # released
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {P0.11: 0}              # press
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - expect: {pin: {name: P0.13, level: 1}, within: 100ms}
+  - at: 1.5s
+    drive: {P0.11: 1}              # release: no new press
+  - expect: {uart: 'BTN press 2 led off', within: 500ms, new: false}

@@ -414,7 +414,7 @@ extern "C" __attribute__((weak)) void app_main() {
   if (!vr::detail::AutoBegin::begin_all()) vr::log::fatal("Core start failed");
   run_sketch();
 }
-#elif defined(USE_HAL_DRIVER) || defined(VR_BACKEND_MCUX)   // not the native host build: its tests have a main
+#elif defined(USE_HAL_DRIVER) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52)   // not the native host build: its tests have a main
 extern "C" __attribute__((weak)) int main() {
   vr::detail::system_init();
   if (!vr::detail::AutoBegin::begin_all()) vr::log::fatal("Core start failed");

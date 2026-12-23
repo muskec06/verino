@@ -1,0 +1,10 @@
+# Negative twin: expects half the ticks; must fail at step 1.
+board:
+  name: nrf52840-timer
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: (499|500) ticks, millis: 1000', within: 2s}

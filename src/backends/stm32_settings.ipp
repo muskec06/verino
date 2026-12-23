@@ -20,9 +20,18 @@
 #pragma once
 #include <cstring>
 
+#if defined(VR_BACKEND_NRF52)   // same layout as F1, G0 and L4: 2 x 8 KB in pages of 4 KB, a word at a time
+#include "nrf.h"
+#define FLASH_BASE 0u
+#define FLASH_PAGE_SIZE 4096u
+#define VR_FLASH_SIZE 0x100000u
+#else
 #include "vr_hal.h"
+#endif
 
-#if defined(VR_STM32_SERIES_F4)
+#if defined(VR_BACKEND_NRF52)
+constexpr unsigned kAlignBytes = 4;
+#elif defined(VR_STM32_SERIES_F4)
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_F1)
 constexpr unsigned kAlignBytes = 4;
@@ -35,7 +44,14 @@ constexpr unsigned kAlignBytes = 8;
 #error "vr::Settings needs the board's flash size (VR_FLASH_SIZE from tools/verino_pre.py; board upload.maximum_size)"
 #endif
 
+#if defined(VR_BACKEND_NRF52)   // end of the firmware image (Nordic's nrf_common.ld)
+extern "C" uint32_t __data_load_start, __data_start, __data_end;
+#define _sidata __data_load_start
+#define _sdata __data_start
+#define _edata __data_end
+#else
 extern "C" uint32_t _sidata, _sdata, _edata;   // end of the firmware image (STM32Cube linker scripts)
+#endif
 
 namespace verino::detail {
 namespace stm32_settings {
@@ -164,6 +180,30 @@ struct Store {
     return true;
   }
 
+#if defined(VR_BACKEND_NRF52)
+  static void nvmc(uint32_t mode) {
+    NRF_NVMC->CONFIG = mode;
+    while (!NRF_NVMC->READY) {}
+  }
+  static bool erase(const Sector& s) {   // 85 ms a page, the CPU stands still
+    nvmc(NVMC_CONFIG_WEN_Een);
+    for (uint32_t p = s.base; p < s.base + s.size; p += FLASH_PAGE_SIZE) {
+      NRF_NVMC->ERASEPAGE = p;
+      while (!NRF_NVMC->READY) {}
+    }
+    nvmc(NVMC_CONFIG_WEN_Ren);
+    return true;
+  }
+  static bool program_unit(uint32_t at, const uint8_t* p) {
+    uint32_t w;
+    memcpy(&w, p, 4);
+    nvmc(NVMC_CONFIG_WEN_Wen);
+    *reinterpret_cast<volatile uint32_t*>(at) = w;
+    while (!NRF_NVMC->READY) {}
+    nvmc(NVMC_CONFIG_WEN_Ren);
+    return word_at(at) == w;
+  }
+#else
   static bool erase(const Sector& s) {
     FLASH_EraseInitTypeDef e = {};
     uint32_t bad = 0;
@@ -214,6 +254,7 @@ struct Store {
     HAL_FLASH_Lock();
     return ok;
   }
+#endif
   static bool program(uint32_t at, uint32_t w) {   // a 4-byte value inside a unit that is otherwise erased
     uint8_t u[kAlign];
     memset(u, 0xFF, sizeof u);

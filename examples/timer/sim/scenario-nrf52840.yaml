@@ -1,0 +1,11 @@
+# Timer example on the nRF52840 DK (Renode): TIMER0 at 1 kHz against millis() on TIMER4. Build first: pio run -e nrf52840_dk
+board:
+  name: nrf52840-timer
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: (999|1000) ticks, millis: 1000', within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}

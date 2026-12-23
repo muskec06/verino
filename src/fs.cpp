@@ -11,7 +11,7 @@
 #include "third_party/fatfs/diskio.h"
 #endif
 
-#if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX)
+#if !defined(ESP_PLATFORM) && !defined(USE_HAL_DRIVER) && !defined(VR_BACKEND_MCUX) && !defined(VR_BACKEND_NRF52)
 #define VR_FS_NATIVE 1
 #include <map>
 #include <vector>

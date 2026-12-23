@@ -9,6 +9,7 @@
   "platforms": [
     "espressif32",
     "ststm32",
+    "nordicnrf52",
     "native"
   ],
   "headers": "verino.h",
