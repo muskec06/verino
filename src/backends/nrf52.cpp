@@ -321,7 +321,7 @@ bool pwm_clock(uint32_t hz, uint8_t* prescaler, uint16_t* top) {
   }
   return false;
 }
-// The new duties act together at the start of the next period.
+// Changed duties act together at the start of the next period.
 void pwm_load(PwmUnit& u) {
   for (uint8_t c = 0; c < 4; ++c)
     u.seq[c] = uint16_t(0x8000u | (uint32_t(u.permille[c]) * u.top + 500u) / 1000u);   // bit 15: high first
