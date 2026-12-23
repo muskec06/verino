@@ -12,6 +12,6 @@ firmware: ../.pio/build/esp32s3_sim/firmware.elf
 timeout: 15s
 steps:
   - expect: {uart: "net: up 10\\.0\\.2\\.15", within: 8s}
-  - expect: {uart: "net: time 17951652\\d\\d from pool\\.ntp\\.org", within: 6s}
+  - expect: {uart: "net: time 17951652\\d\\d from pool\\.ntp\\.org", within: 6s, new: false}   # SNTP waits 0 to 5 s at random: it can come with "net: up"
   - expect: {uart: "TIME 2026-11-20 09:00:0\\d UTC", within: 1s, new: false}
   - expect: {uart: "TIME 2026-11-20 09:00:(0[2-9]|1[0-9]) UTC", within: 3s}
