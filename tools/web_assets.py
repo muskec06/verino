@@ -7,7 +7,8 @@ WebServer::asset() (Content-Encoding: gzip).
   python tools/web_assets.py <project> --check  exit 1 when the header is not current
 
 verino_pre.py runs it before every build of a project that has a web/ folder. The output is reproducible
-(gzip level 9, no file name, time 0), so the header changes only when a file does.
+(gzip level 9, no file name, time 0). Another zlib version packs the same file into other bytes, so headers are
+compared by what they unpack to: the header changes only when a file does.
 
   namespace web_assets {
   constexpr uint8_t index_html[] = {...};   // web/index.html: 2837 -> 1480 bytes
@@ -19,6 +20,7 @@ import argparse
 import gzip
 import re
 import sys
+import zlib
 from pathlib import Path
 
 TYPES = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".css": "text/css",
@@ -55,6 +57,20 @@ def header(web: Path) -> str:
     return "\n".join(out)
 
 
+def content(text: str) -> str:
+    """The header with every byte array unpacked, to compare headers written with different zlib versions."""
+    text = re.sub(r"(?m)^(// web/.*: \d+) -> \d+ bytes$", r"\1", text)
+    return re.sub(r"\[\] = \{([0-9a-fx,\s]*)\};",
+                  lambda m: repr(gzip.decompress(bytes(int(b, 16) for b in m[1].split(",")))), text)
+
+
+def same(a: str, b: str) -> bool:
+    try:
+        return a == b or content(a) == content(b)
+    except (ValueError, OSError, EOFError, zlib.error):   # not a header this tool wrote whole
+        return False
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("project", type=Path)
@@ -66,12 +82,13 @@ def main(argv=None) -> int:
         return 2
     text = header(web)
     current = dest.read_text() if dest.exists() else None
+    is_current = current is not None and same(current, text)
     if a.check:
-        if current != text:
+        if not is_current:
             print(f"web_assets: {dest} is not current; run python tools/web_assets.py {a.project}", file=sys.stderr)
             return 1
         return 0
-    if current != text:
+    if not is_current:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text)
         print(f"web_assets: wrote {dest}")

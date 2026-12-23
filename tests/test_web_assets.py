@@ -54,5 +54,19 @@ def test_a_file_too_large_to_embed_is_refused(tmp_path):
         raise AssertionError("an oversized asset was embedded")
 
 
+def test_another_zlib_gives_the_same_content(tmp_path, monkeypatch):
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "a.html").write_text("<p>hello hello hello</p>" * 20)
+    assert web_assets.main([str(tmp_path)]) == 0
+    dest = tmp_path / "include" / "web_assets.h"
+    before = dest.read_text()
+    monkeypatch.setattr(web_assets, "compress", lambda d: gzip.compress(d, compresslevel=1, mtime=0))
+    assert web_assets.header(tmp_path / "web") != before
+    assert web_assets.main([str(tmp_path), "--check"]) == 0 and web_assets.main([str(tmp_path)]) == 0
+    assert dest.read_text() == before
+    dest.write_text(before.replace("0x1f, 0x8b", "0x1f, 0x8c", 1))   # twin: damaged bytes are caught
+    assert web_assets.main([str(tmp_path), "--check"]) == 1
+
+
 def test_web_dashboard_header_is_current():
     assert web_assets.main([str(ROOT / "examples" / "web_dashboard"), "--check"]) == 0
