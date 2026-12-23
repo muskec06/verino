@@ -12,7 +12,10 @@
 #endif
 
 namespace {
-#if VR_NET_W5500
+#if defined(VR_BACKEND_NRF52)
+vr::Spi spi{{3, 1 * 32 + 15, 1 * 32 + 13, 1 * 32 + 14}};   // nRF52840 DK, SPIM3: SCK P1.15, MOSI P1.13, MISO P1.14; CS P1.12
+constexpr vr::PinId kEthCs = 1 * 32 + 12;
+#elif VR_NET_W5500
 vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};   // SCK PA5, MOSI PA7, MISO PA6; CS PA4
 constexpr vr::PinId kEthCs = 0 * 16 + 4;
 #elif defined(NET_USE_W5500)

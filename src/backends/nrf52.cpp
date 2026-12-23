@@ -19,6 +19,7 @@
 
 #include <stdarg.h>
 #include <string.h>
+#include <sys/time.h>
 
 #ifndef VR_LOG_UART_PORT
 #define VR_LOG_UART_PORT 0
@@ -942,5 +943,37 @@ extern "C" void UARTE1_IRQHandler() { verino::uart_isr(1); }
 extern "C" void RTC2_IRQHandler() {
   verino::clear(NRF_RTC2->EVENTS_COMPARE[0]);
   verino::g_rtc_event = true;
+}
+
+// ---- wall clock and chip ID, for vr::net (backends/stm32_net.ipp); time() and gettimeofday() read the clock through newlib ----
+namespace verino::detail {
+namespace {
+int64_t g_wall_ms = 0;     // Unix time at g_wall_tick; 0: not set
+uint32_t g_wall_tick = 0;
+struct IrqOff {
+  uint32_t was = __get_PRIMASK();
+  IrqOff() { __disable_irq(); }
+  ~IrqOff() { __set_PRIMASK(was); }
+};
+}  // namespace
+void set_wall_clock_ms(int64_t unix_ms) {
+  IrqOff lock;
+  g_wall_ms = unix_ms;
+  g_wall_tick = millis();
+}
+int64_t wall_clock_ms() {
+  IrqOff lock;
+  return g_wall_ms ? g_wall_ms + int64_t(millis() - g_wall_tick) : 0;
+}
+uint32_t device_id(int word) { return NRF_FICR->DEVICEID[word & 1]; }
+}  // namespace verino::detail
+
+extern "C" int _gettimeofday(struct timeval* tv, void*) {
+  if (tv) {
+    const int64_t ms = verino::detail::wall_clock_ms();
+    tv->tv_sec = time_t(ms / 1000);
+    tv->tv_usec = suseconds_t((ms % 1000) * 1000);
+  }
+  return 0;
 }
 #endif

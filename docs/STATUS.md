@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Simora), rig, loose ends
-- **Current task:** C-67 nRF52840: `AnalogIn` and `Pwm` done, BLE and the USB console left. Otherwise open, all
+- **Current task:** C-67 nRF52840: `AnalogIn`, `Pwm`, W5500, pin solver done, BLE and the USB console left. Otherwise open, all
   the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
 - **Last updated:** 2026-12-23
 
