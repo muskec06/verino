@@ -35,6 +35,8 @@ builds such a project without a `framework` line; `tools/verino_pre.py` adds sta
   reference, so it does not depend on VDD. The offset is calibrated once per start.
 - `Pwm`: four units, four pins each with one frequency, 4 Hz to 160 kHz; any pin. Adding a pin to a running unit costs its
   other pins one period, because the pins may change only while the unit is off.
+- Pin solver: `tools/pins_nrf52.py` with `chipdata/boards/nrf52840_dk.yaml`. Signals above 10 kHz keep off the pins near the
+  radio while others are free, else the solver adds a note (Product Specification, pin assignments).
 - Baud rates are the 18 that Nordic lists; others return `Err::Invalid`.
 - Checked in Simora only (`timer`, `button`, `weather`, `buses`, `analog`, `settings`, `sleep`, `watchdog`, each with a twin that must
   fail). Not on a board: the current in sleep, the address-only I2C write (bus scan), System OFF with a debugger attached.
