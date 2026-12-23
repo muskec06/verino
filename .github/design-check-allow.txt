@@ -1,2 +1,3 @@
 # Known design-check failures, one per line: decision ID and the plan task that fixes it.
 # Owned by coding sessions. Remove the line in the same commit that fixes the failure.
+D-012 change note 0017: Print's virtual functions in src/arduino/, until the design session decides
