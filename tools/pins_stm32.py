@@ -201,7 +201,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
             keep(r)
             take(i, d, r[3], f"{NAMES[kind]}{r[1]}_{role.split('_')[1].upper()}", bus=key[1], port=r[1])
         elif role == "adc":
-            rows = {r[3]: r for r in board.af["kAdcIn"]}
+            rows = {r[3]: r for r in board.af["kAdcIn"] if r[1] == 1}   # AnalogIn converts on ADC1 only
             pins = [fixed] if fixed is not None else sorted(rows, key=lambda n: board.header.index(n) if n in board.header else 999)
             for n in pins:
                 if n in rows and not usable(n, d["name"], fixed is not None):

@@ -47,6 +47,15 @@ def test_interrupt_inputs_need_distinct_exti_lines():
     solve([{"name": "a", "role": "input_irq", "gpio": "PA1"}, {"name": "b", "role": "input", "gpio": "PB1"}])
 
 
+def test_adc_is_on_adc1_the_unit_analogin_uses():
+    # PA4 of the G474 is an input of ADC2 only: never handed out, and refused when locked
+    board = pins.load_board("nucleo_g474re")
+    res = pins.solve(board, [{"name": f"a{i}", "role": "adc"} for i in range(5)], wifi=False)
+    assert all(a.function.startswith("ADC1_IN") for a in res) and "PA4" not in {name(board, a) for a in res}
+    with pytest.raises(SystemExit, match="no ADC input"):
+        pins.solve(board, [{"name": "pot", "role": "adc", "gpio": "PA4"}], wifi=False)
+
+
 def test_adc_takes_an_adc_input():
     board, res = solve([{"name": "pot", "role": "adc"}])
     assert res["pot"].function.startswith("ADC1_IN")
