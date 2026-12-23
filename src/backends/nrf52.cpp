@@ -444,8 +444,8 @@ size_t uart_tx(uint8_t port, const uint8_t* d, size_t n) {
     u->TASKS_STARTTX = 1;
     const uint32_t t0 = micros();
     const uint32_t limit = uint32_t(uint64_t(chunk) * 10000000u / g_uart_baud[port]) + 10000u;
-    while (!u->EVENTS_ENDTX)
-      if (micros() - t0 > limit) {
+    for (uint32_t n = 1; !u->EVENTS_ENDTX; ++n)
+      if (n % 32 == 0 && micros() - t0 > limit) {
         u->TASKS_STOPTX = 1;
         return done;
       }
@@ -564,8 +564,8 @@ Err claim(uint8_t unit, Use use) {
 }
 bool wait_event(volatile uint32_t& event, uint32_t us) {
   const uint32_t t0 = micros();
-  while (!event)
-    if (micros() - t0 > us) return event != 0;
+  for (uint32_t n = 1; !event; ++n)   // the clock (three accesses to TIMER4) every 32nd time only
+    if (n % 32 == 0 && micros() - t0 > us) return event != 0;
   return true;
 }
 }  // namespace
@@ -606,8 +606,8 @@ Err twim_run(uint8_t port, uint32_t hz, uint8_t addr, const uint8_t* w, size_t w
     t->TASKS_STOP = 1;
   }
   const uint32_t t0 = micros();
-  while (!t->EVENTS_STOPPED && !t->EVENTS_ERROR && micros() - t0 <= limit) {
-  }
+  for (uint32_t n = 1; !t->EVENTS_STOPPED && !t->EVENTS_ERROR; ++n)
+    if (n % 32 == 0 && micros() - t0 > limit) break;
   if (!t->EVENTS_STOPPED) {   // an error does not end the transfer by itself (6.31.2)
     t->TASKS_RESUME = 1;
     t->TASKS_STOP = 1;
