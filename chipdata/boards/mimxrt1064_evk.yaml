@@ -1,0 +1,28 @@
+# NXP MIMXRT1064-EVK.
+# Source: Zephyr's board files (boards/nxp/mimxrt1064_evk, v4.2.0, Apache-2.0): arduino_header gpio-map, leds, gpio_keys
+# and the default pinctrl groups. Pads are named by GPIO; what each can carry is in chipdata/nxp/mimxrt1064/pads.yaml.
+board: mimxrt1064_evk
+chip: mimxrt1064
+taken:
+  GPIO1_IO12: console TXD (LPUART1, debug probe)
+  GPIO1_IO13: console RXD (LPUART1, debug probe)
+  GPIO5_IO00: user button SW8
+ports:            # tried in order; LPUART1 is the console
+  i2c: [1, 3]
+  spi: [1, 3]
+  uart: [3, 2, 8, 6]
+shared: [GPIO1_IO16, GPIO1_IO17]   # A5 and D15, A4 and D14 are the same pads
+header:           # Arduino connectors; power side in the Uno R3 order
+  LEFT: [NC, IOREF, NRST, 3V3, 5V, GND, GND, VIN, "A0:GPIO1_IO26", "A1:GPIO1_IO27", "A2:GPIO1_IO20", "A3:GPIO1_IO21",
+         "A4:GPIO1_IO17", "A5:GPIO1_IO16"]
+  RIGHT: ["D15:GPIO1_IO16", "D14:GPIO1_IO17", AREF, GND, "D13:GPIO3_IO12", "D12:GPIO3_IO15", "D11:GPIO3_IO14", "D10:GPIO3_IO13",
+          "D9:GPIO1_IO02", "D8:GPIO1_IO03", "D7:GPIO1_IO19", "D6:GPIO1_IO18", "D5:GPIO1_IO10", "D4:GPIO1_IO09", "D3:GPIO1_IO24",
+          "D2:GPIO1_IO11", "D1:GPIO1_IO22", "D0:GPIO1_IO23"]
+also:             # pads another part of the board uses as well: chosen last, with a note
+  GPIO1_IO09: Ethernet PHY reset
+  GPIO1_IO10: Ethernet PHY interrupt
+  GPIO1_IO11: touch panel interrupt
+  GPIO1_IO19: SD card power switch
+onboard:
+  - {pin: GPIO1_IO09, part: led, active: low, name: USER_LED}
+  - {pin: GPIO5_IO00, part: button, active: low, name: SW8}

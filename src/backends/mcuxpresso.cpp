@@ -10,6 +10,7 @@
 #include "fsl_device_registers.h"
 
 #include <stdarg.h>
+#include <sys/time.h>
 
 #ifndef VR_MCUX_SYSTICK_HZ
 #define VR_MCUX_SYSTICK_HZ 72000000u
@@ -294,9 +295,8 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
 
 // AnalogIn on ADC1 and ADC2, 12 bit, software-triggered. The pad to channel table is not in the SDK header;
 // it comes from the Teensy 4 core (PaulStoffregen/cores, teensy4/analog.c, RT1062: same pads and ADC IP as
-// the RT1064) and agrees with the NXP forum for AD_B0_12/13 and with Zephyr's mimxrt1064_evk board doc for
-// AD_B1_11 = ADC1 channel 0. UNVERIFIED on a real RT1064 board and not checked against the RT1064 reference
-// manual (task C-65 step 7). Zephyr's doc also lists AD_B1_10 as channel 1; Teensy says 15. Teensy wins here.
+// the RT1064) and agrees with NXP's RT1064 pin data (chipdata/nxp/mimxrt1064/pads.yaml, tests/test_pins_imxrt.py).
+// UNVERIFIED on a real RT1064 board (task C-65 step 7). Zephyr's board doc lists AD_B1_10 as channel 1; NXP's data says 15.
 // Pad GPIO_AD_B0_n is GPIO1_IOn, GPIO_AD_B1_n is GPIO1_IO(16+n).
 namespace {
 struct AdcPad { uint8_t io; uint8_t unit; uint8_t ch; };
@@ -830,8 +830,8 @@ void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); 
 }  // namespace log
 
 // Pwm on FlexPWM1..4, submodules 0..3, channels A and B (edge-aligned, INIT 0, VAL2/VAL4 0, the duty in VAL3/VAL5).
-// The pad to submodule table is from the Teensy 4 core (teensy4/pwm.c, RT1062: same pads and IP as the RT1064; the X
-// channel is left out) and is NOT checked against the RT1064 reference manual or on a board. The pad mux (the
+// The pad to submodule table is from the Teensy 4 core (teensy4/pwm.c, RT1062; the X channel is left out) and agrees with
+// NXP's RT1064 pin data (tests/test_pins_imxrt.py); not checked on a board. The pad mux (the
 // IOMUXC alternate that routes the pad to the PWM) is not done yet (C-65), so on a real board nothing reaches
 // the pin; in Renode Simora's FlexPWM model drives the pin. The FlexPWM clock is assumed to be
 // VR_MCUX_PWM_CLK_HZ (default 150 MHz, the IPG clock of the SDK board setting). Pins of one submodule share its
@@ -847,6 +847,7 @@ constexpr PwmPad kPwmPads[] = {
     {gp(2, 17), 1, 3, 1}, {gp(2, 16), 1, 3, 0}, {gp(2, 11), 2, 2, 1}, {gp(1, 24), 4, 0, 0}, {gp(1, 25), 4, 1, 0},
     {gp(3, 18), 3, 1, 1}, {gp(4, 31), 3, 1, 0}, {gp(4, 7), 2, 0, 1},  {gp(3, 12), 1, 0, 0}, {gp(3, 13), 1, 0, 1},
     {gp(3, 14), 1, 1, 0}, {gp(3, 15), 1, 1, 1}, {gp(3, 16), 1, 2, 0}, {gp(3, 17), 1, 2, 1},
+    {gp(1, 9), 2, 3, 0},  {gp(1, 10), 1, 3, 0}, {gp(1, 11), 1, 3, 1},   // Arduino D4, D5 and D2 of the EVK (NXP's pin data)
 };
 PWM_Type* const kPwms[] = {nullptr, PWM1, PWM2, PWM3, PWM4};
 bool g_pwm_sm[5][4];
@@ -982,4 +983,39 @@ extern "C" void CAN2_IRQHandler() { verino::can_isr(1); }
 extern "C" void GPT1_IRQHandler() { verino::timer_isr(0); }
 extern "C" void PIT_IRQHandler() { verino::stream_isr(); }
 extern "C" void GPT2_IRQHandler() { verino::timer_isr(1); }
+
+// ---- wall clock and chip ID, for vr::net (backends/stm32_net.ipp); time() and gettimeofday() read the clock through newlib ----
+namespace verino::detail {
+namespace {
+int64_t g_wall_ms = 0;     // Unix time at g_wall_tick; 0: not set
+uint32_t g_wall_tick = 0;
+struct IrqOff {
+  uint32_t was = __get_PRIMASK();
+  IrqOff() { __disable_irq(); }
+  ~IrqOff() { __set_PRIMASK(was); }
+};
+}  // namespace
+void set_wall_clock_ms(int64_t unix_ms) {
+  IrqOff lock;
+  g_wall_ms = unix_ms;
+  g_wall_tick = millis();
+}
+int64_t wall_clock_ms() {
+  IrqOff lock;
+  return g_wall_ms ? g_wall_ms + int64_t(millis() - g_wall_tick) : 0;
+}
+uint32_t device_id(int word) {
+  CCM->CCGR2 |= CCM_CCGR2_CG6_MASK;   // OCOTP; the fuse shadow registers of the 64-bit unique ID
+  return (word & 1) ? OCOTP->CFG1 : OCOTP->CFG0;
+}
+}  // namespace verino::detail
+
+extern "C" int _gettimeofday(struct timeval* tv, void*) {
+  if (tv) {
+    const int64_t ms = verino::detail::wall_clock_ms();
+    tv->tv_sec = time_t(ms / 1000);
+    tv->tv_usec = suseconds_t((ms % 1000) * 1000);
+  }
+  return 0;
+}
 #endif

@@ -1,4 +1,4 @@
-// vr::net on STM32 and nRF52840 over a WIZnet W5500 (plan C-24, decision D-051), included by verino_net.h only. Apache-2.0.
+// vr::net on STM32, nRF52840 and i.MX RT over a WIZnet W5500 (plan C-24, decision D-051), included by verino_net.h only. Apache-2.0.
 //
 // The W5500 runs TCP, UDP and IP in hardware with 8 sockets of 2 KB TX + 2 KB RX each; this file drives it
 // over SPI (datasheet v1.1.0: frame = 16-bit address, control byte BSB[4:0] | RWB | OM, data) and adds what
@@ -7,20 +7,20 @@
 //
 // No background task: the link, the lease and the hourly SNTP query are looked after whenever a vr::net
 // function runs (up(), Tcp, Udp). Wall-clock time reaches time() and gettimeofday() through the clock in
-// stm32_common.cpp and nrf52.cpp (newlib's _gettimeofday).
+// stm32_common.cpp, nrf52.cpp and mcuxpresso.cpp (newlib's _gettimeofday).
 #pragma once
 #include <cstring>
 #include <initializer_list>
 
-#if !defined(VR_BACKEND_NRF52)
+#if !defined(VR_BACKEND_NRF52) && !defined(VR_BACKEND_MCUX)
 #include "vr_hal.h"
 #endif
 
 namespace verino::detail {
 void set_wall_clock_ms(int64_t unix_ms);   // stm32_common.cpp
 int64_t wall_clock_ms();                   // 0 until set
-#if defined(VR_BACKEND_NRF52)
-uint32_t device_id(int word);              // nrf52.cpp: FICR DEVICEID, 64 bits
+#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
+uint32_t device_id(int word);              // 64 bits: FICR DEVICEID (nrf52.cpp), OCOTP CFG0 and CFG1 (mcuxpresso.cpp)
 #endif
 }  // namespace verino::detail
 
@@ -516,9 +516,9 @@ inline Err begin(const W5500& eth, uint32_t timeout_ms) {
   w8(MR, 0, 0x80);   // software reset
   for (uint32_t t = millis(); (r8(MR, 0) & 0x80) && millis() - t < 10;) {
   }
-  // MAC: locally administered (02h), the rest a hash of the chip's unique ID (STM32: 96 bits, nRF52840: 64).
+  // MAC: locally administered (02h), the rest a hash of the chip's unique ID (STM32: 96 bits, nRF52840 and i.MX RT: 64).
   uint32_t h = 2166136261u;
-#if defined(VR_BACKEND_NRF52)
+#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
   for (uint32_t w : {verino::detail::device_id(0), verino::detail::device_id(1)}) {
 #else
   for (uint32_t w : {HAL_GetUIDw0(), HAL_GetUIDw1(), HAL_GetUIDw2()}) {

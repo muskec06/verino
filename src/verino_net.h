@@ -5,7 +5,7 @@
 //     point goes away;
 //   - an ESP32, ESP32-C3 or ESP32-S3 build for simulation (CONFIG_ETH_USE_OPENETH, Simora/QEMU): the emulated Ethernet behind
 //     QEMU's NAT; the credentials are ignored. QEMU emulates no Wi-Fi radio (Simora docs/network.md);
-//   - STM32 and nRF52840: Ethernet over a WIZnet W5500 on SPI, begin(W5500{spi, cs}). The chip runs TCP/IP itself; Verino
+//   - STM32, nRF52840 and i.MX RT: Ethernet over a WIZnet W5500 on SPI, begin(W5500{spi, cs}). The chip runs TCP/IP itself; Verino
 //     adds DHCP, DNS and SNTP clients (backends/stm32_net.ipp). Simora models the W5500 (S2-08);
 //   - native: a simulated link the test drives (verino::native::net_link).
 // Tcp and Udp below are the same on every target. On ESP32 everything above esp_netif (lwIP sockets,
@@ -33,14 +33,14 @@
 #endif
 
 #if !VR_HAS_NET
-#error "vr::net needs Wi-Fi (ESP32 family), a W5500 (STM32, nRF52840) or the native build"
+#error "vr::net needs Wi-Fi (ESP32 family), a W5500 (STM32, nRF52840, i.MX RT) or the native build"
 #endif
 
-// VR_NET_W5500: 1 where the network is a W5500 on SPI and nothing else (STM32, nRF52840).
+// VR_NET_W5500: 1 where the network is a W5500 on SPI and nothing else (STM32, nRF52840, i.MX RT).
 // VR_NET_HAS_W5500: 1 where begin(W5500{...}) exists: STM32, and ESP32 when the project has ESP-IDF's W5500
 // component (idf_component.yml: espressif/w5500); there the W5500 is an Ethernet MAC under ESP-IDF's own
 // network stack (lwIP), so esp-mqtt, esp_http_client, HTTPS and OTA work over it as over Wi-Fi (D-053).
-#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52)
+#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
 #define VR_NET_W5500 1
 #else
 #define VR_NET_W5500 0

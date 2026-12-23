@@ -5,7 +5,8 @@
   python tools/boards.py json [board...]  # header, labels and on-board parts as JSON
 
 Header entries, pin 1 first: an int is an ESP GPIO, "TX:21" is GPIO 21 printed as TX,
-"PA0" is an STM32 pin, "P0.13" an nRF52 one, "D13:PA5" is PA5 printed as D13, anything else (GND, 3V3, 5V, EN, RST, NRST, VBAT) is a power or control pin.
+"PA0" is an STM32 pin, "P0.13" an nRF52 one, "GPIO1_IO09" an i.MX RT pad, "D13:PA5" is PA5 printed as D13, anything else (GND, 3V3, 5V, EN, RST, NRST, VBAT) is a power or control pin.
+`shared` lists the pins that two header positions carry on purpose (A4 and D14 on some Arduino headers).
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ CHIPDATA = ROOT / "chipdata"
 POWER = {"GND", "3V3", "5V", "EN", "RST", "NRST", "VBAT", "VIN", "IOREF", "AREF", "NC",
          "E5V", "U5V", "VDD", "AVDD", "AGND", "BOOT0"}   # the last ones: ST morpho connectors
 PARTS = {"led", "button", "ws2812"}
-STM_PIN = re.compile(r"^P([A-K]\d{1,2}|0\.[0-3]\d|1\.[01]\d)$")   # and nRF52
+STM_PIN = re.compile(r"^(P([A-K]\d{1,2}|0\.[0-3]\d|1\.[01]\d)|GPIO[1-5]_IO[0-3]\d)$")   # and nRF52, i.MX RT
 
 
 def parse_pin(entry, esp: bool) -> dict:
@@ -45,12 +46,13 @@ def parse_pin(entry, esp: bool) -> dict:
 def load(path: Path) -> dict:
     b = yaml.safe_load(path.read_text())
     esp = (CHIPDATA / "espressif" / f"{b['chip']}.yaml").exists()
-    out = {"board": b["board"], "chip": b["chip"], "family": "esp32" if esp else "nrf52" if b["chip"].startswith("nrf52") else "stm32",
+    out = {"board": b["board"], "chip": b["chip"], "family": "esp32" if esp else "nrf52" if b["chip"].startswith("nrf52")
+           else "imxrt" if b["chip"].startswith("mimxrt") else "stm32",
            "header": {row: [parse_pin(e, esp) for e in pins] for row, pins in (b.get("header") or {}).items()},
            "morpho": {row: [parse_pin(e, esp) if e is not None else {"label": "", "power": "?"} for e in pins]
                       for row, pins in (b.get("morpho") or {}).items()},
            "labels": dict(b.get("labels") or {}), "onboard": list(b.get("onboard") or []),
-           "taken": {str(k): v for k, v in (b.get("taken") or {}).items()}}
+           "taken": {str(k): v for k, v in (b.get("taken") or {}).items()}, "shared": list(b.get("shared") or [])}
     return out
 
 
@@ -85,7 +87,7 @@ def check_board(path: Path) -> list[str]:
         for row in b["header"].values():
             for e in row:
                 if "pin" in e:
-                    if e["pin"] in gpios:
+                    if e["pin"] in gpios and e["pin"] not in b["shared"]:
                         errs.append(f"{e['pin']} appears twice in the header")
                     gpios.add(e["pin"])
         morpho: set = set()   # the morpho connectors repeat the Arduino pins; each pin once per connector set
