@@ -1,5 +1,5 @@
 // Hand-written for the MIMXRT1064-EVK in Renode: GPIO1_IO04..06 carry the encoder and the pulses (counted in
-// software on the GPIO interrupts), the LED is FlexPWM4 sm2 A on GPIO4_IO04. Pad configuration is not done yet.
+// software on the GPIO interrupts), the LED is FlexPWM4 sm2 A on GPIO4_IO04.
 #pragma once
 #include <verino.h>
 namespace pins {

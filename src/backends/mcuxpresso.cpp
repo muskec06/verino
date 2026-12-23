@@ -1,13 +1,15 @@
 // NXP i.MX RT backend (plan C-65, change note 0010), first slice: system tick, log console on LPUART1, GPIO and
 // vr::Timer on the GPTs, written straight on the registers of chipdata/nxp/<soc>/include/MIMXRT1064.h.
-// Simulator-first: the clock tree, the pad configuration (IOMUXC), the baud divider and the boot header are not
-// done yet, so the build is meant for Simora (Renode, RAM link) until the hardware check of C-65 step 7.
+// Every begin() routes its pads (IOMUXC: multiplexer, input select, pulls; tables in mcuxpresso_pads.h) and refuses a
+// pad that does not carry the signal. Simulator-first: the clock tree, the baud divider and the boot header are not done
+// yet, so the build is meant for Simora (Renode, RAM link) until the hardware check of C-65 step 7.
 // Build flags: VR_MCUX_SYSTICK_HZ (the clock SysTick counts at; Renode fixes it at 72 MHz) and VR_MCUX_GPT_HZ
 // (the clock the GPT counts at). Apache-2.0.
 #if defined(VR_BACKEND_MCUX)
 #include "verino.h"
 #include "verino_can.h"
 #include "fsl_device_registers.h"
+#include "mcuxpresso_pads.h"
 
 #include <stdarg.h>
 #include <sys/time.h>
@@ -20,6 +22,9 @@
 #endif
 #ifndef VR_LOG_UART_PORT
 #define VR_LOG_UART_PORT 1
+#endif
+#ifndef VR_LOG_TX_PIN
+#define VR_LOG_TX_PIN 12   // GPIO1_IO12 = LPUART1_TX, the EVK's debug probe
 #endif
 
 namespace verino {
@@ -81,8 +86,57 @@ void delay_us(uint32_t us) {
   }
 }
 
+// ---- pads: SW_PAD_CTL_PAD fields as in MIMXRT1064.h (RT1064 manual, IOMUXC chapter) ----
+namespace {
+constexpr uint32_t kDrive = IOMUXC_SW_PAD_CTL_PAD_SPEED(2) | IOMUXC_SW_PAD_CTL_PAD_DSE(6);   // 100 MHz, R0/6: the reset values
+constexpr uint32_t kPull = IOMUXC_SW_PAD_CTL_PAD_PKE_MASK | IOMUXC_SW_PAD_CTL_PAD_PUE_MASK;
+constexpr uint32_t kPadPlain = kDrive | IOMUXC_SW_PAD_CTL_PAD_PKE_MASK;                       // with the keeper, as after a reset
+constexpr uint32_t kPadAnalog = 0;                                                            // no keeper, no pull, no drive
+constexpr uint32_t kPadFloat = kDrive | IOMUXC_SW_PAD_CTL_PAD_HYS_MASK;
+constexpr uint32_t kPadUp = kPadFloat | kPull | IOMUXC_SW_PAD_CTL_PAD_PUS(2);                 // 100 k up
+constexpr uint32_t kPadDown = kPadFloat | kPull | IOMUXC_SW_PAD_CTL_PAD_PUS(0);               // 100 k down
+constexpr uint32_t kPadI2c = kPadFloat | kPull | IOMUXC_SW_PAD_CTL_PAD_PUS(3) | IOMUXC_SW_PAD_CTL_PAD_ODE_MASK;   // 22 k up
+constexpr uint32_t kSion = 1u << 4;   // the input path stays on whatever the mode: an open-drain bus reads its own lines
+
+bool pad_write(PinId pin, uint32_t mux, uint32_t ctl) {
+  if (pin == 4 * 32) {   // GPIO5_IO00 = WAKEUP, in the always-on domain
+    IOMUXC_SNVS->SW_MUX_CTL_PAD_WAKEUP = mux;
+    IOMUXC_SNVS->SW_PAD_CTL_PAD_WAKEUP = ctl;
+    return true;
+  }
+  if (pin >= sizeof kPadMux || kPadMux[pin] == 0xFF) return false;
+  IOMUXC->SW_MUX_CTL_PAD[kPadMux[pin]] = mux;
+  IOMUXC->SW_PAD_CTL_PAD[kPadMux[pin]] = ctl;
+  return true;
+}
+
+Err pad_gpio(PinId pin, uint32_t ctl) {   // ALT5 is GPIO on every pad
+  if (pad_write(pin, 5, ctl)) return Err::Ok;
+  log::error("GPIO%u_IO%02u: no such pad", unsigned(pin / 32u + 1u), unsigned(pin & 31u));
+  return Err::Invalid;
+}
+
+// Route `signal` (unit << 4 | role, as in mcuxpresso_pads.h) to the pad; kNoPin: that line is not used.
+template <size_t N>
+Err pad_route(const PadRoute (&table)[N], const char* unit, const char* role, uint8_t signal, PinId pin, uint32_t ctl,
+              uint32_t sion = 0) {
+  if (pin == kNoPin) return Err::Ok;
+  for (const PadRoute& r : table)
+    if (r.pin == pin && r.signal == signal) {
+      if (r.select != 0xFF) (&IOMUXC->SELECT_INPUT[0])[r.select] = r.value;
+      pad_write(pin, r.mode | sion, ctl);
+      return Err::Ok;
+    }
+  log::error("GPIO%u_IO%02u does not carry %s%u %s", unsigned(pin / 32u + 1u), unsigned(pin & 31u), unit, unsigned(signal >> 4),
+             role);
+  return Err::Invalid;
+}
+}  // namespace
+
 Err Pin::begin() {
   if (id_ >= kGpioCount * 32u) return Err::Invalid;
+  const Err e = pad_gpio(id_, mode_ == Output ? kPadPlain : mode_ == Input ? kPadFloat : mode_ == InputPulldown ? kPadDown : kPadUp);
+  if (e != Err::Ok) return e;
   GPIO_Type* g = kGpio[id_ >> 5];
   const uint32_t bit = 1u << (id_ & 31u);
   if (mode_ == OpenDrain) g->DR_CLEAR = bit;   // open drain by direction: output low or input (released)
@@ -244,6 +298,9 @@ Err Uart::begin() {
   // baud = clock / (OSR + 1) / SBR, OSR 15 (16x oversampling)
   uint32_t sbr = (VR_MCUX_UART_CLK_HZ + 8u * baud_) / (16u * baud_);
   if (sbr < 1 || sbr > 0x1FFF) return Err::Invalid;
+  const uint8_t sig = uint8_t(bus_.port << 4);
+  if (Err e = pad_route(kUartPads, "LPUART", "TX", sig, bus_.tx, kPadPlain); e != Err::Ok) return e;
+  if (Err e = pad_route(kUartPads, "LPUART", "RX", sig | 1u, bus_.rx, kPadUp); e != Err::Ok) return e;
   u->CTRL = 0;
   u->BAUD = (u->BAUD & ~(LPUART_BAUD_SBR_MASK | LPUART_BAUD_OSR_MASK)) | LPUART_BAUD_SBR(sbr) | LPUART_BAUD_OSR(15);
   u->CTRL = LPUART_CTRL_TE_MASK | (bus_.rx != kNoPin ? (LPUART_CTRL_RE_MASK | LPUART_CTRL_RIE_MASK) : 0u);
@@ -327,6 +384,7 @@ Err adc_open(PinId pin, uint8_t* unit, uint8_t* channel) {
     log::error("GPIO1_IO%02u has no ADC input", unsigned(pin & 31u));
     return Err::Invalid;
   }
+  if (Err e = pad_gpio(pin, kPadAnalog); e != Err::Ok) return e;   // the keeper would pull at the source
   ADC_Type* a = adc_base(pad->unit);
   if (!adc_ready[pad->unit]) {
     if (pad->unit == 1) CCM->CCGR1 |= CCM_CCGR1_CG8_MASK; else CCM->CCGR1 |= CCM_CCGR1_CG4_MASK;
@@ -445,7 +503,7 @@ uint16_t AnalogStream::to_mv(uint16_t raw) const { return uint16_t((uint32_t(raw
 
 // Spi on LPSPI1..4, master, polled, one byte per frame. Chip select is a GPIO (the Spi API drives it). The
 // LPSPI root clock is assumed to be VR_MCUX_SPI_CLK_HZ (default 60 MHz) because the clock tree is not set up
-// yet (C-65); pad mux is not done either. Not checked on a real board.
+// yet (C-65). Not checked on a real board.
 #ifndef VR_MCUX_SPI_CLK_HZ
 #define VR_MCUX_SPI_CLK_HZ 60000000u
 #endif
@@ -461,6 +519,10 @@ bool spi_wait(volatile uint32_t* sr, uint32_t mask) {
 
 Err Spi::begin() {
   if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  const uint8_t sig = uint8_t(bus_.port << 4);
+  if (Err e = pad_route(kSpiPads, "LPSPI", "SCK", sig, bus_.sck, kPadPlain); e != Err::Ok) return e;
+  if (Err e = pad_route(kSpiPads, "LPSPI", "SDO", sig | 1u, bus_.mosi, kPadPlain); e != Err::Ok) return e;
+  if (Err e = pad_route(kSpiPads, "LPSPI", "SDI", sig | 2u, bus_.miso, kPadUp); e != Err::Ok) return e;
   CCM->CCGR1 |= 3u << (2u * (bus_.port - 1u));   // CG0..CG3 = LPSPI1..4
   LPSPI_Type* s = kSpis[bus_.port];
   s->CR = LPSPI_CR_RST_MASK;
@@ -485,7 +547,11 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   GPIO_Type* g = cs == kNoPin ? nullptr : kGpio[cs >> 5];
   const uint32_t bit = cs == kNoPin ? 0u : 1u << (cs & 31u);
   if (g) {
-    if (!(g->GDIR & bit)) { g->DR |= bit; g->GDIR |= bit; }   // idle high before the first select
+    if (!(g->GDIR & bit)) {   // idle high before the first select
+      if (Err e = pad_gpio(cs, kPadPlain); e != Err::Ok) return e;
+      g->DR |= bit;
+      g->GDIR |= bit;
+    }
     g->DR &= ~bit;   // plain DR writes: Renode's IMXRT_GPIO does not report DR_SET/DR_CLEAR to connected lines here
   }
   Err e = Err::Ok;
@@ -503,7 +569,7 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   return e;
 }
 
-// I2c on LPI2C1..4, master, polled, through the command FIFO (MTDR). Pad mux is not done and the LPI2C root
+// I2c on LPI2C1..4, master, polled, through the command FIFO (MTDR). The LPI2C root
 // clock is assumed to be VR_MCUX_I2C_CLK_HZ (default 60 MHz, the SDK board setting) because the clock tree is
 // not set up yet (C-65); the SCL timing below follows the reference manual's period formula but is NOT checked
 // on a real board. Renode has no LPI2C model: Simora supplies one (ImxrtLpi2c.cs).
@@ -570,7 +636,11 @@ Err i2c_rx(LPI2C_Type* i, uint8_t* r, size_t rn) {
 
 Err I2c::begin() {
   if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
-  CCM->CCGR2 |= 3u << (2u * (bus_.port - 1u) + 6u);   // CG3..CG6 = LPI2C1..4
+  const uint8_t sig = uint8_t(bus_.port << 4);
+  if (Err e = pad_route(kI2cPads, "LPI2C", "SCL", sig, bus_.scl, kPadI2c, kSion); e != Err::Ok) return e;
+  if (Err e = pad_route(kI2cPads, "LPI2C", "SDA", sig | 1u, bus_.sda, kPadI2c, kSion); e != Err::Ok) return e;
+  if (bus_.port == 4) CCM->CCGR6 |= CCM_CCGR6_CG12_MASK;                   // LPI2C4 sits apart (SDK fsl_clock.h)
+  else CCM->CCGR2 |= 3u << (2u * (bus_.port - 1u) + 6u);                   // CG3..CG5 = LPI2C1..3
   LPI2C_Type* i = kI2cs[bus_.port];
   i->MCR = LPI2C_MCR_RST_MASK;
   i->MCR = 0;
@@ -639,7 +709,7 @@ void encoder_isr(void* ctx) {
   e->pos += kStep[(e->state << 2) | now];
   e->state = now;
 }
-void edge_input(uint8_t id, Pin::Callback cb, void* ctx, uint8_t edge) {
+void edge_input(uint8_t id, Pin::Callback cb, void* ctx, uint8_t edge) {   // the pad is set up before
   kGpio[id >> 5]->GDIR &= ~(1u << (id & 31u));
   attach_gpio(id, cb, ctx, edge);
 }
@@ -650,6 +720,7 @@ Err Counter::begin() {
     log::error("Counter: all 4 software counters are in use");
     return Err::Busy;
   }
+  if (Err e = pad_gpio(pin_, kPadUp); e != Err::Ok) return e;
   unit_ = g_counter_n++;
   g_counter[unit_] = {uint8_t(pin_), 0};
   edge_input(uint8_t(pin_), counter_isr, &g_counter[unit_], edge_ == Edge::Rising ? 1 : edge_ == Edge::Falling ? 0 : 2);
@@ -665,6 +736,8 @@ Err Encoder::begin() {
     log::error("Encoder: both software encoders are in use");
     return Err::Busy;
   }
+  if (Err e = pad_gpio(a_, kPadUp); e != Err::Ok) return e;
+  if (Err e = pad_gpio(b_, kPadUp); e != Err::Ok) return e;
   unit_ = g_encoder_n++;
   g_encoder[unit_] = {uint8_t(a_), uint8_t(b_), uint8_t((level(uint8_t(a_)) << 1) | level(uint8_t(b_))), 0};
   edge_input(uint8_t(a_), encoder_isr, &g_encoder[unit_], 2);
@@ -679,8 +752,8 @@ void Encoder::reset() {
 // vr::Can on FlexCAN1 and FlexCAN2 (classic CAN, the 16-byte message buffers at 0x80): MB0 sends, MB1 receives
 // standard frames and MB2 extended ones (both under the global mask RXMGMASK); the receive interrupt copies the frame
 // out and arms the buffer again. Register fields are from MIMXRT1064.h; the root clock (VR_MCUX_CAN_CLK_HZ, 60 MHz
-// assumed), the CCM gates (CCGR0 CG7/CG8 for CAN1, CG9/CG10 for CAN2, from memory of the SDK's fsl_clock.h) and the
-// whole sequence are NOT checked on a board. No pad mux yet.
+// assumed), the CCM gates (CCGR0 CG7/CG8 for CAN1, CG9/CG10 for CAN2, as in the SDK's fsl_clock.h) and the
+// whole sequence are NOT checked on a board.
 #ifndef VR_MCUX_CAN_CLK_HZ
 #define VR_MCUX_CAN_CLK_HZ 60000000u
 #endif
@@ -737,6 +810,9 @@ Err Can::begin() {
   if (bus_.port < 1 || bus_.port > 2 || bitrate_ == 0) return Err::Invalid;
   const uint8_t port = uint8_t(bus_.port - 1);
   CAN_Type* c = kCan[port];
+  const uint8_t sig = uint8_t(bus_.port << 4);
+  if (Err e = pad_route(kCanPads, "FLEXCAN", "TX", sig, bus_.tx, kPadPlain); e != Err::Ok) return e;
+  if (Err e = pad_route(kCanPads, "FLEXCAN", "RX", sig | 1u, bus_.rx, kPadUp); e != Err::Ok) return e;
   CCM->CCGR0 |= 0xFu << (port == 0 ? 14 : 18);
   c->MCR &= ~CAN_MCR_MDIS_MASK;
   if (!can_wait(c, CAN_MCR_LPMACK_MASK, false, 10)) return Err::Timeout;
@@ -831,9 +907,8 @@ void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); 
 
 // Pwm on FlexPWM1..4, submodules 0..3, channels A and B (edge-aligned, INIT 0, VAL2/VAL4 0, the duty in VAL3/VAL5).
 // The pad to submodule table is from the Teensy 4 core (teensy4/pwm.c, RT1062; the X channel is left out) and agrees with
-// NXP's RT1064 pin data (tests/test_pins_imxrt.py); not checked on a board. The pad mux (the
-// IOMUXC alternate that routes the pad to the PWM) is not done yet (C-65), so on a real board nothing reaches
-// the pin; in Renode Simora's FlexPWM model drives the pin. The FlexPWM clock is assumed to be
+// NXP's RT1064 pin data (tests/test_pins_imxrt.py); not checked on a board. In Renode Simora's
+// FlexPWM model drives the pin. The FlexPWM clock is assumed to be
 // VR_MCUX_PWM_CLK_HZ (default 150 MHz, the IPG clock of the SDK board setting). Pins of one submodule share its
 // period: begin() with another frequency on a used submodule fails, set_hz moves both channels.
 #ifndef VR_MCUX_PWM_CLK_HZ
@@ -873,6 +948,8 @@ Err Pwm::begin() {
     return Err::Invalid;
   }
   if (hz_ == 0) return Err::Invalid;
+  if (Err e = pad_route(kPwmMux, "FLEXPWM", "output", uint8_t(pad->module << 4 | pad->sm << 1 | pad->ch), pin_, kPadPlain);
+      e != Err::Ok) return e;
   PWM_Type* p = kPwms[pad->module];
   uint8_t prsc = 0;
   uint16_t counts = pwm_counts(hz_, &prsc);
@@ -938,6 +1015,7 @@ Err Pwm::set_hz(uint32_t hz) {
 namespace detail {
 void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: Serial
 void system_init() {
+  pad_route(kUartPads, "LPUART", "TX", VR_LOG_UART_PORT << 4, VR_LOG_TX_PIN, kPadPlain);
   LPUART_Type* u = kUarts[VR_LOG_UART_PORT];
   u->CTRL = LPUART_CTRL_TE_MASK | LPUART_CTRL_RE_MASK;
   SysTick->LOAD = kReload;

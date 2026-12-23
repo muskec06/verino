@@ -17,7 +17,7 @@
 - C-65 NXP i.MX RT1064 (change note 0010, proposed): `mcuxpresso` backend; 15 examples pass in Simora's Renode
   on `mimxrt1064_evk` with twins (`stream` added 2026-12-03: PIT interrupt per sample, 0021; Simora PIT model).
   i.MX RT `delay_ms` now waits at least the time asked and sleeps (WFI) between ticks, as on STM32 (0008); all 29
-  RT scenario pairs (examples and Simora spikes) rerun. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
+  RT scenario pairs (examples and Simora spikes) rerun. Pads are routed by every begin() (0026, NXP's pin data). Clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-67 Nordic nRF52840 (0022, proposed): `src/backends/nrf52.cpp` on Nordic's device files; pins, UART, I2C, SPI, timers,
   ADC, PWM, settings, watchdog and sleep; eight examples pass in Simora on `nrf52840_dk` with twins.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
@@ -69,7 +69,7 @@
   RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write, 0021 AnalogStream
   on i.MX RT by a PIT interrupt per sample, 0023 G474 stand-alone,
   0024 C071 stand-alone,
-  0025 i.MX RT pin solver.
+  0025 i.MX RT pin solver, 0026 i.MX RT pads.
 - 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session

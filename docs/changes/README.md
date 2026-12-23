@@ -29,3 +29,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0023](0023-stm32g474-standalone.md) | STM32G474 in stand-alone mode (Nucleo-G474RE) | applied-pending-review | 0.4 |
 | [0024](0024-stm32c071-standalone.md) | STM32C071 in stand-alone mode (Nucleo-C071RB) | applied-pending-review | 0.4 |
 | [0025](0025-imxrt-pin-solver.md) | Pin solver, board data and W5500 network for the i.MX RT1064 EVK | applied-pending-review | 0.4 |
+| [0026](0026-imxrt-pads.md) | The i.MX RT1064 backend routes its pads | applied-pending-review | 0.4 |

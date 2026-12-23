@@ -115,3 +115,34 @@ def test_backend_tables_agree_with_nxp_pin_data():
     for n in board.header:
         have = " ".join(pads[pins.pin_name(board, n)])
         assert ("ADC" in have) == (n in adc) and ("FLEXPWM" in have) == (n in pwm)
+
+
+def test_backend_pad_routes():
+    """mcuxpresso_pads.h carries exactly the signals of pads.yaml, and the examples' pins are in it."""
+    text = (ROOT / "src" / "backends" / "mcuxpresso_pads.h").read_text()
+    pads = yaml.safe_load((ROOT / "chipdata" / "nxp" / "mimxrt1064" / "pads.yaml").read_text())
+    name = {"kUartPads": lambda u, r: f"LPUART{u}_{('TX', 'RX')[r]}", "kI2cPads": lambda u, r: f"LPI2C{u}_{('SCL', 'SDA')[r]}",
+            "kSpiPads": lambda u, r: f"LPSPI{u}_{('SCK', 'SDO', 'SDI')[r]}", "kCanPads": lambda u, r: f"FLEXCAN{u}_{('TX', 'RX')[r]}",
+            "kPwmMux": lambda u, r: f"FLEXPWM{u}_PWM{'AB'[r & 1]}{r >> 1}"}
+    routes = {}
+    for table, body in re.findall(r"PadRoute (\w+)\[\] = \{\n(.*?)\n\};", text, re.S):
+        for pin, sig, mode, select, value in re.findall(r"\{(\d+), 0x(\w\w), (\d+), (\d+), (\d+)\}", body):
+            port, bit = divmod(int(pin), 32)
+            signal = name[table](int(sig[0], 16), int(sig[1], 16))
+            routes[(f"GPIO{port + 1}_IO{bit:02}", signal)] = (int(mode), int(select), int(value))
+    want = {(pad, s) for pad, signals in pads.items() for s in signals if not s.startswith("ADC")}
+    assert set(routes) == want
+    # by hand from NXP's file: LPI2C1_SCL on GPIO_AD_B1_00 is <0x401f80fc 3 0x401f84cc 1>
+    assert routes[("GPIO1_IO16", "LPI2C1_SCL")] == (3, (0x4CC - 0x3F4) // 4, 1)
+    mux = [int(n) for n in re.search(r"kPadMux\[128\] = \{(.*?)\};", text, re.S)[1].replace("\n", "").split(",") if n.strip()]
+    assert mux[16] == (0xFC - 0x14) // 4 and len(set(mux) - {255}) == 124 == len([m for m in mux if m != 255])
+    kind = {"UartBus": ("LPUART", "TX", "RX"), "I2cBus": ("LPI2C", "SDA", "SCL"), "SpiBus": ("LPSPI", "SCK", "SDO", "SDI"),
+            "CanBus": ("FLEXCAN", "TX", "RX")}
+    seen = 0
+    for f in ROOT.glob("examples/*/boards/mimxrt1064_evk/pins.h"):
+        for bus, args in re.findall(r"vr::(\w+Bus) \w+\{([^}]*)\}", f.read_text()):
+            unit, *ids = [eval(a) for a in args.split(",")]
+            for n, role in zip(ids, kind[bus][1:], strict=True):
+                assert (f"GPIO{n // 32 + 1}_IO{n % 32:02}", f"{kind[bus][0]}{unit}_{role}") in routes, f
+                seen += 1
+    assert seen >= 15
