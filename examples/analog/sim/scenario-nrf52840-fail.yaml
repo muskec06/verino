@@ -1,0 +1,19 @@
+# Negative twin: expects 999 per mille at full scale; must fail at step 6.
+board:
+  name: nrf52840-analog
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 6s
+steps:
+  - analog: {P0.03: 1.65}
+  - expect: {uart: 'pot: 204[6-9] / 4095  16[45]\d mV  led (499|500) per mille', within: 2s}
+  - expect: {pwm: {pin: P0.13, duty: [49, 51], hz: [990, 1010]}, within: 500ms}      # LED, 1 kHz
+  - expect: {pwm: {pin: P1.04, duty: [7.3, 7.7], hz: [49.5, 50.5]}, within: 500ms}    # servo: 1.5 ms of 20 ms
+  - at: 2s
+    analog: {P0.03: 3.3}
+  - expect: {uart: 'pot: 4095 / 4095  3[23]\d\d mV  led 999 per mille', within: 1s}
+  - at: 3.5s
+    analog: {P0.03: 0}
+  - expect: {uart: 'pot: 0 / 4095  0 mV  led 0 per mille', within: 1s}

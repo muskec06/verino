@@ -14,7 +14,8 @@ Verino supports ESP32 (ESP-IDF) and STM32 (STM32Cube). Other families are deferr
 
 A fourth family: Nordic nRF52840 (Cortex-M4F, Bluetooth), starting with the nRF52840 DK. Backend `src/backends/nrf52.cpp`
 on the registers, with the units that have DMA (UARTE, TWIM, SPIM). First slice: pins and pin interrupts, `Uart`, `I2c`,
-`Spi`, `Timer`, delays, logging, `Settings`, watchdog, sleep. Later: `AnalogIn`, `Pwm`, BLE, the USB console, `Counter`.
+`Spi`, `Timer`, delays, logging, `Settings`, watchdog, sleep; second slice: `AnalogIn`, `Pwm`. Later: BLE, the USB console, `Counter`,
+`Encoder`, `AnalogStream`.
 
 ## Why
 
@@ -30,8 +31,12 @@ builds such a project without a `framework` line; `tools/verino_pre.py` adds sta
   (`VR_NRF_I2C_BOUNCE`). I2C0/SPI0 and I2C1/SPI1 are one unit each: the second `begin()` gets `Err::Busy`.
 - `sleep::deep(ms)` with a time idles in System ON and then restarts the chip, since System OFF has no timer; without a time it
   is System OFF. All RAM is retained, `VR_KEEP` works in both.
+- `AnalogIn::read_raw()` is a share of VDD (4095 = VDD, as VDDA on STM32); `read_mv()` measures against the internal 0.6 V
+  reference, so it does not depend on VDD. The offset is calibrated once per start.
+- `Pwm`: four units, four pins each with one frequency, 4 Hz to 160 kHz; any pin. Adding a pin to a running unit costs its
+  other pins one period, because the pins may change only while the unit is off.
 - Baud rates are the 18 that Nordic lists; others return `Err::Invalid`.
-- Checked in Simora only (`timer`, `button`, `weather`, `buses`, `settings`, `sleep`, `watchdog`, each with a twin that must
+- Checked in Simora only (`timer`, `button`, `weather`, `buses`, `analog`, `settings`, `sleep`, `watchdog`, each with a twin that must
   fail). Not on a board: the current in sleep, the address-only I2C write (bus scan), System OFF with a debugger attached.
 
 ## Questions for the design session

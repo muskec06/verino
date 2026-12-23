@@ -7,7 +7,8 @@
 //   RTC2 on the 32768 Hz clock: vr::sleep.   GPIOTE channels 0..7: pin interrupts, one pin each.
 //   I2c 0, 1 = TWIM0, 1; Spi 0..3 = SPIM0..3. Units 0 and 1 are either I2C or SPI, not both.
 // EasyDMA reads RAM only: data in flash is copied through a buffer (I2C: up to VR_NRF_I2C_BOUNCE bytes in one write).
-// Not done yet: AnalogIn, Pwm, Counter, Encoder, AnalogStream; BLE and the USB console. A program that uses them does not link.
+//   Pwm: PWM0..3, four pins each with one frequency.   AnalogIn: SAADC, P0.02..P0.05 and P0.28..P0.31.
+// Not done yet: Counter, Encoder, AnalogStream; BLE and the USB console. A program that uses them does not link.
 // Build flags: VR_LOG_UART_PORT and VR_LOG_TX_PIN (console, from chipdata/families.json), VR_NRF_LFCLK_SRC (1 crystal, as
 // most boards have it; 0 RC oscillator, up to 5 % off).
 #if defined(VR_BACKEND_NRF52)
@@ -223,6 +224,179 @@ void Timer::start() {
   if (unit_ == 0xFF) return;
   g_timer[unit_].t->TASKS_STOP = 1;
   timer_run(g_timer[unit_]);
+}
+
+// ---- AnalogIn on the SAADC (6.23), channel 0, one conversion at a time ----
+namespace {
+bool saadc_wait(volatile uint32_t& event) {
+  const uint32_t t0 = micros();
+  while (!event)
+    if (micros() - t0 > 10000u) return event != 0;
+  return true;
+}
+
+// Reference and gain so that full scale (4096) is VDD, as VDDA on STM32, or 3.6 V on the internal 0.6 V reference.
+enum class Scale : uint32_t { Vdd = 2u << 8 | 1u << 12, Mv3600 = 0 };
+
+std::optional<uint16_t> saadc_read(uint8_t ain, Scale scale) {
+  static volatile int16_t result;
+  NRF_SAADC->ENABLE = 1;
+  NRF_SAADC->RESOLUTION = SAADC_RESOLUTION_VAL_12bit;
+  NRF_SAADC->CH[0].PSELP = ain + 1u;
+  NRF_SAADC->CH[0].CONFIG = uint32_t(scale) | SAADC_CH_CONFIG_TACQ_10us << SAADC_CH_CONFIG_TACQ_Pos;   // sources to 100 kOhm
+  NRF_SAADC->RESULT.PTR = uint32_t(&result);
+  NRF_SAADC->RESULT.MAXCNT = 1;
+  clear(NRF_SAADC->EVENTS_STARTED);
+  clear(NRF_SAADC->EVENTS_END);
+  clear(NRF_SAADC->EVENTS_STOPPED);
+  NRF_SAADC->TASKS_START = 1;
+  bool ok = saadc_wait(NRF_SAADC->EVENTS_STARTED);
+  if (ok) {
+    NRF_SAADC->TASKS_SAMPLE = 1;
+    ok = saadc_wait(NRF_SAADC->EVENTS_END);
+  }
+  NRF_SAADC->TASKS_STOP = 1;
+  saadc_wait(NRF_SAADC->EVENTS_STOPPED);
+  NRF_SAADC->ENABLE = 0;
+  if (!ok) return std::nullopt;
+  const int16_t v = result;           // noise and offset can give a small negative number at 0 V
+  return uint16_t(v < 0 ? 0 : v);
+}
+}  // namespace
+
+Err AnalogIn::begin() {
+  static bool calibrated = false;
+  if (channel_ != 0xFF) return Err::Ok;
+  uint8_t ain = 0xFF;
+  if (pin_ >= 2 && pin_ <= 5) ain = uint8_t(pin_ - 2);           // P0.02..P0.05: AIN0..3
+  else if (pin_ >= 28 && pin_ <= 31) ain = uint8_t(pin_ - 24);   // P0.28..P0.31: AIN4..7
+  if (ain == 0xFF) {
+    log::error("P%u.%02u has no ADC input (P0.02..P0.05, P0.28..P0.31)", unsigned(pin_ >> 5), unsigned(pin_ & 31u));
+    return Err::Invalid;
+  }
+  pin_cnf(pin_, kInputOff);
+  if (!calibrated) {                  // the offset moves with temperature: once per start here
+    NRF_SAADC->ENABLE = 1;
+    clear(NRF_SAADC->EVENTS_CALIBRATEDONE);
+    NRF_SAADC->TASKS_CALIBRATEOFFSET = 1;
+    calibrated = saadc_wait(NRF_SAADC->EVENTS_CALIBRATEDONE);
+    NRF_SAADC->ENABLE = 0;
+    if (!calibrated) return Err::Timeout;
+  }
+  channel_ = ain;
+  return Err::Ok;
+}
+std::optional<uint16_t> AnalogIn::read_raw() {
+  if (channel_ == 0xFF) return std::nullopt;
+  return saadc_read(channel_, Scale::Vdd);
+}
+std::optional<uint16_t> AnalogIn::read_mv() {
+  if (channel_ == 0xFF) return std::nullopt;
+  const auto raw = saadc_read(channel_, Scale::Mv3600);
+  if (!raw) return std::nullopt;
+  return uint16_t((uint32_t(*raw) * 3600u + 2048u) / 4096u);
+}
+
+// ---- Pwm on PWM0..3 (6.17): counts up; the duties of the four channels are one step of a sequence in RAM ----
+namespace {
+struct PwmUnit {
+  NRF_PWM_Type* p;
+  uint32_t hz;        // 0: free
+  uint16_t top;
+  uint8_t used;       // channels
+  uint16_t permille[4];
+  volatile uint16_t seq[4];
+};
+PwmUnit g_pwm[] = {{NRF_PWM0, 0, 0, 0, {}, {}}, {NRF_PWM1, 0, 0, 0, {}, {}}, {NRF_PWM2, 0, 0, 0, {}, {}}, {NRF_PWM3, 0, 0, 0, {}, {}}};
+
+// The finest clock whose period fits the 15-bit counter: 4 Hz .. 160 kHz (100 steps of duty there).
+bool pwm_clock(uint32_t hz, uint8_t* prescaler, uint16_t* top) {
+  if (hz < 4 || hz > 160000u) return false;
+  for (uint8_t p = 0; p < 8; ++p) {
+    const uint32_t n = ((16000000u >> p) + hz / 2u) / hz;
+    if (n > 32767u) continue;
+    *prescaler = p;
+    *top = uint16_t(n);
+    return true;
+  }
+  return false;
+}
+// The new duties act together at the start of the next period.
+void pwm_load(PwmUnit& u) {
+  for (uint8_t c = 0; c < 4; ++c)
+    u.seq[c] = uint16_t(0x8000u | (uint32_t(u.permille[c]) * u.top + 500u) / 1000u);   // bit 15: high first
+  u.p->TASKS_SEQSTART[0] = 1;
+}
+void pwm_stop(PwmUnit& u) {
+  clear(u.p->EVENTS_STOPPED);
+  u.p->TASKS_STOP = 1;                // at the end of the running period, 250 ms at most
+  const uint32_t t0 = millis();
+  while (!u.p->EVENTS_STOPPED && millis() - t0 < 300u) {
+  }
+}
+void pwm_config(PwmUnit& u, uint32_t hz, uint8_t prescaler, uint16_t top) {
+  u.hz = hz;
+  u.top = top;
+  u.p->PRESCALER = prescaler;
+  u.p->COUNTERTOP = top;
+}
+}  // namespace
+
+Err Pwm::begin() {
+  if (timer_ != 0xFF) return Err::Ok;
+  uint8_t prescaler;
+  uint16_t top;
+  if (!pin_ok(pin_) || !pwm_clock(hz_, &prescaler, &top)) return Err::Invalid;
+  uint8_t unit = 0xFF;
+  for (uint8_t i = 0; i < 4 && unit == 0xFF; ++i)
+    if (g_pwm[i].hz == hz_ && g_pwm[i].used < 4) unit = i;
+  for (uint8_t i = 0; i < 4 && unit == 0xFF; ++i)
+    if (!g_pwm[i].hz) unit = i;
+  if (unit == 0xFF) {
+    log::error("P%u.%02u: no PWM unit is free for %u Hz (4 units, 4 pins of one frequency each)", unsigned(pin_ >> 5),
+               unsigned(pin_ & 31u), unsigned(hz_));
+    return Err::Busy;
+  }
+  PwmUnit& u = g_pwm[unit];
+  port_of(pin_)->OUTCLR = bit_of(pin_);
+  pin_cnf(pin_, kDirOut);
+  if (u.used) pwm_stop(u);            // PSEL may change only while the unit is off: its other pins skip a period
+  u.p->ENABLE = 0;
+  if (!u.used) {
+    u.p->MODE = 0;
+    u.p->LOOP = 0;
+    u.p->DECODER = PWM_DECODER_LOAD_Individual;
+    u.p->SEQ[0].PTR = uint32_t(u.seq);
+    u.p->SEQ[0].CNT = 4;
+    u.p->SEQ[0].REFRESH = 0;
+    u.p->SEQ[0].ENDDELAY = 0;
+    pwm_config(u, hz_, prescaler, top);
+  }
+  timer_ = unit;
+  channel_ = u.used++;
+  u.permille[channel_] = 0;
+  u.p->PSEL.OUT[channel_] = pin_;
+  u.p->ENABLE = 1;
+  pwm_load(u);
+  return Err::Ok;
+}
+bool Pwm::set_duty_permille(uint16_t permille) {
+  if (timer_ == 0xFF) return false;
+  PwmUnit& u = g_pwm[timer_];
+  u.permille[channel_] = permille > 1000 ? 1000 : permille;
+  pwm_load(u);
+  return true;
+}
+Err Pwm::set_hz(uint32_t hz) {
+  uint8_t prescaler;
+  uint16_t top;
+  if (timer_ == 0xFF || !pwm_clock(hz, &prescaler, &top)) return Err::Invalid;
+  PwmUnit& u = g_pwm[timer_];
+  if (u.p->PRESCALER != prescaler) pwm_stop(u);   // it acts at once: not in the middle of a period
+  pwm_config(u, hz, prescaler, top);
+  pwm_load(u);
+  hz_ = hz;
+  return Err::Ok;
 }
 
 // ---- Uart on UARTE0, 1 (6.34): writes wait for the DMA; receiving takes one byte per DMA transfer into a ring, and the

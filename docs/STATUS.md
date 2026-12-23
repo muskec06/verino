@@ -4,7 +4,7 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Simora), rig, loose ends
-- **Current task:** C-67 nRF52840 (branch `claude/nrf52840-backend`): next `AnalogIn` and `Pwm`. Otherwise open, all
+- **Current task:** C-67 nRF52840: `AnalogIn` and `Pwm` done, BLE and the USB console left. Otherwise open, all
   the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
 - **Last updated:** 2026-12-23
 
@@ -19,7 +19,7 @@
   i.MX RT `delay_ms` now waits at least the time asked and sleeps (WFI) between ticks, as on STM32 (0008); all 29
   RT scenario pairs (examples and Simora spikes) rerun. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-67 Nordic nRF52840 (0022, proposed): `src/backends/nrf52.cpp` on Nordic's device files; pins, UART, I2C, SPI, timers,
-  settings, watchdog and sleep; seven examples pass in Simora on `nrf52840_dk` with twins.
+  ADC, PWM, settings, watchdog and sleep; eight examples pass in Simora on `nrf52840_dk` with twins.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
 - Pin solver role `input_pull` (ESP32 and STM32): an input that needs the pin's own pull resistor never lands on

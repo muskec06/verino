@@ -129,6 +129,7 @@ jobs:
           - {project: examples/timer, env: nucleo_f411re}
           - {project: examples/timer, env: esp32dev}
           - {project: examples/weather, env: nrf52840_dk}
+          - {project: examples/analog, env: nrf52840_dk}
           - {project: examples/settings, env: nrf52840_dk}
           - {project: examples/sleep, env: nrf52840_dk}
           - {project: examples/dac, env: esp32dev}
