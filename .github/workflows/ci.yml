@@ -128,6 +128,9 @@ jobs:
           - {project: examples/timer, env: blackpill_f411ce}
           - {project: examples/timer, env: nucleo_f411re}
           - {project: examples/timer, env: esp32dev}
+          - {project: examples/weather, env: nrf52840_dk}
+          - {project: examples/settings, env: nrf52840_dk}
+          - {project: examples/sleep, env: nrf52840_dk}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}
           - {project: examples/stream, env: blackpill_f411ce}

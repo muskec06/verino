@@ -4,9 +4,9 @@
 
 - **Design version:** 0.4
 - **Phase:** C — sim level (via Simora), rig, loose ends
-- **Current task:** phase C code work is done (C-65 i.MX RT1064 and C-66 ESP32-C3 pass in Simora). Open, all
+- **Current task:** C-67 nRF52840 (branch `claude/nrf52840-backend`): next `AnalogIn` and `Pwm`. Otherwise open, all
   the user's: C-65 step 7 and A-12, B-12, C-04, C-09 (hardware), C-22 launch text (at publishing)
-- **Last updated:** 2026-12-06
+- **Last updated:** 2026-12-23
 
 ## Done since last design sync (v0.4)
 
@@ -18,6 +18,8 @@
   on `mimxrt1064_evk` with twins (`stream` added 2026-12-03: PIT interrupt per sample, 0021; Simora PIT model).
   i.MX RT `delay_ms` now waits at least the time asked and sleeps (WFI) between ticks, as on STM32 (0008); all 29
   RT scenario pairs (examples and Simora spikes) rerun. Pad/clock tables are from the Teensy 4 core and the SDK, not the manual.
+- C-67 Nordic nRF52840 (0022, proposed): `src/backends/nrf52.cpp` on Nordic's device files; pins, UART, I2C, SPI, timers,
+  settings, watchdog and sleep; seven examples pass in Simora on `nrf52840_dk` with twins.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
 - Pin solver role `input_pull` (ESP32 and STM32): an input that needs the pin's own pull resistor never lands on
@@ -37,7 +39,7 @@
 - PSRAM and web: `examples/psram`, `web_server`, `web_client` on ESP-IDF; `VR_EXT_RAM` (0018); `verino_web.h`
   HTTP + WebSocket over vr::net, opt-in Core header (0019), `examples/web_dashboard` keeps its 1 s push with idle,
   reloading or dead peers (measured in Simora).
-- STM32 `delay_ms` sleeps (`WFI`) between ticks (0008 holds); breakout module catalog (`chipdata/modules`).
+- STM32 `delay_ms` sleeps (0008 holds); breakout module catalog (`chipdata/modules`).
 - verino-drivers: 39 drivers at `sim` level in Simora (plus the sensirion-i2c support library). New since
   2026-12-03: hx711, tm1637, keypad, hc165, tca9548a, mcp23008, mcp23s17, pca9555/tca9555, mcp23017 interrupts,
   and `quectel` 0.4.0 (Quectel EG91xN/EC200U LTE over AT: TCP, TLS and MQTT through the module, no heap; checked
@@ -50,6 +52,7 @@
 | Program | Board | Flash |
 |---|---|---|
 | weather | BlackPill F411 / ESP32 (IDF 6.1) / i.MX RT1064 EVK | 14 444 / 157 611 / 7 508 B |
+| weather | nRF52840 DK | 10 030 B |
 | weather (2.7x smaller than Arduino on F411; ESP32 51 % of Arduino core 3.x) | bench/size, 2026-11-20 | |
 | Simora workbench template (BME280 + SSD1306) | F446RE / G071RB / L432KC / F767ZI | 14 448 / 18 232 / 14 836 / 14 960 B |
 | W5500 MQTT (workbench example) | F446RE / G071RB / L432KC / F767ZI | 17 888 / 22 336 / 18 828 / 19 268 B |
@@ -62,7 +65,7 @@
   0013 STM32 pin solver, 0014 F767 stand-alone, 0015 TCP server, 0016 sketch entry and analogRead, 0018 external
   RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write, 0021 AnalogStream
   on i.MX RT by a PIT interrupt per sample.
-- 0010 NXP i.MX RT1064 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
+- 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session
 

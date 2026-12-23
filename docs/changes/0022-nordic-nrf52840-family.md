@@ -1,0 +1,39 @@
+# 0022: Nordic nRF52840 as a stand-alone family
+
+- **Status:** proposed
+- **Date:** 2026-12-23
+- **Design version:** 0.4
+- **Phase / task:** Phase C / C-67
+- **Affects:** design document → the list of supported families; no decision in `docs/design/decisions.yaml` is changed
+
+## What the design says
+
+Verino supports ESP32 (ESP-IDF) and STM32 (STM32Cube). Other families are deferred. 0010 proposed i.MX RT as a third.
+
+## What we need instead
+
+A fourth family: Nordic nRF52840 (Cortex-M4F, Bluetooth), starting with the nRF52840 DK. Backend `src/backends/nrf52.cpp`
+on the registers, with the units that have DMA (UARTE, TWIM, SPIM). First slice: pins and pin interrupts, `Uart`, `I2c`,
+`Spi`, `Timer`, delays, logging, `Settings`, watchdog, sleep. Later: `AnalogIn`, `Pwm`, BLE, the USB console, `Counter`.
+
+## Why
+
+The user wants more microcontrollers; the nRF52840 is the common low-power Bluetooth part and Simora can run its firmware.
+PlatformIO's `nordicnrf52` platform offers Arduino, Mbed and Zephyr only, so the device files come from Nordic's nrfx
+repository (`mdk/`, BSD-3-Clause and Apache-2.0) and are vendored in `chipdata/nordic/`, as 0010 did for NXP. PlatformIO
+builds such a project without a `framework` line; `tools/verino_pre.py` adds startup file, linker script and flags.
+
+## Impact
+
+- `millis()` and `micros()` use TIMER4 (SysTick stops while the CPU sleeps), light sleep RTC2, pin interrupts GPIOTE (8 at most).
+- EasyDMA cannot read flash: constant data is copied through a buffer; one I2C write from flash is limited to 256 bytes
+  (`VR_NRF_I2C_BOUNCE`). I2C0/SPI0 and I2C1/SPI1 are one unit each: the second `begin()` gets `Err::Busy`.
+- `sleep::deep(ms)` with a time idles in System ON and then restarts the chip, since System OFF has no timer; without a time it
+  is System OFF. All RAM is retained, `VR_KEEP` works in both.
+- Baud rates are the 18 that Nordic lists; others return `Err::Invalid`.
+- Checked in Simora only (`timer`, `button`, `weather`, `buses`, `settings`, `sleep`, `watchdog`, each with a twin that must
+  fail). Not on a board: the current in sleep, the address-only I2C write (bus scan), System OFF with a debugger attached.
+
+## Questions for the design session
+
+- Is Zephyr's board file an accepted source for the DK's pins (console, LED1, BUTTON1, Arduino header)? Used so far.
