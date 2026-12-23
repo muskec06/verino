@@ -34,6 +34,7 @@
   W5500 MQTT pass in Simora.
 - STM32G474 stand-alone (0023): Nucleo-G474RE at 170 MHz on the L4 paths with DMAMUX; I2C, SPI, UART, ADC, timers,
   settings, watchdog and W5500 pass in Simora; no vr::sleep and no CAN (FDCAN) yet.
+- STM32C071 stand-alone (0024): Nucleo-C071RB at 48 MHz on the G0 paths; the same set passes in Simora; no vr::sleep.
 - Pin solver for STM32 stand-alone boards (0013: AF tables, timer order, EXTI, F1 remaps, DAC, console pins,
   `may_be_joined`, `shared`, `morpho`); board files in `chipdata/boards/`, each naming its source.
 - Arduino layer (0016, 0017): `setup()`/`loop()` sketches, `analogRead`, overridable `Print`, fixed-size `String`;
@@ -66,7 +67,8 @@
 - Applied-pending-review: 0008 delay_ms at least, 0009 Simora, 0011 Pin OpenDrain, 0012 app-core idle watchdog,
   0013 STM32 pin solver, 0014 F767 stand-alone, 0015 TCP server, 0016 sketch entry and analogRead, 0018 external
   RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write, 0021 AnalogStream
-  on i.MX RT by a PIT interrupt per sample, 0023 G474 stand-alone.
+  on i.MX RT by a PIT interrupt per sample, 0023 G474 stand-alone,
+  0024 C071 stand-alone.
 - 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session

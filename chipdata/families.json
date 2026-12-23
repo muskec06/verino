@@ -27,6 +27,10 @@
       ]
     },
     "series": {
+      "STM32C0": {
+        "hal": "stm32c0xx_hal.h",
+        "i2c": "v2"
+      },
       "STM32F0": {
         "hal": "stm32f0xx_hal.h",
         "i2c": "v2"
@@ -145,6 +149,12 @@
         "sysclk_hz": 170000000,
         "vrefint_cal_addr": "0x1FFF75AA",
         "vrefint_cal_mv": 3000
+      },
+      "STM32C071xx": {
+        "af": "c071",
+        "sysclk_hz": 48000000,
+        "vrefint_cal_addr": "0x1FFF756A",
+        "vrefint_cal_mv": 3000
       }
     },
     "boards": {
@@ -190,6 +200,10 @@
         "hse_hz": 0
       },
       "nucleo_g474re": {
+        "log_uart": 2,
+        "hse_hz": 0
+      },
+      "nucleo_c071rb": {
         "log_uart": 2,
         "hse_hz": 0
       }

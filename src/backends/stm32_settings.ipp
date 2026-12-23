@@ -35,10 +35,10 @@ constexpr unsigned kAlignBytes = 4;
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_F1)
 constexpr unsigned kAlignBytes = 4;
-#elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
+#elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_C0) || defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
 constexpr unsigned kAlignBytes = 8;
 #else
-#error "vr::Settings on STM32 covers the F4, F1, G0, G4 and L4 series; other series need their flash layout"
+#error "vr::Settings on STM32 covers the F4, F1, G0, C0, G4 and L4 series; other series need their flash layout"
 #endif
 #if !defined(VR_STM32_SERIES_F4) && (!defined(VR_FLASH_SIZE) || VR_FLASH_SIZE == 0)
 #error "vr::Settings needs the board's flash size (VR_FLASH_SIZE from tools/verino_pre.py; board upload.maximum_size)"

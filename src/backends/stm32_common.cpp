@@ -99,8 +99,13 @@ uint32_t stm32_boot_flags() {
 #else
     const bool standby = false;
 #endif
+#if defined(RCC_CSR2_RMVF)   // STM32C0: the same bits in CSR2
+    flags = (RCC->CSR2 & 0xFF000000u) | (standby ? 1u : 0u);
+    RCC->CSR2 |= RCC_CSR2_RMVF;
+#else
     flags = (RCC->CSR & 0xFF000000u) | (standby ? 1u : 0u);
     RCC->CSR |= RCC_CSR_RMVF;
+#endif
   }
   return flags;
 }

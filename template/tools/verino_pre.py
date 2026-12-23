@@ -41,6 +41,7 @@ FALLBACK = {
         "cortex-m33": ["-mfloat-abi=hard", "-mfpu=fpv5-sp-d16"],
     },
     "series": {
+        "STM32C0": {"hal": "stm32c0xx_hal.h", "i2c": "v2"},
         "STM32F0": {"hal": "stm32f0xx_hal.h", "i2c": "v2"},
         "STM32F1": {"hal": "stm32f1xx_hal.h", "i2c": "v1"},
         "STM32F2": {"hal": "stm32f2xx_hal.h", "i2c": "v1"},
@@ -75,7 +76,9 @@ FALLBACK = {
                    "STM32F767xx": {"af": "f767", "sysclk_hz": 216000000,
                                    "vrefint_cal_addr": "0x1FF0F44A", "vrefint_cal_mv": 3300},
                    "STM32G474xx": {"af": "g474", "sysclk_hz": 170000000,
-                                   "vrefint_cal_addr": "0x1FFF75AA", "vrefint_cal_mv": 3000}},
+                                   "vrefint_cal_addr": "0x1FFF75AA", "vrefint_cal_mv": 3000},
+                   "STM32C071xx": {"af": "c071", "sysclk_hz": 48000000,
+                                   "vrefint_cal_addr": "0x1FFF756A", "vrefint_cal_mv": 3000}},
     "boards": {
         "blackpill_f411ce": {"log_uart": 1, "hse_hz": 25000000},
         "nucleo_f411re": {"log_uart": 2, "hse_hz": 0},
@@ -88,6 +91,7 @@ FALLBACK = {
         "nucleo_l432kc": {"log_uart": 2, "hse_hz": 0},
         "nucleo_f767zi": {"log_uart": 3, "hse_hz": 0},
         "nucleo_g474re": {"log_uart": 2, "hse_hz": 0},
+        "nucleo_c071rb": {"log_uart": 2, "hse_hz": 0},
     },
 }
 

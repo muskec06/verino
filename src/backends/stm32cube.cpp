@@ -1,8 +1,8 @@
 // STM32Cube backend, stand-alone mode: Verino sets up clocks, pins and peripherals itself.
 // Only the product lines in chipdata/families.json "standalone" (STM32F401xC/xE, STM32F411xE, STM32F446xx,
-// STM32G071xx, STM32F103xB, STM32L476xx, STM32L432xx, STM32F767xx, STM32G474xx);
+// STM32G071xx, STM32F103xB, STM32L476xx, STM32L432xx, STM32F767xx, STM32G474xx, STM32C071xx);
 // vr_hal.h stops the build with an #error pointing to CubeMX mode for every other chip.
-// Pins are checked against the generated AF table. STM32G0 differences (RM0444) are under #if defined(STM32G0):
+// Pins are checked against the generated AF table. STM32G0 differences (RM0444) are under VR_STM32_G0_LIKE (STM32C0 too, RM0490, with its own clock tree):
 // GPIO clocks in IOPENR, one APB, I2C timing register, USART ISR/RDR, the G0 ADC, EXTI lines in pairs, DMA
 // channels routed through DMAMUX (vr::AnalogStream: ADC1 on a TIM2 or TIM3 trigger, circular DMA). STM32F1 (RM0008)
 // under #if defined(STM32F1): no AF numbers (AFIO_MAPR remaps a peripheral's pins as a group, see set_af),
@@ -25,13 +25,16 @@
 
 extern "C" void SysTick_Handler(void) { HAL_IncTick(); }
 
+#if defined(STM32G0) || defined(STM32C0)   // same GPIO clocks, EXTI, ADC and grouped vectors
+#define VR_STM32_G0_LIKE 1
+#endif
 #if defined(STM32L4) || defined(STM32G4)   // same GPIO clocks, ADC, EXTI, UART and timer vectors
 #define VR_STM32_L4_LIKE 1
 #endif
-#if defined(STM32G0) || defined(STM32F1) || defined(VR_STM32_L4_LIKE)
-#define VR_STM32_CHANNEL_DMA 1   // channel DMA (F1 fixed, L4 CSELR, G0 and G4 DMAMUX) in place of F4 streams
+#if defined(VR_STM32_G0_LIKE) || defined(STM32F1) || defined(VR_STM32_L4_LIKE)
+#define VR_STM32_CHANNEL_DMA 1   // channel DMA (F1 fixed, L4 CSELR, G0, C0 and G4 DMAMUX) in place of F4 streams
 #endif
-#if defined(STM32G0) || defined(VR_STM32_L4_LIKE) || defined(STM32F7)
+#if defined(VR_STM32_G0_LIKE) || defined(VR_STM32_L4_LIKE) || defined(STM32F7)
 #define VR_STM32_V2_IP 1    // I2C with TIMINGR, USART with ISR/RDR/ICR, SPI with a FIFO
 #endif
 #if defined(USART_ISR_RXNE_RXFNE)
@@ -54,7 +57,7 @@ constexpr PinId pa(int n) { return PinId(n); }
 
 GPIO_TypeDef* port(PinId id) { return reinterpret_cast<GPIO_TypeDef*>(GPIOA_BASE + (id >> 4) * 0x400u); }
 uint16_t mask(PinId id) { return uint16_t(1u << (id & 15)); }
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
 void clock_on(PinId id) { RCC->IOPENR |= 1u << (id >> 4); (void)RCC->IOPENR; }
 uint32_t pclk2() { return HAL_RCC_GetPCLK1Freq(); }   // one APB
 #elif defined(VR_STM32_L4_LIKE)
@@ -261,7 +264,7 @@ Err spi_configure(uint8_t n, uint32_t hz, uint8_t mode) {
 #define VR_UART_RX_BUFFER 256
 #endif
 static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
 constexpr int kUartSlots = 4;   // USART1..4
 int uart_slot(uint8_t n) { return n >= 1 && n <= 4 ? n - 1 : -1; }
 USART_TypeDef* uart_regs(uint8_t n) {
@@ -447,7 +450,7 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
   g.Mode = l.fall && l.rise ? GPIO_MODE_IT_RISING_FALLING : l.rise ? GPIO_MODE_IT_RISING : GPIO_MODE_IT_FALLING;
   g.Pull = mode_ == InputPullup ? GPIO_PULLUP : GPIO_NOPULL;
   VR_EXTI_CLOCK_ON(); HAL_GPIO_Init(port(id_), &g);
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
   IRQn_Type irq = n < 2 ? EXTI0_1_IRQn : n < 4 ? EXTI2_3_IRQn : EXTI4_15_IRQn;
 #else
   IRQn_Type irq = n < 5 ? IRQn_Type(EXTI0_IRQn + n) : n < 10 ? EXTI9_5_IRQn : EXTI15_10_IRQn;
@@ -498,8 +501,8 @@ ADC_HandleTypeDef g_adc;
 bool g_adc_ready = false;
 bool g_adc_streaming = false;   // an AnalogStream owns ADC1: one-shot conversions are refused
 
-#if defined(STM32G0)
-// G0 ADC (RM0444 chapter 15): PCLK / 2, 160.5-cycle sampling (5 us at 32 MHz; VREFINT needs 4 us), the
+#if defined(VR_STM32_G0_LIKE)
+// G0 and C0 ADC (RM0444 chapter 15): PCLK / 2, 160.5-cycle sampling (5 us at 32 MHz, 6.7 us at 24 MHz; VREFINT needs 4 us), the
 // channel selected for one conversion and taken out again; calibrated once after the first enable.
 bool adc_init() {
   if (g_adc_ready) return true;
@@ -533,6 +536,9 @@ uint32_t adc_channel(uint8_t n) {
 #define VR_CH(x) case x: return ADC_CHANNEL_##x;
     VR_CH(0) VR_CH(1) VR_CH(2) VR_CH(3) VR_CH(4) VR_CH(5) VR_CH(6) VR_CH(7) VR_CH(8) VR_CH(9)
     VR_CH(10) VR_CH(11) VR_CH(12) VR_CH(13) VR_CH(14) VR_CH(15) VR_CH(16) VR_CH(17) VR_CH(18)
+#if defined(STM32C0)
+    VR_CH(19) VR_CH(20) VR_CH(21) VR_CH(22)
+#endif
 #undef VR_CH
     default: return ADC_CHANNEL_0;
   }
@@ -826,7 +832,7 @@ uint32_t tim_clock_hz(uint8_t n) {
   uint8_t apb = 1;
   for (const stm32::TimBus& b : stm32::kTimBus)
     if (b.num == n) apb = b.apb;
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
   (void)apb;
   const uint32_t pclk = HAL_RCC_GetPCLK1Freq();
   const bool divided = RCC->CFGR & RCC_CFGR_PPRE_2;   // PPRE 0xx: HCLK not divided
@@ -1092,9 +1098,11 @@ IRQn_Type tim_irq(uint8_t n) {
 #if defined(TIM3)
     case 3: return TIM3_IRQn;
 #endif
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
     case 14: return TIM14_IRQn;
+#if defined(TIM15)
     case 15: return TIM15_IRQn;
+#endif
     case 16: return TIM16_IRQn;
     case 17: return TIM17_IRQn;
 #endif
@@ -1198,6 +1206,12 @@ void dma_clock_on(uint8_t dma) {
 #endif
 }
 
+#if defined(DMAMUX1) && !defined(DMA1_Channel6)
+constexpr uint8_t kDmaChannels = 5;   // STM32C071
+#elif defined(DMAMUX1)
+constexpr uint8_t kDmaChannels = 7;
+#endif
+
 // The stream or channel for one peripheral and direction: the one it already has, else the free candidate
 // that the fewest other routes of this kind could want. G0 routes name no channel (DMAMUX): any free one.
 template <size_t N>
@@ -1209,7 +1223,7 @@ Dma dma_take(const stm32::DmaRoute (&routes)[N], uint8_t num, uint8_t dir) {
     if (r.num != num || r.dir != dir || !r.dma) continue;
 #if defined(DMAMUX1)
     if (r.stream == 0) {
-      for (uint8_t c = 1; c <= 7; ++c) {
+      for (uint8_t c = 1; c <= kDmaChannels; ++c) {
         uint16_t owner = g_dma_owner[r.dma - 1][c];
         if (owner == me) return {&r, c};
         if (!owner && !best) best = {&r, c};
@@ -1408,7 +1422,7 @@ Err AnalogStream::begin() {
   uint32_t adcclk = pclk2() / 6, code = ADC_SAMPLETIME_1CYCLE_5;
   for (const auto& k : kSample)
     if (uint64_t(k.half + 25u) * hz_ * 10u <= uint64_t(adcclk) * 16u) { code = k.code; break; }
-#elif defined(STM32G0)
+#elif defined(VR_STM32_G0_LIKE)
   // ADCCLK = PCLK / 2; sampling in half cycles, conversion = sampling + 12.5 cycles; one common sampling time (SMPR.SMP1).
   static const struct { uint16_t half; uint32_t code; } kSample[] = {
       {319, ADC_SAMPLETIME_160CYCLES_5}, {159, ADC_SAMPLETIME_79CYCLES_5}, {79, ADC_SAMPLETIME_39CYCLES_5},
@@ -1437,7 +1451,7 @@ Err AnalogStream::begin() {
 #endif
   ADC_ChannelConfTypeDef cc{};
   cc.Channel = adc_channel(in->slot);
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
   cc.Rank = ADC_REGULAR_RANK_1;
   cc.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
   if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
@@ -1460,11 +1474,11 @@ Err AnalogStream::begin() {
 #if defined(STM32F1)
   ADC1->CR2 = (ADC1->CR2 & ~(ADC_CR2_EXTSEL | ADC_CR2_CONT)) | ADC_CR2_DMA | ADC_CR2_EXTTRIG | ADC_CR2_EXTSEL_2 |
               ADC_CR2_ADON;
-#elif defined(STM32G0) || defined(VR_STM32_L4_LIKE)
+#elif defined(VR_STM32_G0_LIKE) || defined(VR_STM32_L4_LIKE)
   // TRGO of TIM3 or TIM2 (the HAL macros carry EXTSEL and the rising edge), circular DMA requests; ADSTART arms
   // the ADC, the first conversion comes with the next update event.
   const uint32_t trig = t == 3 ? ADC_EXTERNALTRIG_T3_TRGO : ADC_EXTERNALTRIG_T2_TRGO;
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
   ADC1->CFGR1 = (ADC1->CFGR1 & ~(ADC_CFGR1_EXTSEL | ADC_CFGR1_EXTEN | ADC_CFGR1_CONT)) | trig | ADC_CFGR1_DMAEN |
                 ADC_CFGR1_DMACFG;
 #else
@@ -1583,8 +1597,13 @@ Err Uart::begin() {
     return Err::Ok;
   }
   g_ring[s] = &r;
-#if defined(STM32G0)
-  IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : USART3_4_LPUART1_IRQn;
+#if defined(VR_STM32_G0_LIKE)
+#if defined(USART3)
+  constexpr IRQn_Type kUart3Irq = USART3_4_LPUART1_IRQn;
+#else
+  constexpr IRQn_Type kUart3Irq = USART2_IRQn;   // no USART3 (C071): uart_regs() has refused it already
+#endif
+  IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : kUart3Irq;
 #elif defined(VR_STM32_L4_LIKE)
   static const IRQn_Type kIrq[] = {USART1_IRQn, USART2_IRQn,
 #if defined(USART3)
@@ -1665,7 +1684,35 @@ void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); 
 }  // namespace log
 
 namespace detail {
-#if defined(STM32G0)
+#if defined(STM32C0)
+// HSI48 undivided (or a 48 MHz board crystal) = SYSCLK 48 MHz: the C0 has no PLL. Flash 1 wait state above 24 MHz, set before
+// the divider changes, because the core already runs from HSI (reset: HSI48 / 4 = 12 MHz). AHB and APB undivided.
+void system_init() {
+  HAL_Init();
+  static_assert(VR_SYSCLK_HZ == 48000000u, "clock tree below is for 48 MHz");
+  static_assert(VR_HSE_HZ == 0 || VR_HSE_HZ == 48000000u, "STM32C0 stand-alone: a 48 MHz crystal, or none");
+  __HAL_FLASH_SET_LATENCY(FLASH_LATENCY_1);
+  RCC_OscInitTypeDef o{};
+  RCC_ClkInitTypeDef c{};
+  c.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1;
+  c.SYSCLKDivider = RCC_SYSCLK_DIV1;
+  c.AHBCLKDivider = RCC_HCLK_DIV1;
+  c.APB1CLKDivider = RCC_APB1_DIV1;
+  if (VR_HSE_HZ) {
+    o.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+    o.HSEState = RCC_HSE_ON;
+    c.SYSCLKSource = RCC_SYSCLKSOURCE_HSE;
+    if (HAL_RCC_OscConfig(&o) == HAL_OK && HAL_RCC_ClockConfig(&c, FLASH_LATENCY_1) == HAL_OK) return;
+  }
+  o.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+  o.HSIState = RCC_HSI_ON;
+  o.HSIDiv = RCC_HSI_DIV1;
+  o.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+  if (HAL_RCC_OscConfig(&o) != HAL_OK) return;
+  c.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+  HAL_RCC_ClockConfig(&c, FLASH_LATENCY_1);
+}
+#elif defined(STM32G0)
 // HSI16 (or the board crystal) -> PLL: VCO 128 MHz, R / 2 = SYSCLK 64 MHz, AHB and APB undivided, flash 2 wait
 // states (RM0444, range 1). If the PLL does not lock, the chip stays on HSI16.
 void system_init() {
@@ -1923,7 +1970,7 @@ void system_init() {
 
 namespace detail_irq {
 void exti(uint8_t n) {
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
   const uint32_t bit = 1u << n;   // separate rising / falling pending registers
   if ((EXTI->RPR1 | EXTI->FPR1) & bit) {
     EXTI->RPR1 = bit;
@@ -2136,15 +2183,19 @@ Err Can::recover() { return Err::Invalid; }
 
 extern "C" {
 using verino::detail_irq::exti;
-#if defined(STM32G0)
+#if defined(VR_STM32_G0_LIKE)
 void EXTI0_1_IRQHandler(void) { exti(0); exti(1); }
 void EXTI2_3_IRQHandler(void) { exti(2); exti(3); }
 void EXTI4_15_IRQHandler(void) { for (uint8_t n = 4; n <= 15; ++n) exti(n); }
 void USART1_IRQHandler(void) { verino::detail_irq::uart(0); }
 void USART2_IRQHandler(void) { verino::detail_irq::uart(1); }
+#if defined(USART3)
 void USART3_4_LPUART1_IRQHandler(void) { verino::detail_irq::uart(2); verino::detail_irq::uart(3); }
+#endif
 void TIM14_IRQHandler(void) { verino::detail_irq::tim(14); }
+#if defined(TIM15)
 void TIM15_IRQHandler(void) { verino::detail_irq::tim(15); }
+#endif
 void TIM16_IRQHandler(void) { verino::detail_irq::tim(16); }
 void TIM17_IRQHandler(void) { verino::detail_irq::tim(17); }
 #else
