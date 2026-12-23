@@ -139,6 +139,12 @@
         "sysclk_hz": 216000000,
         "vrefint_cal_addr": "0x1FF0F44A",
         "vrefint_cal_mv": 3300
+      },
+      "STM32G474xx": {
+        "af": "g474",
+        "sysclk_hz": 170000000,
+        "vrefint_cal_addr": "0x1FFF75AA",
+        "vrefint_cal_mv": 3000
       }
     },
     "boards": {
@@ -181,6 +187,10 @@
       },
       "nucleo_f767zi": {
         "log_uart": 3,
+        "hse_hz": 0
+      },
+      "nucleo_g474re": {
+        "log_uart": 2,
         "hse_hz": 0
       }
     }

@@ -1,0 +1,32 @@
+# Board data for the ST NUCLEO-G474RE (Nucleo-64, MB1367).
+# Source: Zephyr boards/st/nucleo_g474re/arduino_r3_connector.dtsi (Arduino connectors), nucleo_g474re.dts (LD2 on
+# PA5 active high, user button on PC13 active low, ST-LINK VCP on PA2/PA3, 24 MHz HSE crystal on PF0/PF1) and
+# st_morpho_connector.dtsi (GPIO positions only; the power pins are null), all at v4.2.0.
+# The Arduino D0/D1 pins are PC5/PC4 on this board, not the VCP. Zephyr runs the console on LPUART1; Verino uses
+# USART2 (AF7) on the same pins. ADC1 has no input on A2 (PA4 is ADC2_IN17): vr::AnalogIn takes A0, A1, A3..A5.
+board: nucleo_g474re
+chip: stm32g474re
+taken:
+  PA2: ST-LINK virtual COM port, USART2 TX (Verino's console)
+  PA3: ST-LINK virtual COM port, USART2 RX
+  PC13: user button B1
+  PA13: SWDIO to the on-board ST-LINK
+  PA14: SWCLK to the on-board ST-LINK
+  PF0: OSC_IN (HSE crystal)
+  PF1: OSC_OUT
+  PC14: OSC32_IN (LSE crystal)
+  PC15: OSC32_OUT
+header:           # Arduino connectors (left: power, analog; right: D15 first), positions as on the other Nucleo-64 boards
+  LEFT: [NC, IOREF, NRST, 3V3, 5V, GND, GND, VIN, "A0:PA0", "A1:PA1", "A2:PA4", "A3:PB0", "A4:PC1", "A5:PC0"]
+  RIGHT: ["D15:PB8", "D14:PB9", AREF, GND, "D13:PA5", "D12:PA6", "D11:PA7", "D10:PB6", "D9:PC7", "D8:PA9",
+          "D7:PA8", "D6:PB10", "D5:PB4", "D4:PB5", "D3:PB3", "D2:PA10", "D1:PC4", "D0:PC5"]
+onboard:          # Zephyr nucleo_g474re.dts: "User LD2" on PA5 (active high), "User" button on PC13 (active low)
+  - {pin: PA5, part: led, active: high, name: LD2}
+  - {pin: PC13, part: button, active: low, name: B1}
+morpho:           # Zephyr ST_MORPHO_L_n (CN7) and ST_MORPHO_R_n (CN10), pin 1..38; null: not a GPIO
+  CN7: [PC10, PC11, PC12, PD2, null, null, null, null, null, null, null, null, PA13,
+          null, PA14, null, PA15, null, null, null, PB7, null, PC13, null, PC14, null,
+          PC15, PA0, PF0, PA1, PF1, PA4, null, PB0, PC2, PC1, PC3, PC0]
+  CN10: [PC9, PC8, PB8, PC6, PB9, PC5, null, null, null, null, PA5, PA12, PA6,
+          PA11, PA7, PB12, PB6, PB11, PC7, null, PA9, PB2, PA8, PB1, PB10, PB15,
+          PB4, PB14, PB5, PB13, PB3, null, PA10, PC4, PA2, null, PA3, null]

@@ -1,0 +1,16 @@
+# Stream example on a Nucleo-G474RE (Renode, Simora's ADC1 triggered by TIM3 and read by circular DMA). Build first: pio run -e nucleo_g474re
+# PA1 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
+board:
+  name: nucleo_g474re-stream
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000
+  timer_hz: 170000000
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+steps:
+  - analog: {PA1: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 164\d \.\. 16[45]\d mV, mean 16[45]\d mV', within: 3s}
+  - at: 3s
+    analog: {PA1: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2\d\d\d \.\. 2[45]\d\d mV, mean 2[45]\d\d mV', within: 2.5s}

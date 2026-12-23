@@ -1,0 +1,18 @@
+# Watchdog example on a Nucleo-G474RE (Renode, Simora IWDG). Build first: pio run -e nucleo_g474re
+# Three feeds 600 ms apart keep a 1 s watchdog quiet; after "hang" the IWDG restarts the chip about 1 s later.
+board:
+  name: nucleo-g474re-watchdog
+  engine: renode
+  platform: stm32:STM32G474RE
+  uart: usart2
+  systick_hz: 170000000              # Verino runs the G474 at 170 MHz
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'WDT start after power-on', within: 3s}
+  - expect: {uart: 'WDT fed 3', within: 3s}
+  - expect: {uart: 'WDT hang', within: 100ms, new: false}
+  - expect: {uart: 'WDT start after watchdog', within: 1500ms}
+  - expect: {uart: 'WDT start after software', within: 3s}
+  - expect: {uart: 'WDT done', within: 100ms, new: false}
+  - expect: {uart: 'WDT start', absent: true, within: 3s}   # fed every 300 ms: no more restarts

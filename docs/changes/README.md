@@ -26,3 +26,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0020](0020-llm-friendly-core-names.md) | Core names and diagnostics for code that LLMs write | applied-pending-review | 0.4 |
 | [0021](0021-analogstream-imxrt-pit-interrupt.md) | AnalogStream on i.MX RT with a PIT interrupt per sample instead of DMA | applied-pending-review | 0.4 |
 | [0022](0022-nordic-nrf52840-family.md) | Nordic nRF52840 as a stand-alone family | proposed | 0.4 |
+| [0023](0023-stm32g474-standalone.md) | STM32G474 in stand-alone mode (Nucleo-G474RE) | applied-pending-review | 0.4 |

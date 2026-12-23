@@ -35,10 +35,10 @@ constexpr unsigned kAlignBytes = 4;
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_F1)
 constexpr unsigned kAlignBytes = 4;
-#elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_L4)
+#elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
 constexpr unsigned kAlignBytes = 8;
 #else
-#error "vr::Settings on STM32 covers the F4, F1, G0 and L4 series; other series need their flash layout"
+#error "vr::Settings on STM32 covers the F4, F1, G0, G4 and L4 series; other series need their flash layout"
 #endif
 #if !defined(VR_STM32_SERIES_F4) && (!defined(VR_FLASH_SIZE) || VR_FLASH_SIZE == 0)
 #error "vr::Settings needs the board's flash size (VR_FLASH_SIZE from tools/verino_pre.py; board upload.maximum_size)"
@@ -66,8 +66,8 @@ constexpr unsigned kMaxKeys = 64;   // distinct keys over all namespaces (compac
 
 struct Sector { uint32_t base, size, index; };
 
-#if defined(VR_STM32_SERIES_L4) && defined(VR_FLASH_SIZE)
-constexpr uint32_t kBank2 = FLASH_BASE + VR_FLASH_SIZE / 2;   // L4 parts of 512 KB and more have two banks (DBANK on)
+#if (defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)) && defined(VR_FLASH_SIZE)
+constexpr uint32_t kBank2 = FLASH_BASE + VR_FLASH_SIZE / 2;   // L4 and G474 parts of 512 KB and more have two banks (DBANK on)
 #endif
 
 #if defined(VR_STM32_SERIES_F4)
@@ -89,7 +89,7 @@ inline Sector sector_at_end(unsigned from_end) {
 inline Sector sector_at_end(unsigned from_end) {
   uint32_t base = FLASH_BASE + VR_FLASH_SIZE - kArea * (from_end + 1);
   uint32_t first = (base - FLASH_BASE) / FLASH_PAGE_SIZE;
-#if defined(VR_STM32_SERIES_L4)
+#if defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
   if (VR_FLASH_SIZE >= 0x80000 && base >= kBank2) first = (base - kBank2) / FLASH_PAGE_SIZE;   // dual-bank part
 #endif
   return {base, kArea, first};
@@ -219,7 +219,7 @@ struct Store {
     e.NbPages = s.size / FLASH_PAGE_SIZE;
 #else   // G0, L4
     e.TypeErase = FLASH_TYPEERASE_PAGES;
-#if defined(VR_STM32_SERIES_L4)
+#if defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
     e.Banks = VR_FLASH_SIZE >= 0x80000 && s.base >= kBank2 ? FLASH_BANK_2 : FLASH_BANK_1;
 #elif defined(FLASH_BANK_1)
     e.Banks = FLASH_BANK_1;
