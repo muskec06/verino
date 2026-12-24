@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `examples/analog` runs on the Nucleo-F767ZI in Simora (the F7 has the ADC of the F4), with a scenario and its twin.
 - Core: `vr::High`/`vr::Low`, `I2cDevice::write_read`, and a compile-time message for `!err` on `vr::Err` (change note 0020).
 
 - `verino_web.h` (change note 0019): a header-only web server with WebSocket over vr::net (routes, fixed buffers, RFC 6455 with its own SHA-1), so one web app runs on ESP32 and STM32 + W5500. `examples/web_dashboard`: a live page (pot pushed when it moves, LED commands back over the same WebSocket) on the ESP32, the ESP32-C3 simulator and a BlackPill with a W5500. `poll()` never waits: requests are read as their bytes arrive, idle and half-sent ones time out (`VR_WEB_TIMEOUT_MS`), silent WebSocket clients are pinged and dropped (`VR_WEB_PING_MS`), so an idle browser connection or a phone that went away does not stop the live page. When every request buffer is taken, a connection that has sent nothing for `VR_WEB_IDLE_MS` (500 ms) gives way, so two browsers opening the page at once wait half a second instead of two.
