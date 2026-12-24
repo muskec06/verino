@@ -1,6 +1,7 @@
 // Parts shared by both STM32 backends (stand-alone and CubeMX mode). Apache-2.0.
 #if defined(USE_HAL_DRIVER)
 #include "verino.h"
+#include "wall_clock.h"
 #include "vr_hal.h"
 
 #include <sys/time.h>
@@ -67,21 +68,19 @@ void systick_catch_up() {   // interrupts off
 }
 }  // namespace detail
 
-// Wall-clock time (set by vr::net::sync_time over SNTP): Unix milliseconds at a HAL tick. Good for 49 days
-// after the last sync (the tick is 32-bit); vr::net queries again every hour.
+// Wall-clock time (set by vr::net::sync_time over SNTP): Unix milliseconds at a HAL tick. wall_clock.h
+// carries it over the turn of the tick; vr::net queries again every hour.
 namespace detail {
 namespace {
-int64_t g_wall_ms = 0;
-uint32_t g_wall_tick = 0;
+WallClock g_wall;
 }  // namespace
 void set_wall_clock_ms(int64_t unix_ms) {
   NoIrq lock;
-  g_wall_ms = unix_ms;
-  g_wall_tick = HAL_GetTick();
+  g_wall.set(unix_ms, HAL_GetTick());
 }
 int64_t wall_clock_ms() {
   NoIrq lock;
-  return g_wall_ms ? g_wall_ms + int64_t(HAL_GetTick() - g_wall_tick) : 0;
+  return g_wall.read(HAL_GetTick());
 }
 
 // Start flags for vr::reset_reason() and vr::sleep::reason(): RCC->CSR at the first call, then cleared (RMVF),

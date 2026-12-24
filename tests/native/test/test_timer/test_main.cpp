@@ -2,6 +2,7 @@
 #include <unity.h>
 #include <verino.h>
 #include <verino_native.h>
+#include <backends/wall_clock.h>
 
 namespace native = vr::native;
 
@@ -102,6 +103,19 @@ static void test_bad_arguments() {
   TEST_ASSERT_EQUAL(int(vr::Err::Invalid), int(none_plain.begin()));
 }
 
+static void test_wall_clock_goes_on_over_the_turn_of_millis() {
+  vr::detail::WallClock w;
+  TEST_ASSERT_TRUE(w.read(5) == 0);   // not set
+  const int64_t start = 1790000000000;
+  uint32_t tick = 0xFFFFFF00u;
+  w.set(start, tick);
+  const uint32_t day = 86400000u;
+  for (int64_t d = 1; d <= 200; ++d) {   // read once a day; the tick turns over four times
+    tick += day;
+    TEST_ASSERT_TRUE(w.read(tick) == start + d * day);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_runs_at_its_period);
@@ -111,5 +125,6 @@ int main() {
   RUN_TEST(test_masked_periods_run_once_after);
   RUN_TEST(test_survives_the_micros_wrap);
   RUN_TEST(test_bad_arguments);
+  RUN_TEST(test_wall_clock_goes_on_over_the_turn_of_millis);
   return UNITY_END();
 }

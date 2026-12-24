@@ -15,6 +15,7 @@
 // most boards have it; 0 RC oscillator, up to 5 % off).
 #if defined(VR_BACKEND_NRF52)
 #include "verino.h"
+#include "wall_clock.h"
 #include "verino_sleep.h"
 #include "verino_watchdog.h"
 #include "i2c_free.h"
@@ -1204,8 +1205,7 @@ extern "C" void RTC2_IRQHandler() {
 // ---- wall clock and chip ID, for vr::net (backends/stm32_net.ipp); time() and gettimeofday() read the clock through newlib ----
 namespace verino::detail {
 namespace {
-int64_t g_wall_ms = 0;     // Unix time at g_wall_tick; 0: not set
-uint32_t g_wall_tick = 0;
+WallClock g_wall;
 struct IrqOff {
   uint32_t was = __get_PRIMASK();
   IrqOff() { __disable_irq(); }
@@ -1214,12 +1214,11 @@ struct IrqOff {
 }  // namespace
 void set_wall_clock_ms(int64_t unix_ms) {
   IrqOff lock;
-  g_wall_ms = unix_ms;
-  g_wall_tick = millis();
+  g_wall.set(unix_ms, millis());
 }
 int64_t wall_clock_ms() {
   IrqOff lock;
-  return g_wall_ms ? g_wall_ms + int64_t(millis() - g_wall_tick) : 0;
+  return g_wall.read(millis());
 }
 uint32_t device_id(int word) { return NRF_FICR->DEVICEID[word & 1]; }
 }  // namespace verino::detail

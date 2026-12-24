@@ -314,7 +314,7 @@ inline void apply_lease(const Offer& o) {
   xfer_write(GAR, 0, g.gw, 4);
   ip_text(g.ip, g.ip_text);
   g.lease_s = o.lease_s ? o.lease_s : 3600;
-  g.lease_at = millis();
+  g.lease_at = g.renew_retry_at = millis();
 }
 
 inline uint32_t new_xid() { return (uint32_t(g.mac[2]) << 24 | uint32_t(g.mac[3]) << 16) ^ millis() ^ 0x5654u; }
@@ -344,11 +344,12 @@ inline bool dhcp_bind(uint32_t timeout_ms) {
   return ok;
 }
 
-// Renewal at half the lease: REQUEST to the server that gave it. Failing that, a retry every minute; when
+// Renewal at half the lease, and at the latest after 20 days (a 32-bit millis() cannot tell more than 49): REQUEST to the server that gave it. Failing that, a retry every minute; when
 // the lease runs out the address is dropped and DHCP starts again.
 inline void dhcp_renew() {
+  constexpr uint32_t kRenewMax = 20u * 86400u;
   const uint32_t age_s = (millis() - g.lease_at) / 1000;
-  if (!g.lease_s || age_s < g.lease_s / 2 || int32_t(millis() - g.renew_retry_at) < 0) return;
+  if (!g.lease_s || age_s < (g.lease_s / 2 < kRenewMax ? g.lease_s / 2 : kRenewMax) || int32_t(millis() - g.renew_retry_at) < 0) return;
   bool ok = false;
   const int s = open_socket(UDP, 68);
   if (s >= 0) {
