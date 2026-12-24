@@ -1,0 +1,21 @@
+# at step 4: the flash answers ef4016
+# RTOS example on bluepill_f103c8 (Renode) with a W25Q32 flash model. Build first: pio run -e bluepill_f103c8
+# The press goes interrupt -> queue -> main task; the reader task reads the flash status every 250 ms.
+board:
+  name: bluepill-f103c8-rtos
+  engine: renode
+  platform: stm32:STM32F103C8
+  uart: usart1
+  systick_hz: 72000000
+  parts:
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/bluepill_f103c8/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PB1: 1}                       # released
+  - expect: {uart: 'RTOS ready', within: 2s}
+  - at: 2s
+    drive: {PB1: 0}                       # press
+  - expect: {uart: 'RTOS press at \d+ ms, flash id ef4017, status reads [4-9]', within: 200ms, new: false}
+  - expect: {spi: {device: flash, write: [0x05]}}
+  - expect: {pin: {name: PB0, edge: rising}, within: 1s}

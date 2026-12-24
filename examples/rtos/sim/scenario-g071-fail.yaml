@@ -1,0 +1,21 @@
+# at step 4: the flash answers ef4016
+# RTOS example on nucleo_g071rb (Renode) with a W25Q32 flash model. Build first: pio run -e nucleo_g071rb
+# The press goes interrupt -> queue -> main task; the reader task reads the flash status every 250 ms.
+board:
+  name: nucleo-g071rb-rtos
+  engine: renode
+  platform: stm32:STM32G071RB
+  uart: usart2
+  systick_hz: 64000000
+  parts:
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_g071rb/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PB1: 1}                       # released
+  - expect: {uart: 'RTOS ready', within: 2s}
+  - at: 2s
+    drive: {PB1: 0}                       # press
+  - expect: {uart: 'RTOS press at \d+ ms, flash id ef4017, status reads [4-9]', within: 200ms, new: false}
+  - expect: {spi: {device: flash, write: [0x05]}}
+  - expect: {pin: {name: PB0, edge: rising}, within: 1s}

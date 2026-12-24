@@ -149,6 +149,8 @@ jobs:
           - {project: tests/families, env: l1_ioc}                    # CubeMX mode on L1, TIM time base
           - {project: tests/families, env: f411_ioc_rtos}             # CubeMX mode with FreeRTOS
           - {project: examples/rtos, env: esp32dev}                   # FreeRTOS task + ISR -> queue
+          - {project: examples/rtos, env: blackpill_f411ce}           # Verino's FreeRTOS copy, Cortex-M4F
+          - {project: examples/rtos, env: nucleo_g071rb}              # the same, Cortex-M0+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -18,12 +18,21 @@
 #include VR_STM32_AF_HEADER
 #include "stm32_exti.h"
 #include "verino_can.h"
+#include "rtos_lock.h"   // bus and log mutexes when the project uses verino_rtos.h
 
 // Console for vr::log: VR_LOG_UART_PORT from the board table (USART1 on PA9/PA10, USART2 on
 // PA2/PA3 for the Nucleo ST-Link VCP, USART3 on PD8/PD9 for the Nucleo-144 VCP, USART6 on PA11/PA12);
 // -DVR_LOG_UART_PORT=n overrides.
 
+#if VR_RTOS_KERNEL
+extern "C" void xPortSysTickHandler(void);
+extern "C" void SysTick_Handler(void) {
+  HAL_IncTick();
+  if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) xPortSysTickHandler();
+}
+#else
 extern "C" void SysTick_Handler(void) { HAL_IncTick(); }
+#endif
 
 #if defined(STM32G0) || defined(STM32C0)   // same GPIO clocks, EXTI, ADC and grouped vectors
 #define VR_STM32_G0_LIKE 1
@@ -56,6 +65,7 @@ extern "C" void SysTick_Handler(void) { HAL_IncTick(); }
 namespace verino {
 namespace {
 constexpr uint32_t kBusTimeoutMs = 50;
+detail::BusLock g_i2c_lock[3], g_spi_lock[6], g_adc_lock, g_log_lock;   // empty without FreeRTOS
 constexpr PinId pa(int n) { return PinId(n); }
 
 GPIO_TypeDef* port(PinId id) { return reinterpret_cast<GPIO_TypeDef*>(GPIOA_BASE + (id >> 4) * 0x400u); }
@@ -416,7 +426,8 @@ __attribute__((always_inline)) inline void log_write(const char* s, size_t n) { 
   constexpr PinId tx = kPort == 2 ? pa(2) : kPort == 6 ? pa(11) : kPort == 3 ? PinId(3 * 16 + 8) : pa(9);   // USART3: PD8
   constexpr PinId rx = kPort == 2 ? pa(3) : kPort == 6 ? pa(12) : kPort == 3 ? PinId(3 * 16 + 9) : pa(10);  // PD9
   (void)rx;  // the console only transmits
-  if (uart_open(kPort, tx, kNoPin, 115200) != Err::Ok) return;
+  detail::BusGuard guard(g_log_lock, 100);
+  if (!guard.ok() || uart_open(kPort, tx, kNoPin, 115200) != Err::Ok) return;
   HAL_UART_Transmit(&g_uart[uart_slot(kPort)], (uint8_t*)s, uint16_t(n), 100);
 }
 
@@ -438,7 +449,44 @@ void systick_catch_up();
 void tick_catch_up() { systick_catch_up(); }   // called by the outermost NoIrq as it ends
 }  // namespace detail
 uint32_t micros() { return detail::systick_micros(); }
-void delay_ms(uint32_t ms) {   // HAL_Delay's wait (+1 tick: the first may come at once), asleep between ticks:
+#if VR_RTOS_KERNEL
+#ifndef VR_APP_STACK
+#define VR_APP_STACK 4096   // bytes; -DVR_APP_STACK=n in build_flags
+#endif
+extern "C" void vPortSetupTimerInterrupt(void) {}   // SysTick already runs at 1 kHz for HAL_GetTick(): the kernel shares it
+extern "C" void vApplicationIdleHook(void) { __WFI(); }
+extern "C" void vApplicationGetIdleTaskMemory(StaticTask_t** tcb, StackType_t** stack, uint32_t* words) {
+  static StaticTask_t t;
+  static StackType_t s[configMINIMAL_STACK_SIZE];
+  *tcb = &t; *stack = s; *words = configMINIMAL_STACK_SIZE;
+}
+extern "C" void vApplicationStackOverflowHook(TaskHandle_t, char* name) { log::fatal("task %s: stack overflow", name); }
+extern "C" void vr_rtos_assert(const char* file, int line) {
+  taskDISABLE_INTERRUPTS();
+  log::fatal("FreeRTOS assert, %s:%d", file, line);
+}
+namespace detail {
+void run_as_task(void (*app)()) {
+  static StaticTask_t tcb;
+  static StackType_t stack[VR_APP_STACK / sizeof(StackType_t)];
+  static void (*entry)() = app;
+  g_log_lock.create();
+  g_adc_lock.create();
+  xTaskCreateStatic([](void*) { entry(); for (;;) delay_ms(1000); }, "app", VR_APP_STACK / sizeof(StackType_t), nullptr, 1, stack, &tcb);
+  vTaskStartScheduler();
+  for (;;) {}
+}
+}  // namespace detail
+#endif
+void delay_ms(uint32_t ms) {
+#if VR_RTOS
+  if (detail::rtos_running()) {   // the other tasks run meanwhile
+    const uint32_t start = HAL_GetTick(), want = ms < 0xFFFFFFFFu ? ms + 1 : ms;   // + 1: the first tick may come at once
+    for (uint32_t done; (done = HAL_GetTick() - start) < want;) vTaskDelay(TickType_t(want - done));
+    return;
+  }
+#endif
+  // HAL_Delay's wait (+1 tick: the first may come at once), asleep between ticks:
   const uint32_t start = HAL_GetTick();   // less power, and an emulator skips the idle time instead of running it
   const uint32_t want = ms < 0xFFFFFFFFu ? ms + uint32_t(uwTickFreq) : ms;   // the longest wait stays as it is
   while (HAL_GetTick() - start < want) __WFI();   // SysTick (or any interrupt) wakes it
@@ -483,6 +531,7 @@ Err I2c::begin() {
   uint8_t n = bus_.port;
   if (n < 1 || n > 3 || !kI2c[n - 1]) return Err::Invalid;
   if (i2c(n)) return Err::Ok;
+  g_i2c_lock[n - 1].create();
   i2c_clock(n);
   if (!route(1, n, 0, bus_.sda, true) || !route(1, n, 1, bus_.scl, true)) return Err::Invalid;
   I2C_HandleTypeDef& h = g_i2c[n - 1];
@@ -501,15 +550,19 @@ Err I2c::begin() {
 Err I2c::do_write(uint8_t addr, const uint8_t* d, size_t n) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
+  detail::BusGuard guard(g_i2c_lock[bus_.port - 1], kBusTimeoutMs);
+  if (!guard.ok()) return Err::Busy;
   return map(HAL_I2C_Master_Transmit(h, uint16_t(addr << 1), const_cast<uint8_t*>(d), uint16_t(n), kBusTimeoutMs));
 }
 Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   I2C_HandleTypeDef* h = i2c(bus_.port);
   if (!h) return Err::Invalid;
+  detail::BusGuard guard(g_i2c_lock[bus_.port - 1], kBusTimeoutMs);   // write and read stay together
+  if (!guard.ok()) return Err::Busy;
   if (wn == 1)
     return map(HAL_I2C_Mem_Read(h, uint16_t(addr << 1), w[0], I2C_MEMADD_SIZE_8BIT, r, uint16_t(rn), kBusTimeoutMs));
   if (wn > 0) {
-    Err e = do_write(addr, w, wn);
+    Err e = map(HAL_I2C_Master_Transmit(h, uint16_t(addr << 1), const_cast<uint8_t*>(w), uint16_t(wn), kBusTimeoutMs));
     if (e != Err::Ok) return e;
   }
   return map(HAL_I2C_Master_Receive(h, uint16_t(addr << 1), r, uint16_t(rn), kBusTimeoutMs));
@@ -796,7 +849,8 @@ Err AnalogIn::begin() {
 }
 
 std::optional<uint16_t> AnalogIn::read_raw() {
-  if (channel_ == 0xFF) return std::nullopt;
+  detail::BusGuard guard(g_adc_lock, kBusTimeoutMs);
+  if (channel_ == 0xFF || !guard.ok()) return std::nullopt;
   return adc_convert(adc_channel(channel_));
 }
 
@@ -804,6 +858,8 @@ std::optional<uint16_t> AnalogIn::read_raw() {
 // (datasheet, "Internal reference voltage calibration values"; address and VDDA in vr_hal.h).
 std::optional<uint16_t> AnalogIn::read_mv() {
   auto raw = read_raw();
+  detail::BusGuard guard(g_adc_lock, kBusTimeoutMs);
+  if (!guard.ok()) return std::nullopt;
   auto ref = adc_convert(ADC_CHANNEL_VREFINT);
   if (!raw || !ref || *ref == 0) return std::nullopt;
 #if defined(STM32F1)
@@ -1693,6 +1749,7 @@ uint16_t AnalogStream::to_mv(uint16_t raw) const {
 Err Spi::begin() {
   uint8_t n = bus_.port;
   if (!spi_instance(n)) return Err::Invalid;
+  g_spi_lock[n - 1].create();
   spi_clock(n);
   if (!route(2, n, 0, bus_.sck, false) || !route(2, n, 1, bus_.mosi, false) ||
       !route(2, n, 2, bus_.miso, false))
@@ -1703,6 +1760,8 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
                   size_t rn, bool duplex) {
   uint8_t n = bus_.port;
   if (!spi_instance(n) || (duplex && wn != rn)) return Err::Invalid;
+  detail::BusGuard guard(g_spi_lock[n - 1], kBusTimeoutMs);   // one CS cycle per task at a time
+  if (!guard.ok()) return Err::Busy;
   Err e = spi_configure(n, hz, mode);
   if (e != Err::Ok) return e;
   static uint8_t cs_ready[8][2];  // one bit per pin: ports A..H

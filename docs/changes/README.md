@@ -31,3 +31,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0025](0025-imxrt-pin-solver.md) | Pin solver, board data and W5500 network for the i.MX RT1064 EVK | applied-pending-review | 0.4 |
 | [0026](0026-imxrt-pads.md) | The i.MX RT1064 backend routes its pads | applied-pending-review | 0.4 |
 | [0027](0027-stm32h743-standalone.md) | STM32H743 in stand-alone mode (Nucleo-H743ZI) | applied-pending-review | 0.4 |
+| [0028](0028-freertos-stm32.md) | FreeRTOS on stand-alone STM32 | applied-pending-review | 0.4 |

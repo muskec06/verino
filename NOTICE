@@ -20,3 +20,7 @@ unchanged copies of:
 This product includes FatFs R0.16 (http://elm-chan.org/fsw/ff/), Copyright (C) 2025 ChaN, under the FatFs
 licence (1-clause BSD style; notice in the files), as distributed with ESP-IDF 6.1 (components/fatfs/src).
 Files: src/third_party/fatfs/ff.c.inc, ff.h, diskio.h (ffconf.h is Verino's configuration).
+
+This product includes the FreeRTOS Kernel V10.3.1 (http://www.FreeRTOS.org), Copyright (C) 2020 Amazon.com, Inc. or its affiliates,
+MIT License (notice in the files), as distributed in STMicroelectronics' STM32CubeH7 package.
+Files: src/third_party/freertos/ except FreeRTOSConfig.h and portmacro.h, which are Verino's.

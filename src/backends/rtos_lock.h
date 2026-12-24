@@ -1,10 +1,11 @@
 // Internal to the hardware backends: a per-bus mutex when FreeRTOS runs. Apache-2.0.
 // ESP-IDF always has FreeRTOS; STM32 CubeMX mode has it when the .ioc enables it
-// (VR_IOC_FREERTOS from tools/ioc.py). Before the scheduler starts and inside interrupts the
+// (VR_IOC_FREERTOS from tools/ioc.py), stand-alone mode when the project uses verino_rtos.h (rtos_kernel.h). Before the scheduler starts and inside interrupts the
 // lock does nothing: there is nobody to wait for, and bus calls do not belong in interrupts.
 // Waits are bounded (D-016): a busy bus returns Err::Busy instead of blocking forever.
 #pragma once
 #include "verino.h"
+#include "rtos_kernel.h"
 
 #if defined(ESP_PLATFORM)
 #include "freertos/FreeRTOS.h"
@@ -16,6 +17,12 @@
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "task.h"
+#define VR_RTOS 1
+#define VR_IN_ISR() ((SCB->ICSR & SCB_ICSR_VECTACTIVE_Msk) != 0)
+#elif VR_RTOS_KERNEL
+#include "../third_party/freertos/FreeRTOS.h"
+#include "../third_party/freertos/semphr.h"
+#include "../third_party/freertos/task.h"
 #define VR_RTOS 1
 #define VR_IN_ISR() ((SCB->ICSR & SCB_ICSR_VECTACTIVE_Msk) != 0)
 #else

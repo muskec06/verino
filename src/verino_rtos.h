@@ -11,7 +11,9 @@
 // receive(), wait() and lock() belong in tasks. Objects are created on first use, so they can be globals,
 // members or locals. Everything else of FreeRTOS stays available through handle().
 //
-// Where: ESP32 (ESP-IDF), STM32 in CubeMX mode with FreeRTOS enabled in the .ioc, and the native backend
+// Where: ESP32 (ESP-IDF); stand-alone STM32, where including this file brings Verino's own FreeRTOS copy into the build
+// (static memory only; the app runs in a task of VR_APP_STACK bytes, 4096 by default, at priority 1 as on ESP32);
+// STM32 in CubeMX mode with FreeRTOS enabled in the .ioc; and the native backend
 // (single-threaded: a wait advances the simulated clock, so timer callbacks and native::drive interrupts
 // can fill a queue while a test waits; Task::start() does not run tasks there, test their bodies directly).
 #pragma once
@@ -32,13 +34,21 @@
 #if defined(VR_MODE_IOC)
 #include "verino_ioc.h"
 #endif
-#if !(defined(VR_IOC_FREERTOS) && VR_IOC_FREERTOS)
-#error "verino_rtos.h needs FreeRTOS: enable it in the .ioc (CubeMX mode) and run tools/ioc.py again; stand-alone STM32 has no RTOS"
-#endif
+#if defined(VR_IOC_FREERTOS) && VR_IOC_FREERTOS
 #include "FreeRTOS.h"
 #include "queue.h"
 #include "semphr.h"
 #include "task.h"
+#elif defined(VR_MODE_IOC)
+#error "verino_rtos.h needs FreeRTOS: enable it in the .ioc (CubeMX mode) and run tools/ioc.py again"
+#elif VR_RTOS_KERNEL
+#include "third_party/freertos/FreeRTOS.h"
+#include "third_party/freertos/queue.h"
+#include "third_party/freertos/semphr.h"
+#include "third_party/freertos/task.h"
+#else
+#error "verino_rtos.h: this build has no FreeRTOS. tools/verino_pre.py adds it when a file in src/ or include/ includes verino_rtos.h; set custom_verino_rtos = yes when only a library does"
+#endif
 #define VR_RTOS_FREERTOS 1
 #else
 #include "verino_native.h"
@@ -60,7 +70,11 @@ struct CreateGuard {   // first-use creation; a task and an interrupt (or the ot
   ~CreateGuard() { portEXIT_CRITICAL_SAFE(&rtos_mux); }
 };
 #else
-inline bool in_isr() { return xPortIsInsideInterrupt(); }
+inline bool in_isr() {   // not xPortIsInsideInterrupt(): the kernel's Cortex-M0 port has none
+  uint32_t ipsr;
+  __asm volatile("mrs %0, ipsr" : "=r"(ipsr));
+  return ipsr != 0;
+}
 struct CreateGuard {
   CreateGuard() : isr_(in_isr()) {
     if (isr_) mask_ = taskENTER_CRITICAL_FROM_ISR(); else taskENTER_CRITICAL();

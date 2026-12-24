@@ -15,9 +15,17 @@
 // H7: the F4's RTC on EXTI line 19, all three domains go down together; the voltage scale is asked for again before the PLL is chosen.
 // deep(): STANDBY. RAM is lost and the chip restarts; wake-up by the RTC timer or the WKUP pin (PA0: rising
 // edge, wake_level true, on F4; on L4 and G0 WKUP1 = PA0 takes either level). VR_KEEP has no place on F4 parts without backup SRAM: keep values in vr::Settings.
-// Not with an RTOS (its tick is SysTick, stopped in STOP): Err::Busy.
+// With Verino's own FreeRTOS copy (verino_rtos.h) light() stops every task and then moves the kernel's tick on as well: waits that ran out
+// meanwhile end at once. In CubeMX mode with FreeRTOS: Err::Busy (Verino does not know that kernel's tick).
 #pragma once
 #include "vr_hal.h"
+#if defined(VR_MODE_IOC)
+#include "verino_ioc.h"
+#endif
+#if VR_RTOS_KERNEL
+#include "../third_party/freertos/FreeRTOS.h"
+#include "../third_party/freertos/task.h"
+#endif
 
 #if !defined(VR_STM32_SERIES_F4) && !defined(VR_STM32_SERIES_F7) && !defined(VR_STM32_SERIES_H7) && !defined(VR_STM32_SERIES_F1) && !defined(VR_STM32_SERIES_L4) && !defined(VR_STM32_SERIES_G0) && !defined(VR_STM32_SERIES_G4) && !defined(VR_STM32_SERIES_C0)
 #error "vr::sleep on STM32 covers the F4, F7, H7, F1, L4, G4, G0 and C0 series so far"
@@ -395,7 +403,7 @@ inline Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) 
   using namespace detail_stm32;
   reason();
   if (ms == kNoTimer && wake_pin == kNoPin) return Err::Invalid;
-#if defined(VR_RTOS) && VR_RTOS
+#if defined(VR_IOC_FREERTOS) && VR_IOC_FREERTOS
   return Err::Busy;
 #endif
   if (wake_pin != kNoPin && level_of(wake_pin) == wake_level) {   // already there: no edge would come
@@ -448,6 +456,9 @@ inline Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) 
     }
   }
   __enable_irq();
+#if VR_RTOS_KERNEL
+  if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xTaskCatchUpTicks(slept);
+#endif
   return Err::Ok;
 }
 

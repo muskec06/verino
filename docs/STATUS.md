@@ -35,6 +35,7 @@
 - STM32G474 stand-alone (0023): Nucleo-G474RE at 170 MHz on the L4 paths with DMAMUX; I2C, SPI, UART, ADC, timers,
   settings, watchdog and W5500 pass in Simora; `vr::Can` on FDCAN1 to 3 with classic frames.
 - STM32C071 stand-alone (0024): Nucleo-C071RB at 48 MHz on the G0 paths; the same set passes in Simora.
+- FreeRTOS on stand-alone STM32 (0028): examples/rtos passes on eight STM32 boards in Simora.
 - STM32H743 stand-alone (0027): Nucleo-H743ZI at 400 MHz; the same set and `vr::Can` pass in Simora.
 - Pin solver for STM32 stand-alone boards (0013: AF tables, timer order, EXTI, F1 remaps, DAC, console pins,
   `may_be_joined`, `shared`, `morpho`); board files in `chipdata/boards/`, each naming its source.
@@ -70,7 +71,7 @@
   RAM, 0019 web server with WebSocket, 0020 Core names and diagnostics for code that LLMs write, 0021 AnalogStream
   on i.MX RT by a PIT interrupt per sample, 0023 G474 stand-alone,
   0024 C071 stand-alone,
-  0025 i.MX RT pin solver, 0026 i.MX RT pads, 0027 H743 stand-alone.
+  0025 i.MX RT pin solver, 0026 i.MX RT pads, 0027 H743 stand-alone, 0028 FreeRTOS on STM32.
 - 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session

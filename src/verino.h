@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include <optional>
 #include <type_traits>
+#include "backends/rtos_kernel.h"
 
 // VR_HAS_DAC: 1 when the chip has a DAC that vr::AnalogOut drives. ESP32 and ESP32-S2 have one; the
 // STM32 lines with stand-alone support (F411) have none, and STM32 DACs in CubeMX mode are not wired
@@ -491,7 +492,10 @@ bool begin(D&... d) {
   return ok;
 }
 
-namespace detail { void system_init(); }
+namespace detail {
+void system_init();
+[[noreturn]] void run_as_task(void (*app)());   // starts FreeRTOS (builds with VR_RTOS_KERNEL only)
+}
 }  // namespace verino
 
 namespace vr = verino;
@@ -517,6 +521,19 @@ namespace vr = verino;
       ::verino::log::fatal("Core start failed");    \
     vr_app_main();                                 \
   }    \
+  void vr_app_main()
+#elif VR_RTOS_KERNEL
+// The app is a FreeRTOS task, as on ESP32; Verino's objects begin inside it because the kernel's locks need a running scheduler.
+#define VR_APP()                                   \
+  void vr_app_main();                              \
+  extern "C" int main() {                          \
+    ::verino::detail::system_init();               \
+    ::verino::detail::run_as_task([] {             \
+      if (!::verino::detail::AutoBegin::begin_all()) \
+        ::verino::log::fatal("Core start failed"); \
+      vr_app_main();                               \
+    });                                            \
+  }                                                \
   void vr_app_main()
 #else
 #define VR_APP()                                   \

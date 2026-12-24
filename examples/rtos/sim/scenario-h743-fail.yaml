@@ -1,0 +1,22 @@
+# at step 4: the flash answers ef4016
+# RTOS example on nucleo_h743zi (Renode) with a W25Q32 flash model. Build first: pio run -e nucleo_h743zi
+# The press goes interrupt -> queue -> main task; the reader task reads the flash status every 250 ms.
+board:
+  name: nucleo-h743zi-rtos
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+  parts:
+    - {name: flash, model: w25q32, bus: spi1, cs: PA4}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PB1: 1}                       # released
+  - expect: {uart: 'RTOS ready', within: 2s}
+  - at: 2s
+    drive: {PB1: 0}                       # press
+  - expect: {uart: 'RTOS press at \d+ ms, flash id ef4017, status reads [4-9]', within: 200ms, new: false}
+  - expect: {spi: {device: flash, write: [0x05]}}
+  - expect: {pin: {name: PB0, edge: rising}, within: 1s}
