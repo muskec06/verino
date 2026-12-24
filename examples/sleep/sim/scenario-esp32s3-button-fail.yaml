@@ -1,0 +1,25 @@
+# Negative twin: expects the deep-sleep start to come from the timer; must fail at step 9.
+# Sleep example on an ESP32-S3 (QEMU), the BOOT button ends both sleeps. Build first: pio run.
+board:
+  name: esp32s3-sleep
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 10s
+steps:
+  - drive: {GPIO0: 1}                      # BOOT button released
+  - expect: {uart: "SLEEP start 1 after power-on", within: 3s}
+  - at: 0.5s
+    drive: {GPIO0: 0}                      # press during the light sleep (GPIO wake-up)
+  - expect: {uart: "SLEEP light ended by button after \\d{1,3} ms", within: 500ms}
+  - at: 0.6s
+    drive: {GPIO0: 1}                      # released: the app waits for it before deep sleep
+  - expect: {uart: "SLEEP deep for 1000 ms", within: 1s, new: false}
+  - at: 1.1s
+    drive: {GPIO0: 0}                      # press during the deep sleep (EXT0 wake-up, RTC GPIO 0)
+  - at: 1.11s
+    drive: {GPIO0: 1}
+  - expect: {uart: "SLEEP start 2 after timer", within: 2s}
+  - expect: {uart: "SLEEP light ended by timer", within: 2s}
+  - expect: {uart: "SLEEP start 3 after timer", within: 3s}
+  - expect: {uart: "SLEEP done", within: 1s}
