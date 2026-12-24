@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- Pin solver, STM32: roles `counter`, `encoder_a` and `encoder_b` (a whole timer, A on channel 1 and B on channel 2, PWM on other timers).
+- Pin solver, ESP32: an analog input goes to ADC1 before ADC2, which `vr::AnalogStream` and Wi-Fi cannot use.
+- `vr::Settings` and `vr::sleep` on the i.MX RT say that they are missing, in place of a linker error.
+- Fix: `vr::Settings` did not compile on the STM32L432 (one flash bank).
 - Fix: `vr::micros()` on the i.MX RT1064 went back by 1 ms when a tick fell into a `vr::NoIrq`, so a `delay_us()` there could end at once (1-Wire slots broke at times). A pending tick is counted now.
 - Fix: `vr::AnalogIn` and `vr::AnalogStream` on the STM32G0 and C0 read inputs IN15 and above (G071: PB11, PB12, PC4, PC5; C071: PB0 to PB2). The ADC's sequencer had a mode with 4 bits a rank, so PB12 read PA0.
 - `examples/analog` runs on the Nucleo-F767ZI in Simora (the F7 has the ADC of the F4), with a scenario and its twin.

@@ -32,11 +32,12 @@ AF_DIR = ROOT / "src" / "backends"
 
 LOG_UART_PINS = {1: ("PA9", "PA10"), 2: ("PA2", "PA3"), 6: ("PA11", "PA12")}   # src/backends/stm32cube.cpp
 PWM_ORDER = [2, 3, 4, 5, 9, 10, 11, 14, 15, 16, 17, 1]                         # Pwm::begin() in stm32cube.cpp
+COUNT_ORDER = [2, 5, 3, 4, 1, 9]     # Counter::begin() (channel 1 or 2) and Encoder::begin() (A on 1, B on 2; not TIM9) there
 KIND = {"I2C": 1, "SPI": 2, "UART": 3}
 SLOT = {"i2c_sda": ("I2C", 0), "i2c_scl": ("I2C", 1), "spi_clk": ("SPI", 0), "spi_mosi": ("SPI", 1),
         "spi_miso": ("SPI", 2), "uart_tx": ("UART", 0), "uart_rx": ("UART", 1)}
 PLAIN = {"output", "input", "input_pull", "input_irq", "spi_cs"}   # every STM32 GPIO has PUPDR pull-ups
-ROLES = PLAIN | {"pwm", "adc"} | set(SLOT)
+ROLES = PLAIN | {"pwm", "adc", "counter", "encoder_a", "encoder_b"} | set(SLOT)
 NAMES = {"I2C": "I2C", "SPI": "SPI", "UART": "USART"}
 
 
@@ -122,6 +123,7 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
     exti: dict[int, str] = {}
     timers: dict[int, int] = {}            # timer -> Hz
     channels: set[tuple[int, int]] = set()
+    counting: dict[int, str] = {}          # timers that count: whole, no PWM beside it
     f1 = board.family.startswith("f1")
     remap: dict[tuple[int, int], int] = {}   # F1: (kind, peripheral) -> remap values still possible (mask)
 
@@ -171,14 +173,57 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
         if d.get("role") not in ROLES:
             raise SystemExit(f"pins: role '{d.get('role')}' for '{d.get('name')}' is not solved on STM32 boards yet. "
                              f"Known: {', '.join(sorted(ROLES))}")
+    encoders: dict[str, dict[str, list[int]]] = {}
+    for i, d in enumerate(devices):
+        if d["role"].startswith("encoder_"):
+            encoders.setdefault(str(d.get("bus", "MAIN")).upper(), {}).setdefault(d["role"][-1], []).append(i)
+    for bus, parts in encoders.items():
+        if len(parts.get("a", [])) != 1 or len(parts.get("b", [])) != 1:
+            raise SystemExit(f"pins: encoder '{bus}' needs one encoder_a and one encoder_b pin")
+
+    def count_on(pairs: list, what: str, order: list):
+        """Takes one timer for (device index, channels allowed) pairs, in the order that begin() tries them."""
+        for t in order:
+            if t in counting or t in timers:
+                continue
+            got = []
+            for i, allowed in pairs:
+                fixed = fixed_of(devices[i])
+                rows = [r for r in board.af["kTimCh"] if r[1] == t and r[2] in allowed and fits(r)
+                        and (r[3] == fixed if fixed is not None else r[3] in board.header) and r[3] not in [x[3] for x in got]
+                        and not usable(r[3], devices[i]["name"], fixed is not None)]
+                if not rows:
+                    break
+                got.append(min(rows, key=lambda r: (r[3] in board.extra or r[3] in board.shared,
+                                                    board.header.index(r[3]) if r[3] in board.header else 999)))
+            if len(got) < len(pairs):
+                continue
+            counting[t] = what
+            for (i, _), r in zip(pairs, got, strict=True):
+                keep(r)
+                take(i, devices[i], r[3], f"TIM{t}_CH{r[2]}", detail=f"TIM{t} counts")
+            return
+        where = " and ".join(pin_name(f) for i, _ in pairs if (f := fixed_of(devices[i])) is not None)
+        raise SystemExit(f"pins: no free timer counts {what}{' on ' + where if where else ''} on {board.name}; "
+                         "count edges with input_irq pins instead")
+
     # Locked pins first, then buses, ADC and PWM (scarce), then the rest; brief order inside each group.
-    rank = lambda i: (fixed_of(devices[i]) is None, devices[i]["role"] not in SLOT,   # noqa: E731
+    counts = {"counter", "encoder_a", "encoder_b"}
+    rank = lambda i: (fixed_of(devices[i]) is None, devices[i]["role"] not in SLOT, devices[i]["role"] not in counts,   # noqa: E731
                       devices[i]["role"] not in ("adc", "pwm"), i)
     groups: dict[tuple[str, str], int] = {}   # (kind, bus) -> instance
     for i in sorted(range(len(devices)), key=rank):
         d = devices[i]
         role, fixed = d["role"], fixed_of(d)
-        if role in SLOT:
+        if role in counts:
+            if i in out:   # the other half of an encoder already placed
+                continue
+            if role == "counter":
+                count_on([(i, (1, 2))], f"'{d['name']}'", COUNT_ORDER)
+            else:
+                a, b = (encoders[str(d.get("bus", "MAIN")).upper()][k][0] for k in "ab")
+                count_on([(a, (1,)), (b, (2,))], f"encoder '{devices[a]['name']}', '{devices[b]['name']}'", [t for t in COUNT_ORDER if t != 9])
+        elif role in SLOT:
             kind, slot = SLOT[role]
             key = (kind, str(d.get("bus", "MAIN")).upper())
             rows = [r for r in board.af["kAf"] if r[0] == KIND[kind] and r[2] == slot]
@@ -220,6 +265,8 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
                 if usable(n, d["name"], fixed is not None):
                     continue
                 for t in PWM_ORDER:   # the timer Pwm::begin() takes for this pin
+                    if t in counting:
+                        continue   # Pwm::begin() moves on to another timer
                     rows_t = [r for r in board.af["kTimCh"] if r[1] == t and r[3] == n]
                     ch = [r[2] for r in rows_t]
                     if ch and timers.get(t, hz) == hz and (t, ch[0]) not in channels and fits(rows_t[0]):

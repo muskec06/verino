@@ -28,6 +28,21 @@ def test_never_hands_out_usb_crystal_console_or_onboard_pins():
         solve([{"name": f"o{i}", "role": "output"} for i in range(40)])
 
 
+def test_counters_and_encoders_get_a_whole_timer():
+    enc = [{"name": "a", "role": "encoder_a", "bus": "knob"}, {"name": "b", "role": "encoder_b", "bus": "knob"}]
+    board, res = solve([*enc, {"name": "flow", "role": "counter"}, {"name": "led", "role": "pwm"}])
+    ta, tb = (res[k].function.split("_") for k in "ab")
+    assert ta[0] == tb[0] and (ta[1], tb[1]) == ("CH1", "CH2")            # one timer, A on channel 1, B on channel 2
+    used = [res[k].function.split("_")[0] for k in ("a", "flow", "led")]
+    assert len(set(used)) == 3 and res["flow"].function.endswith(("CH1", "CH2"))
+    with pytest.raises(SystemExit, match="no free timer counts 'x' on PB2"):   # PB2 has no timer channel
+        solve([{"name": "x", "role": "counter", "gpio": "PB2"}])
+    with pytest.raises(SystemExit, match="needs one encoder_a and one encoder_b"):
+        solve(enc[:1])
+    with pytest.raises(SystemExit, match="no free timer counts"):
+        solve([{"name": f"c{i}", "role": "counter"} for i in range(7)])
+
+
 def test_locked_pins_are_checked():
     board, res = solve([{"name": "led", "role": "output", "gpio": "PC13"}])
     assert name(board, res["led"]) == "PC13" and any("3 mA" in n for n in res["led"].notes)
@@ -108,7 +123,7 @@ def test_unsolved_roles_and_chip_limits_say_so():
     with pytest.raises(SystemExit, match="has none"):   # chipdata/caps: the F411 has no DAC
         solve([{"name": "d", "role": "dac"}])
     with pytest.raises(SystemExit, match="not solved on STM32"):
-        solve([{"name": "c", "role": "counter"}])
+        solve([{"name": "c", "role": "i2s_bck"}])
 
 
 def test_af_table_timers_match_the_caps_table():   # D-040: one set of chip facts

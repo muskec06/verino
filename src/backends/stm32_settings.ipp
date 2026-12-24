@@ -219,7 +219,7 @@ struct Store {
     e.NbPages = s.size / FLASH_PAGE_SIZE;
 #else   // G0, L4
     e.TypeErase = FLASH_TYPEERASE_PAGES;
-#if defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
+#if defined(FLASH_BANK_2) && (defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4))   // the L43x has one bank
     e.Banks = VR_FLASH_SIZE >= 0x80000 && s.base >= kBank2 ? FLASH_BANK_2 : FLASH_BANK_1;
 #elif defined(FLASH_BANK_1)
     e.Banks = FLASH_BANK_1;

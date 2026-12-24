@@ -101,6 +101,9 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #include "backends/stm32_sleep.ipp"
 
+#elif defined(VR_BACKEND_MCUX)
+#error "vr::sleep is not on the i.MX RT yet (it has no backend there)"
+
 #elif defined(VR_BACKEND_NRF52)
 // nRF52 (backends/nrf52.cpp): light() is System ON idle with the clocks off, woken by RTC2 or the pin's SENSE. deep() with
 // ms = 0 is System OFF, woken by the pin; System OFF has no timer, so deep() with a time idles in System ON for it (more

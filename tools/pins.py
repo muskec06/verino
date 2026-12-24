@@ -227,7 +227,7 @@ def candidates(board: Board, role: str, wifi: bool, used: set[int], want: str = 
             if not dac:
                 continue
             fn = dac[0]
-        c = cost(g, role, want)
+        c = cost(g, role, want) + (role == "adc" and not fn.startswith("ADC1_"))   # ADC1 first: AnalogStream and Wi-Fi need it
         if n in board.prefer.values() and board.prefer.get(role) != n:
             c += 2  # keep the board's default pins (I2C, LED...) for what they are wired to
         out.append((c, n, fn))
