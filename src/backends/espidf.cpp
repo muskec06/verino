@@ -159,8 +159,7 @@ void IRAM_ATTR edge_isr(void* arg) {
   if (gpio_get_level(gpio_num_t(n))) { if (e.rise) e.rise(e.rise_ctx); }
   else if (e.fall) e.fall(e.fall_ctx);
 }
-}  // namespace
-void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
+void attach_gpio(PinId id_, Pin::Callback cb, void* ctx, uint8_t edge) {
   static bool service = false;
   if (!service) { gpio_install_isr_service(0); service = true; }
   if (id_ >= GPIO_NUM_MAX) return;
@@ -178,6 +177,8 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
     gpio_set_intr_type(g, GPIO_INTR_DISABLE);
   }
 }
+}  // namespace
+void Pin::attach(Callback cb, void* ctx, uint8_t edge) { attach_gpio(id_, cb, ctx, edge); }
 
 Err I2c::begin() {
   if (bus_.port >= SOC_I2C_NUM) return Err::Invalid;
@@ -489,7 +490,7 @@ Err Pwm::set_hz(uint32_t hz) {
 }
 
 // Counter / Encoder on PCNT. The driver adds the hardware overflows itself (accum_count with watch
-// points at both limits); 1 us glitch filter. Chips without PCNT (ESP32-C3) refuse at begin().
+// points at both limits); 1 us glitch filter. Chips without PCNT (ESP32-C3) count in software.
 #if SOC_PCNT_SUPPORTED
 namespace {
 constexpr int kPcntLimit = 30000;
@@ -565,12 +566,21 @@ Err Encoder::begin() {
 int32_t Encoder::position() { return unit_ == 0xFF ? 0 : int32_t(pcnt_value(unit_)); }
 void Encoder::reset() { if (unit_ != 0xFF) pcnt_unit_clear_count(g_pcnt[unit_]); }
 #else
-Err Counter::begin() { log::error("this chip has no PCNT: count edges with vr::Pin::on_rising"); return Err::Invalid; }
-uint32_t Counter::count() { return 0; }
-void Counter::reset() {}
-Err Encoder::begin() { log::error("this chip has no PCNT: decode the encoder with vr::Pin interrupts"); return Err::Invalid; }
-int32_t Encoder::position() { return 0; }
-void Encoder::reset() {}
+}  // namespace verino
+#include "soft_counter.h"   // on the GPIO edge interrupts
+namespace verino {
+bool soft::level(PinId id) { return gpio_get_level(gpio_num_t(id)); }
+Err soft::input(PinId id) {
+  gpio_config_t c{};
+  c.pin_bit_mask = 1ULL << id;
+  c.mode = GPIO_MODE_INPUT;
+  c.pull_up_en = GPIO_PULLUP_ENABLE;
+  return id < GPIO_NUM_MAX && gpio_config(&c) == ESP_OK ? Err::Ok : Err::Invalid;
+}
+void soft::on_edge(PinId id, void (*cb)(void*), void* ctx, uint8_t edge) {
+  if (edge != 1) attach_gpio(id, cb, ctx, 0);
+  if (edge != 0) attach_gpio(id, cb, ctx, 1);
+}
 #endif
 
 #if SOC_DAC_SUPPORTED

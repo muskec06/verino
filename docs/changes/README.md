@@ -32,3 +32,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0026](0026-imxrt-pads.md) | The i.MX RT1064 backend routes its pads | applied-pending-review | 0.4 |
 | [0027](0027-stm32h743-standalone.md) | STM32H743 in stand-alone mode (Nucleo-H743ZI) | applied-pending-review | 0.4 |
 | [0028](0028-freertos-stm32.md) | FreeRTOS on stand-alone STM32, nRF52840 and i.MX RT | applied-pending-review | 0.4 |
+| [0029](0029-counters-esp32c3.md) | vr::Counter and vr::Encoder on the ESP32-C3 | applied-pending-review | 0.4 |

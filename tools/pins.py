@@ -23,7 +23,7 @@ spi_* pins take `hz`: above 40 MHz the bus needs its IO_MUX pins (the GPIO matri
 pwm takes `hz` (default 1000): pwm pins with the same frequency share an LEDC timer, so the chip's
 timer count limits the number of different frequencies. input_pull is an input that needs the pin's own pull
 resistor (a button or switch to GND, keypad columns): never an input-only pin, which has none on the ESP32. dac takes a DAC pin. counter takes a PCNT
-unit; encoder_a / encoder_b, grouped by `bus` like bus pins, take one unit per encoder.
+unit (a chip without PCNT counts by interrupts, 4 pins at most); encoder_a / encoder_b, grouped by `bus` like bus pins, take one unit per encoder.
 
 Design: v0.4, "ESP32 pin solver". Output is deterministic: same input, same bytes.
 """
@@ -273,11 +273,11 @@ def check_resources(board: Board, devices: list[dict], wifi: bool) -> dict[str, 
     for bus, parts in encoders.items():
         if len(parts.get("a", [])) != 1 or len(parts.get("b", [])) != 1:
             raise SystemExit(f"pins: encoder '{bus}' needs one encoder_a and one encoder_b pin")
-    units = len(by_role.get("counter", [])) + len(encoders)
-    if units > caps["counter"]["units"]:
-        have = caps["counter"]["units"]
-        raise SystemExit(f"pins: {units} counters/encoders, but {chip} has {have} PCNT units"
-                         + ("; count edges with input_irq pins instead" if have == 0 else ""))
+    have, count = caps["counter"]["units"], len(by_role.get("counter", []))
+    if have and count + len(encoders) > have:
+        raise SystemExit(f"pins: {count + len(encoders)} counters/encoders, but {chip} has {have} PCNT units")
+    if not have and (count > 4 or len(encoders) > 2):   # src/backends/soft_counter.h
+        raise SystemExit(f"pins: {chip} has no PCNT: Verino counts there in software, 4 counters and 2 encoders at most")
     if wifi and not caps.get("wifi"):
         raise SystemExit(f"pins: wifi: true, but {chip} has no Wi-Fi")
     return {d["name"]: (freqs.index(int(d.get("hz", 1000))), f"{int(d.get('hz', 1000))} Hz") for d in pwm}

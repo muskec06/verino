@@ -228,6 +228,7 @@ class AnalogOut {
 // collects the overflows of the 16-bit hardware (ESP32 PCNT, STM32 16-bit timers: read count() at
 // least once per 65 535 pulses there; TIM2/TIM5 are 32 bit and taken first). STM32: the pin must be
 // channel 1 or 2 of a timer; Edge::Both only on channel 1. nRF52840: any pin, 32 bit, takes one of the four TIMERs.
+// ESP32-C3 and i.MX RT have no counter here: up to 4 pins and 2 encoders count by interrupts instead.
 class Counter {
  public:
   enum class Edge : uint8_t { Rising, Falling, Both };

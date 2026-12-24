@@ -719,71 +719,17 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
   return i2c_finish(i, e);
 }
 
-// vr::Counter and vr::Encoder in software on the GPIO edge interrupts (the QTimer's counters are not used yet):
-// a pulse train faster than the interrupt latency loses counts, unlike the hardware counters on STM32 and ESP32.
-namespace {
-struct CounterSlot {
-  uint8_t pin;
-  volatile uint32_t n;
-};
-CounterSlot g_counter[4];
-uint8_t g_counter_n = 0;
-struct EncoderSlot {
-  uint8_t a, b;
-  uint8_t state;
-  volatile int32_t pos;
-};
-EncoderSlot g_encoder[2];
-uint8_t g_encoder_n = 0;
-bool level(uint8_t id) { return (kGpio[id >> 5]->PSR >> (id & 31u)) & 1u; }
-void counter_isr(void* ctx) { ++static_cast<CounterSlot*>(ctx)->n; }
-void encoder_isr(void* ctx) {
-  EncoderSlot* e = static_cast<EncoderSlot*>(ctx);
-  const uint8_t now = uint8_t((level(e->a) << 1) | level(e->b));
-  // 2-bit Gray code: A falling first (3 -> 1 -> 0 -> 2 -> 3) counts up, the other way down
-  static const int8_t kStep[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
-  e->pos += kStep[(e->state << 2) | now];
-  e->state = now;
-}
-void edge_input(uint8_t id, Pin::Callback cb, void* ctx, uint8_t edge) {   // the pad is set up before
+}  // namespace verino
+#include "soft_counter.h"   // vr::Counter and vr::Encoder on the GPIO edge interrupts
+namespace verino {
+bool soft::level(PinId id) { return (kGpio[id >> 5]->PSR >> (id & 31u)) & 1u; }
+Err soft::input(PinId id) {
+  if (Err e = pad_gpio(id, kPadUp); e != Err::Ok) return e;
+  NoIrq lock;
   kGpio[id >> 5]->GDIR &= ~(1u << (id & 31u));
-  attach_gpio(id, cb, ctx, edge);
-}
-}  // namespace
-
-Err Counter::begin() {
-  if (g_counter_n >= 4) {
-    log::error("Counter: all 4 software counters are in use");
-    return Err::Busy;
-  }
-  if (Err e = pad_gpio(pin_, kPadUp); e != Err::Ok) return e;
-  unit_ = g_counter_n++;
-  g_counter[unit_] = {uint8_t(pin_), 0};
-  edge_input(uint8_t(pin_), counter_isr, &g_counter[unit_], edge_ == Edge::Rising ? 1 : edge_ == Edge::Falling ? 0 : 2);
   return Err::Ok;
 }
-uint32_t Counter::count() { return unit_ == 0xFF ? 0 : g_counter[unit_].n; }
-void Counter::reset() {
-  if (unit_ != 0xFF) g_counter[unit_].n = 0;
-}
-
-Err Encoder::begin() {
-  if (g_encoder_n >= 2) {
-    log::error("Encoder: both software encoders are in use");
-    return Err::Busy;
-  }
-  if (Err e = pad_gpio(a_, kPadUp); e != Err::Ok) return e;
-  if (Err e = pad_gpio(b_, kPadUp); e != Err::Ok) return e;
-  unit_ = g_encoder_n++;
-  g_encoder[unit_] = {uint8_t(a_), uint8_t(b_), uint8_t((level(uint8_t(a_)) << 1) | level(uint8_t(b_))), 0};
-  edge_input(uint8_t(a_), encoder_isr, &g_encoder[unit_], 2);
-  edge_input(uint8_t(b_), encoder_isr, &g_encoder[unit_], 2);
-  return Err::Ok;
-}
-int32_t Encoder::position() { return unit_ == 0xFF ? 0 : g_encoder[unit_].pos; }
-void Encoder::reset() {
-  if (unit_ != 0xFF) g_encoder[unit_].pos = 0;
-}
+void soft::on_edge(PinId id, void (*cb)(void*), void* ctx, uint8_t edge) { attach_gpio(uint8_t(id), cb, ctx, edge); }
 
 // vr::Can on FlexCAN1 and FlexCAN2 (classic CAN, the 16-byte message buffers at 0x80): MB0 sends, MB1 receives
 // standard frames and MB2 extended ones (both under the global mask RXMGMASK); the receive interrupt copies the frame

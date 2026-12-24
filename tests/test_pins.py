@@ -267,6 +267,9 @@ def test_counters_and_encoders_use_pcnt_units():
     with pytest.raises(SystemExit, match="5 counters/encoders, but esp32s3 has 4 PCNT units"):
         solve("esp32-s3-devkitc-1", five)
     assert len(solve("esp32dev", five + [{"name": "c5", "role": "counter"}])) == 6   # ESP32: 8 units
+    assert len(solve("esp32-c3-devkitm-1", devs)) == 3   # no PCNT: interrupts count (src/backends/soft_counter.h)
+    with pytest.raises(SystemExit, match="esp32c3 has no PCNT.*4 counters and 2 encoders"):
+        solve("esp32-c3-devkitm-1", five)
 
 
 def test_encoder_needs_both_pins():
