@@ -5,7 +5,8 @@ Every digital signal can go to every pin (PSEL registers), so the rules are few:
   device asks for its pin.
 - adc: AIN0..7 are P0.02..P0.05 and P0.28..P0.31 (nRF52840 Product Specification v1.1, pin assignments).
 - pwm: PWM0..3 with four pins each; the pins of one unit share a frequency (as vr::Pwm::begin() in src/backends/nrf52.cpp).
-- input_irq: the backend has eight GPIOTE channels, so at most eight.
+- input_irq: the backend has eight GPIOTE channels, so at most eight; a counter takes one of them and one of four TIMERs.
+- encoder_a / encoder_b, grouped by `bus`: one QDEC, so one encoder.
 - Pins near the radio (`low_frequency`) are for signals up to 10 kHz: buses and faster PWM get other pins while there are
   any, else a note. Header order breaks ties: same input, same output.
 """
@@ -19,7 +20,7 @@ BUS = {"i2c_sda": ("I2C", "SDA"), "i2c_scl": ("I2C", "SCL"), "spi_clk": ("SPI", 
        "spi_miso": ("SPI", "MISO"), "uart_tx": ("UART", "TXD"), "uart_rx": ("UART", "RXD")}
 UNIT = {"I2C": "TWIM", "SPI": "SPIM", "UART": "UARTE"}
 PLAIN = {"output", "input", "input_pull", "input_irq", "spi_cs"}
-ROLES = PLAIN | {"pwm", "adc"} | set(BUS)
+ROLES = PLAIN | {"pwm", "adc", "counter", "encoder_a", "encoder_b"} | set(BUS)
 PORTS = {"i2c": [0, 1], "spi": [2, 3], "uart": [1]}
 
 
@@ -79,8 +80,19 @@ def solve(board: Nrf52Board, devices: list[dict], Assignment) -> list:
                 if not free[kind]:
                     raise SystemExit(f"pins: no free {kind} port for bus '{key}' on {board.name}")
                 ports[(kind, key)] = free[kind].pop(0)
-    if (irqs := sum(d["role"] == "input_irq" for d in devices)) > 8:
-        raise SystemExit(f"pins: {irqs} interrupt inputs, and the nRF52840 has 8 GPIOTE channels")
+    if (irqs := sum(d["role"] in ("input_irq", "counter") for d in devices)) > 8:
+        raise SystemExit(f"pins: {irqs} interrupt inputs and counters, and the nRF52840 has 8 GPIOTE channels")
+    if (counters := sum(d["role"] == "counter" for d in devices)) > 4:
+        raise SystemExit(f"pins: {counters} counters, and the nRF52840 has 4 TIMERs for them")
+    encoders: dict[str, list[str]] = {}
+    for d in devices:
+        if d["role"].startswith("encoder_"):
+            encoders.setdefault(str(d.get("bus", "MAIN")).upper(), []).append(d["role"][-1])
+    for key, parts in encoders.items():
+        if sorted(parts) != ["a", "b"]:
+            raise SystemExit(f"pins: encoder '{key}' needs one encoder_a and one encoder_b pin")
+    if len(encoders) > 1:
+        raise SystemExit(f"pins: {len(encoders)} encoders, and the nRF52840 has one quadrature decoder (QDEC)")
 
     # Locked pins first, then ADC (few pins), fast signals, the rest; brief order inside each group.
     def rank(i: int):

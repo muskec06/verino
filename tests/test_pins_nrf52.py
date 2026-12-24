@@ -71,3 +71,16 @@ def test_interrupt_inputs_and_unknown_roles():
         solve(*[dev(f"i{i}", "input_irq") for i in range(9)])
     with pytest.raises(SystemExit, match="not solved on nRF52"):
         solve(dev("d", "dac"))
+
+
+def test_counters_and_one_encoder():
+    _, res = solve(*[{"name": "tach", "role": "counter"}, {"name": "a", "role": "encoder_a", "bus": "k"}, {"name": "b", "role": "encoder_b", "bus": "k"}])
+    assert len({r.gpio for r in res.values()}) == 3
+    with pytest.raises(SystemExit, match="4 TIMERs"):
+        solve(*[{"name": f"c{i}", "role": "counter"} for i in range(5)])
+    with pytest.raises(SystemExit, match="8 GPIOTE"):
+        solve(*[{"name": f"c{i}", "role": "counter" if i < 3 else "input_irq"} for i in range(9)])
+    with pytest.raises(SystemExit, match="one quadrature decoder"):
+        solve(*[{"name": f"{k}{s}", "role": f"encoder_{s}", "bus": k} for k in "xy" for s in "ab"])
+    with pytest.raises(SystemExit, match="needs one encoder_a"):
+        solve(*[{"name": "a", "role": "encoder_a"}])

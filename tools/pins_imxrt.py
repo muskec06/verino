@@ -23,7 +23,7 @@ NXP = Path(__file__).resolve().parent.parent / "chipdata" / "nxp"
 BUS = {"i2c_sda": ("I2C", "SDA"), "i2c_scl": ("I2C", "SCL"), "spi_clk": ("SPI", "SCK"), "spi_mosi": ("SPI", "MOSI"),
        "spi_miso": ("SPI", "MISO"), "uart_tx": ("UART", "TX"), "uart_rx": ("UART", "RX")}
 SIGNAL = {"MOSI": "SDO", "MISO": "SDI"}   # NXP's names, LPSPI as master
-PLAIN = {"output", "input", "input_pull", "input_irq", "spi_cs"}
+PLAIN = {"output", "input", "input_pull", "input_irq", "spi_cs", "counter", "encoder_a", "encoder_b"}   # the backend counts with pin interrupts
 ROLES = PLAIN | {"pwm", "adc"} | set(BUS)
 
 
@@ -91,6 +91,9 @@ def solve(board: ImxrtBoard, devices: list[dict], Assignment) -> list:
             a.notes.append(f"{pin_name(n)} is also the board's {board.also[n]}: leave that part unused")
         return a
 
+    for role, most, what in (("counter", 4, "counters"), ("encoder_a", 2, "encoders")):   # slots in src/backends/mcuxpresso.cpp
+        if (n := sum(d.get("role") == role for d in devices)) > most:
+            raise SystemExit(f"pins: {n} {what}, and the i.MX RT backend has {most} {what}")
     locked: dict[int, str] = {}
     for d in devices:
         if d.get("role") not in ROLES:

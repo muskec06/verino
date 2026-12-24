@@ -358,7 +358,12 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
   if (!rtc_ready() || !wakeup_timer(ms)) return Err::Busy;
   __HAL_RCC_PWR_CLK_ENABLE();
 #if defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F1)
-  if (wake_pin != kNoPin) PWR->CSR |= PWR_CSR_EWUP; else PWR->CSR &= ~PWR_CSR_EWUP;
+#if defined(PWR_CSR_EWUP1)   // F446: two wake-up pins, PA0 is the first
+  const uint32_t ewup = PWR_CSR_EWUP1;
+#else
+  const uint32_t ewup = PWR_CSR_EWUP;
+#endif
+  if (wake_pin != kNoPin) PWR->CSR |= ewup; else PWR->CSR &= ~ewup;
   PWR->CR |= PWR_CR_CWUF;
 #else
   HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN1);

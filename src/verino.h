@@ -149,7 +149,8 @@ class AnalogIn {
 // One stream at a time, and while it runs it owns the ADC: AnalogIn reads on that ADC fail (STM32 ADC1,
 // ESP32 ADC1). Rates: STM32 1 Hz .. 1 MHz (a timer triggers ADC1; the sampling time is the longest that
 // fits); ESP32 adc_continuous within the chip's range (ESP32 20 kHz .. 2 MHz, S3 / C3 611 Hz .. 83 kHz),
-// ADC1 pins only; i.MX RT: not DMA but a PIT interrupt per sample (change note 0021), 1 Hz .. 240 kHz.
+// ADC1 pins only; i.MX RT: not DMA but a PIT interrupt per sample (change note 0021), 1 Hz .. 240 kHz;
+// nRF52840 1 Hz .. 200 kHz (SAADC with EasyDMA; samples arrive in groups of about 10 ms).
 // Raw values are 12 bit; to_mv() converts with the same calibration as AnalogIn.
 class AnalogStream {
  public:
@@ -225,7 +226,7 @@ class AnalogOut {
 // Hardware pulse counter on one pin: counts without interrupts or CPU time. 32 bit; the backend
 // collects the overflows of the 16-bit hardware (ESP32 PCNT, STM32 16-bit timers: read count() at
 // least once per 65 535 pulses there; TIM2/TIM5 are 32 bit and taken first). STM32: the pin must be
-// channel 1 or 2 of a timer; Edge::Both only on channel 1.
+// channel 1 or 2 of a timer; Edge::Both only on channel 1. nRF52840: any pin, 32 bit, takes one of the four TIMERs.
 class Counter {
  public:
   enum class Edge : uint8_t { Rising, Falling, Both };
@@ -246,7 +247,8 @@ class Counter {
 
 // Quadrature encoder (A/B), every edge of both signals counted (4 counts per cycle), signed 32 bit.
 // Turning the other way counts down; swap A and B to change the direction. Same hardware as Counter (16-bit
-// timers: read at least once per 32 767 counts); STM32: A and B are channel 1 and 2 of one timer.
+// timers: read at least once per 32 767 counts); STM32: A and B are channel 1 and 2 of one timer. nRF52840: one
+// encoder (QDEC), sampled every 128 us: up to about 7800 counts a second.
 class Encoder {
  public:
   Encoder(PinId a, PinId b) : a_(a), b_(b), reg_(&thunk, this) {}

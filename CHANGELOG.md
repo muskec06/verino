@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- nRF52840: `vr::Counter` (GPIOTE, PPI, TIMER), `vr::Encoder` (QDEC) and `vr::AnalogStream` (SAADC with EasyDMA, 1 Hz to 200 kHz); the pin solver
+  has the roles there and on the i.MX RT.
 - Pin solver, STM32: roles `counter`, `encoder_a` and `encoder_b` (a whole timer, A on channel 1 and B on channel 2, PWM on other timers).
 - Pin solver, ESP32: an analog input goes to ADC1 before ADC2, which `vr::AnalogStream` and Wi-Fi cannot use.
 - `vr::Settings` and `vr::sleep` on the i.MX RT say that they are missing, in place of a linker error.

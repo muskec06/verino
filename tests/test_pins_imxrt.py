@@ -146,3 +146,10 @@ def test_backend_pad_routes():
                 assert (f"GPIO{n // 32 + 1}_IO{n % 32:02}", f"{kind[bus][0]}{unit}_{role}") in routes, f
                 seen += 1
     assert seen >= 15
+
+
+def test_counters_and_encoders_take_any_header_pad():   # interrupts count them (src/backends/mcuxpresso.cpp)
+    _, res = solve(*[{"name": "tach", "role": "counter"}, {"name": "a", "role": "encoder_a"}, {"name": "b", "role": "encoder_b"}])
+    assert len({r.gpio for r in res.values()}) == 3
+    with pytest.raises(SystemExit, match="4 counters"):
+        solve(*[{"name": f"c{i}", "role": "counter"} for i in range(5)])

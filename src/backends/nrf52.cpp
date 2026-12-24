@@ -7,8 +7,10 @@
 //   RTC2 on the 32768 Hz clock: vr::sleep.   GPIOTE channels 0..7: pin interrupts, one pin each.
 //   I2c 0, 1 = TWIM0, 1; Spi 0..3 = SPIM0..3. Units 0 and 1 are either I2C or SPI, not both.
 // EasyDMA reads RAM only: data in flash is copied through a buffer (I2C: up to VR_NRF_I2C_BOUNCE bytes in one write).
+//   Counter: a GPIOTE channel, the PPI and one of TIMER0..3.   Encoder: QDEC (one, up to 7800 counts a second).
+//   AnalogStream: SAADC with EasyDMA, one of TIMER0..3 and two PPI channels.
 //   Pwm: PWM0..3, four pins each with one frequency.   AnalogIn: SAADC, P0.02..P0.05 and P0.28..P0.31.
-// Not done yet: Counter, Encoder, AnalogStream; BLE and the USB console. A program that uses them does not link.
+// Not done yet: BLE and the USB console. A program that uses them does not link.
 // Build flags: VR_LOG_UART_PORT and VR_LOG_TX_PIN (console, from chipdata/families.json), VR_NRF_LFCLK_SRC (1 crystal, as
 // most boards have it; 0 RC oscillator, up to 5 % off).
 #if defined(VR_BACKEND_NRF52)
@@ -227,6 +229,92 @@ void Timer::start() {
   timer_run(g_timer[unit_]);
 }
 
+// ---- Counter: a GPIOTE event counts a TIMER up through the PPI. Encoder: the QDEC samples both pins every 128 us ----
+namespace {
+uint8_t g_ppi_used = 0;
+void ppi_link(volatile uint32_t& event, volatile uint32_t& task) {   // 20 channels; nothing here can take them all
+  const uint8_t n = g_ppi_used++;
+  NRF_PPI->CH[n].EEP = uint32_t(&event);
+  NRF_PPI->CH[n].TEP = uint32_t(&task);
+  NRF_PPI->CHENSET = 1u << n;
+}
+uint32_t timer_value(uint8_t i) {
+  g_timer[i].t->TASKS_CAPTURE[1] = 1;
+  return g_timer[i].t->CC[1];
+}
+bool g_qdec = false;
+volatile int32_t g_qdec_total = 0;
+void qdec_isr() {   // every 5 ms while the encoder moves: ACC holds 1023 counts at most
+  clear(NRF_QDEC->EVENTS_REPORTRDY);
+  NRF_QDEC->TASKS_READCLRACC = 1;
+  g_qdec_total = g_qdec_total + int32_t(NRF_QDEC->ACCREAD);
+}
+}  // namespace
+
+Err Counter::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (!pin_ok(pin_)) return Err::Invalid;
+  uint8_t ch = 0;
+  while (ch < 8 && g_pin_isr[ch].cb) ++ch;
+  if (ch == 8 || g_timers_used >= sizeof g_timer / sizeof g_timer[0]) {
+    log::error("Counter: no %s left", ch == 8 ? "GPIOTE channel (8, shared with pin interrupts)" : "TIMER (4, shared with vr::Timer)");
+    return Err::Busy;
+  }
+  g_pin_isr[ch] = {[](void*) {}, nullptr, 0xFF};   // taken, without an interrupt
+  unit_ = g_timers_used++;
+  NRF_TIMER_Type* t = g_timer[unit_].t;
+  t->MODE = TIMER_MODE_MODE_Counter;
+  t->BITMODE = TIMER_BITMODE_BITMODE_32Bit;
+  t->TASKS_CLEAR = 1;
+  t->TASKS_START = 1;
+  pin_cnf(pin_, kPullUp);   // as on the other chips: a tachometer or a switch pulls the line low
+  delay_us(5);              // the edge of the pull-up is not a pulse
+  ppi_link(NRF_GPIOTE->EVENTS_IN[ch], t->TASKS_COUNT);
+  NRF_GPIOTE->CONFIG[ch] = 1u | uint32_t(pin_) << 8 | (edge_ == Edge::Falling ? 2u : edge_ == Edge::Rising ? 1u : 3u) << 16;
+  last_ = timer_value(unit_);
+  return Err::Ok;
+}
+uint32_t Counter::count() { return unit_ == 0xFF ? 0 : timer_value(unit_) - last_; }
+void Counter::reset() {
+  if (unit_ != 0xFF) last_ = timer_value(unit_);
+}
+
+Err Encoder::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (!pin_ok(a_) || !pin_ok(b_)) return Err::Invalid;
+  if (g_qdec) {
+    log::error("Encoder: this chip has one quadrature decoder (QDEC)");
+    return Err::Busy;
+  }
+  g_qdec = true;
+  pin_cnf(a_, kPullUp);
+  pin_cnf(b_, kPullUp);
+  delay_us(5);
+  NRF_QDEC->PSEL.A = b_;   // the QDEC counts up when its B leads; here A leads, as on the other chips
+  NRF_QDEC->PSEL.B = a_;
+  NRF_QDEC->SAMPLEPER = QDEC_SAMPLEPER_SAMPLEPER_128us;
+  NRF_QDEC->REPORTPER = QDEC_REPORTPER_REPORTPER_40Smpl;
+  NRF_QDEC->ENABLE = 1;
+  NRF_QDEC->INTENSET = QDEC_INTENSET_REPORTRDY_Msk;
+  NVIC_SetPriority(QDEC_IRQn, 3);
+  NVIC_EnableIRQ(QDEC_IRQn);
+  NRF_QDEC->TASKS_START = 1;
+  unit_ = 0;
+  return Err::Ok;
+}
+int32_t Encoder::position() {
+  if (unit_ == 0xFF) return 0;
+  const uint32_t off = __get_PRIMASK();
+  __disable_irq();
+  qdec_isr();   // what has been counted since the last report
+  const int32_t p = g_qdec_total;
+  if (!off) __enable_irq();
+  return int32_t(uint32_t(p) - last_);
+}
+void Encoder::reset() {
+  if (unit_ != 0xFF) last_ += uint32_t(position());
+}
+
 // ---- AnalogIn on the SAADC (6.23), channel 0, one conversion at a time ----
 namespace {
 bool saadc_wait(volatile uint32_t& event) {
@@ -239,8 +327,11 @@ bool saadc_wait(volatile uint32_t& event) {
 // Reference and gain so that full scale (4096) is VDD, as VDDA on STM32, or 3.6 V on the internal 0.6 V reference.
 enum class Scale : uint32_t { Vdd = 2u << 8 | 1u << 12, Mv3600 = 0 };
 
+bool g_stream_on = false;   // an AnalogStream owns the SAADC
+
 std::optional<uint16_t> saadc_read(uint8_t ain, Scale scale) {
   static volatile int16_t result;
+  if (g_stream_on) return std::nullopt;
   NRF_SAADC->ENABLE = 1;
   NRF_SAADC->RESOLUTION = SAADC_RESOLUTION_VAL_12bit;
   NRF_SAADC->CH[0].PSELP = ain + 1u;
@@ -265,18 +356,18 @@ std::optional<uint16_t> saadc_read(uint8_t ain, Scale scale) {
 }
 }  // namespace
 
-Err AnalogIn::begin() {
+namespace {
+Err saadc_open(PinId pin, uint8_t* channel) {
   static bool calibrated = false;
-  if (channel_ != 0xFF) return Err::Ok;
   uint8_t ain = 0xFF;
-  if (pin_ >= 2 && pin_ <= 5) ain = uint8_t(pin_ - 2);           // P0.02..P0.05: AIN0..3
-  else if (pin_ >= 28 && pin_ <= 31) ain = uint8_t(pin_ - 24);   // P0.28..P0.31: AIN4..7
+  if (pin >= 2 && pin <= 5) ain = uint8_t(pin - 2);           // P0.02..P0.05: AIN0..3
+  else if (pin >= 28 && pin <= 31) ain = uint8_t(pin - 24);   // P0.28..P0.31: AIN4..7
   if (ain == 0xFF) {
-    log::error("P%u.%02u has no ADC input (P0.02..P0.05, P0.28..P0.31)", unsigned(pin_ >> 5), unsigned(pin_ & 31u));
+    log::error("P%u.%02u has no ADC input (P0.02..P0.05, P0.28..P0.31)", unsigned(pin >> 5), unsigned(pin & 31u));
     return Err::Invalid;
   }
-  pin_cnf(pin_, kInputOff);
-  if (!calibrated) {                  // the offset moves with temperature: once per start here
+  pin_cnf(pin, kInputOff);
+  if (!calibrated && !g_stream_on) {                  // the offset moves with temperature: once per start here
     NRF_SAADC->ENABLE = 1;
     clear(NRF_SAADC->EVENTS_CALIBRATEDONE);
     NRF_SAADC->TASKS_CALIBRATEOFFSET = 1;
@@ -284,9 +375,12 @@ Err AnalogIn::begin() {
     NRF_SAADC->ENABLE = 0;
     if (!calibrated) return Err::Timeout;
   }
-  channel_ = ain;
+  *channel = ain;
   return Err::Ok;
 }
+}  // namespace
+
+Err AnalogIn::begin() { return channel_ != 0xFF ? Err::Ok : saadc_open(pin_, &channel_); }
 std::optional<uint16_t> AnalogIn::read_raw() {
   if (channel_ == 0xFF) return std::nullopt;
   return saadc_read(channel_, Scale::Vdd);
@@ -297,6 +391,100 @@ std::optional<uint16_t> AnalogIn::read_mv() {
   if (!raw) return std::nullopt;
   return uint16_t((uint32_t(*raw) * 3600u + 2048u) / 4096u);
 }
+
+// ---- AnalogStream: a TIMER triggers the SAADC through the PPI, EasyDMA fills the ring in chunks of about 10 ms ----
+#ifndef VR_ANALOG_STREAM_SAMPLES
+#define VR_ANALOG_STREAM_SAMPLES 256
+#endif
+static_assert(VR_ANALOG_STREAM_SAMPLES >= 16 && VR_ANALOG_STREAM_SAMPLES <= 32767, "VR_ANALOG_STREAM_SAMPLES: 16 .. 32767");
+namespace {
+constexpr uint32_t kStreamSize = VR_ANALOG_STREAM_SAMPLES;
+struct StreamState {
+  int16_t ring[kStreamSize] = {};
+  uint16_t chunk = 1;             // samples per DMA buffer; divides the ring
+  uint16_t next = 0;              // where the DMA buffer after the current one starts
+  volatile uint16_t head = 0;     // end of the last finished buffer
+};
+StreamState g_stream;
+void saadc_isr() {
+  StreamState& s = g_stream;
+  if (NRF_SAADC->EVENTS_END) {    // the PPI has started the next buffer already
+    clear(NRF_SAADC->EVENTS_END);
+    s.head = uint16_t((s.head + s.chunk) % kStreamSize);
+  }
+  if (NRF_SAADC->EVENTS_STARTED) {   // PTR is taken over at START: give the one after it
+    clear(NRF_SAADC->EVENTS_STARTED);
+    s.next = uint16_t((s.next + s.chunk) % kStreamSize);
+    NRF_SAADC->RESULT.PTR = uint32_t(&s.ring[s.next]);
+  }
+}
+}  // namespace
+
+Err AnalogStream::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 200000u) {
+    log::error("AnalogStream: %u Hz is outside 1 .. 200000 Hz on this chip", unsigned(hz_));
+    return Err::Invalid;
+  }
+  if (g_stream_on || g_timers_used >= sizeof g_timer / sizeof g_timer[0]) {
+    log::error("AnalogStream: %s", g_stream_on ? "one stream at a time on this chip" : "no TIMER left (4, shared with vr::Timer)");
+    return Err::Busy;
+  }
+  uint8_t ain = 0xFF;
+  const Err e = saadc_open(pin_, &ain);
+  if (e != Err::Ok) return e;
+  StreamState& s = g_stream;
+  uint32_t chunk = hz_ / 100u;
+  if (chunk > kStreamSize / 4u) chunk = kStreamSize / 4u;
+  if (chunk == 0) chunk = 1;
+  while (kStreamSize % chunk) --chunk;
+  s.chunk = uint16_t(chunk);
+  static const uint8_t kAcquireUs[] = {3, 5, 10, 15, 20, 40};   // TACQ codes; the longest that fits, 2 us conversion after it
+  uint32_t acq = 5;
+  while (acq && (kAcquireUs[acq] + 2u) * hz_ >= 1000000u) --acq;
+  NRF_SAADC->ENABLE = 1;
+  NRF_SAADC->RESOLUTION = SAADC_RESOLUTION_VAL_12bit;
+  NRF_SAADC->CH[0].PSELP = ain + 1u;
+  NRF_SAADC->CH[0].CONFIG = uint32_t(Scale::Vdd) | acq << SAADC_CH_CONFIG_TACQ_Pos;
+  NRF_SAADC->RESULT.PTR = uint32_t(&s.ring[0]);
+  NRF_SAADC->RESULT.MAXCNT = chunk;
+  clear(NRF_SAADC->EVENTS_STARTED);
+  clear(NRF_SAADC->EVENTS_END);
+  g_stream_on = true;
+  NRF_SAADC->INTENSET = SAADC_INTENSET_STARTED_Msk | SAADC_INTENSET_END_Msk;
+  NVIC_SetPriority(SAADC_IRQn, 2);
+  NVIC_EnableIRQ(SAADC_IRQn);
+  NRF_TIMER_Type* t = g_timer[g_timers_used++].t;
+  t->MODE = 0;
+  t->BITMODE = TIMER_BITMODE_BITMODE_32Bit;
+  t->PRESCALER = 0;
+  t->CC[0] = 16000000u / hz_;
+  t->SHORTS = TIMER_SHORTS_COMPARE0_CLEAR_Msk;
+  ppi_link(NRF_SAADC->EVENTS_END, NRF_SAADC->TASKS_START);
+  ppi_link(t->EVENTS_COMPARE[0], NRF_SAADC->TASKS_SAMPLE);
+  NRF_SAADC->TASKS_START = 1;
+  t->TASKS_CLEAR = 1;
+  t->TASKS_START = 1;
+  tail_ = 0;
+  channel_ = ain;
+  return Err::Ok;
+}
+size_t AnalogStream::available() {
+  if (channel_ == 0xFF) return 0;
+  return (g_stream.head + kStreamSize - tail_) % kStreamSize;
+}
+size_t AnalogStream::read(uint16_t* raw, size_t n) {
+  const size_t have = available();
+  if (n > have) n = have;
+  for (size_t k = 0; k < n; ++k) {
+    const int16_t v = g_stream.ring[tail_];
+    raw[k] = uint16_t(v < 0 ? 0 : v);
+    tail_ = uint16_t((tail_ + 1u) % kStreamSize);
+  }
+  return n;
+}
+// Full scale is VDD (Scale::Vdd), 3.3 V assumed: AnalogIn::read_mv() measures against the internal reference instead.
+uint16_t AnalogStream::to_mv(uint16_t raw) const { return uint16_t((uint32_t(raw) * 3300u + 2048u) / 4096u); }
 
 // ---- Pwm on PWM0..3 (6.17): counts up; the duties of the four channels are one step of a sequence in RAM ----
 namespace {
@@ -933,6 +1121,8 @@ extern "C" void vr_start() {
   for (;;) {}
 }
 extern "C" void TIMER4_IRQHandler() { verino::tick_isr(); }
+extern "C" void SAADC_IRQHandler() { verino::saadc_isr(); }
+extern "C" void QDEC_IRQHandler() { verino::qdec_isr(); }
 extern "C" void TIMER0_IRQHandler() { verino::timer_isr(0); }
 extern "C" void TIMER1_IRQHandler() { verino::timer_isr(1); }
 extern "C" void TIMER2_IRQHandler() { verino::timer_isr(2); }
