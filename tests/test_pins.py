@@ -165,6 +165,12 @@ def test_matrix_routed_bus_pin_gets_a_note():
     assert any("GPIO matrix" in n for n in r["sck"].notes)
 
 
+def test_adc1_comes_before_adc2_on_every_chip():
+    for board in ("esp32dev", "esp32-s3-devkitc-1"):
+        res = solve(board, [{"name": f"a{i}", "role": "adc"} for i in range(4)], wifi=False)
+        assert all(r.function.startswith("ADC1") for r in res.values()), board
+
+
 def test_adc2_only_without_wifi_and_noted():
     b = pins.load_board("esp32dev")
     adc1 = [g for g, d in b.gpio.items() if any(f.startswith("ADC1") for f in d.get("functions", [])) and g not in b.blocked]

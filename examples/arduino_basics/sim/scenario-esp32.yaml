@@ -1,5 +1,6 @@
 # Arduino basics on an ESP32 (QEMU esp32): a setup()/loop() sketch through Verino's Arduino layer.
 # Build first: pio run -e esp32dev
+# The ESP32 at 12 dB, Vref 1100 mV: mV = 142 + raw * 1100 * 196602 / 4096 / 65536, so 1.65 V is raw 1872, 468 in 10 bits; 3.3 V is full scale.
 # analogRead (10 bit) follows the pot, analogWrite (8 bit) sets the LED, a press beeps at 2 kHz and counts.
 board:
   name: esp32-arduino-basics
@@ -11,11 +12,11 @@ steps:
   - drive: {GPIO0: 1}                       # released (pull-up)
   - analog: {GPIO34: 1.65}
   - expect: {uart: 'arduino_basics ready', within: 3s}
-  - expect: {uart: 'pot 43[2-4] led 10[78]', within: 2s}
-  - expect: {pwm: {pin: GPIO2, duty: [41.5, 43], hz: [990, 1010]}, within: 500ms}
+  - expect: {uart: 'pot 468 led 117', within: 2s}
+  - expect: {pwm: {pin: GPIO2, duty: [45.4, 46.4], hz: [990, 1010]}, within: 500ms}
   - at: 3s
     analog: {GPIO34: 3.3}
-  - expect: {uart: 'pot 86[5-7] led 21[56]', within: 1.5s}
+  - expect: {uart: 'pot 1023 led 255', within: 1.5s}
   - at: 4.5s
     drive: {GPIO0: 0}                       # press
   - expect: {uart: 'button 1', within: 500ms, new: false}   # the press is handled in the slice that drives it
