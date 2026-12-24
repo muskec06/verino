@@ -34,3 +34,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0028](0028-freertos-stm32.md) | FreeRTOS on stand-alone STM32, nRF52840 and i.MX RT | applied-pending-review | 0.4 |
 | [0029](0029-counters-esp32c3.md) | vr::Counter and vr::Encoder on the ESP32-C3 | applied-pending-review | 0.4 |
 | [0030](0030-w5500-comes-back.md) | A W5500 that lost its cable, wires or power comes back | applied-pending-review | 0.4 |
+| [0031](0031-i2c-stuck-bus.md) | vr::I2c frees a stuck bus | applied-pending-review | 0.4 |

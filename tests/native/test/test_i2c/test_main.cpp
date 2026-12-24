@@ -2,6 +2,7 @@
 #include <unity.h>
 #include <verino.h>
 #include <verino_native.h>
+#include "../../../../src/backends/i2c_free.h"
 #include <cstring>
 
 namespace native = vr::native;
@@ -99,6 +100,37 @@ static void test_device_write_read_sends_then_reads() {
   TEST_ASSERT_TRUE_MESSAGE(native::script_done(), native::script_error());
 }
 
+// A part on open-drain lines that holds SDA low for `left` more clocks.
+struct Held {
+  int left, clocks = 0, stops = 0;
+  bool scl_ = true, sda_ = true;
+  bool level() const { return sda_ && left <= 0; }
+  void scl(bool high) {
+    if (high && !scl_) { ++clocks; --left; }
+    scl_ = high;
+  }
+  void sda(bool high) {
+    if (scl_ && high && !sda_ && left <= 0) ++stops;
+    sda_ = high;
+  }
+  bool sda_high() const { return level(); }
+};
+
+static void test_stuck_bus_gets_the_clocks_it_waits_for() {
+  for (int n = 1; n <= 9; ++n) {   // UM10204 3.1.16: a byte and its acknowledge are nine clocks at most
+    Held b{n};
+    TEST_ASSERT_TRUE(vr::detail::free_i2c_bus(b));
+    TEST_ASSERT_EQUAL(n + 1, b.clocks);   // and one for the STOP
+    TEST_ASSERT_EQUAL(1, b.stops);
+  }
+}
+
+static void test_shorted_bus_is_given_up() {
+  Held b{1000};
+  TEST_ASSERT_FALSE(vr::detail::free_i2c_bus(b));
+  TEST_ASSERT_EQUAL(9, b.clocks);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_empty_bus_nacks);
@@ -109,5 +141,7 @@ int main() {
   RUN_TEST(test_parse_errors);
   RUN_TEST(test_read_without_register_address);
   RUN_TEST(test_device_write_read_sends_then_reads);
+  RUN_TEST(test_stuck_bus_gets_the_clocks_it_waits_for);
+  RUN_TEST(test_shorted_bus_is_given_up);
   return UNITY_END();
 }

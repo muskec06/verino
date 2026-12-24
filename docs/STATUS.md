@@ -72,7 +72,7 @@
   on i.MX RT by a PIT interrupt per sample, 0023 G474 stand-alone,
   0024 C071 stand-alone,
   0025 i.MX RT pin solver, 0026 i.MX RT pads, 0027 H743 stand-alone, 0028 FreeRTOS without an SDK, 0029 counters on the ESP32-C3,
-  0030 a W5500 comes back.
+  0030 a W5500 comes back, 0031 a stuck I2C bus is freed (STM32).
 - 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
 
 ## Open questions for the design session
