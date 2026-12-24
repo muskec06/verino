@@ -31,4 +31,18 @@ bool free_i2c_bus(Lines&& l) {
   return l.sda_high();
 }
 
+// One log line per bus until it works again.
+class StuckBus {
+ public:
+  void works(uint8_t port) { said_ = uint8_t(said_ & ~(1u << port)); }
+  void report(uint8_t port, bool free) {
+    if (said_ >> port & 1) return;
+    said_ = uint8_t(said_ | 1u << port);
+    if (free) log::warn("i2c%u: the bus was stuck, freed", port);
+    else log::error("i2c%u: SDA stays low", port);
+  }
+ private:
+  uint8_t said_ = 0;
+};
+
 }  // namespace verino::detail

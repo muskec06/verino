@@ -17,6 +17,7 @@
 #include "verino.h"
 #include "verino_sleep.h"
 #include "verino_watchdog.h"
+#include "i2c_free.h"
 #include "nrf.h"
 #include "rtos_lock.h"   // bus and log mutexes when the project uses verino_rtos.h
 
@@ -800,6 +801,7 @@ Err twim_run(uint8_t port, uint32_t hz, uint8_t addr, const uint8_t* w, size_t w
   clear(t->EVENTS_STOPPED);
   clear(t->EVENTS_ERROR);
   clear(t->EVENTS_TXSTARTED);
+  clear(t->EVENTS_RXSTARTED);
   t->TXD.PTR = uint32_t(w);
   t->TXD.MAXCNT = uint32_t(wn);
   t->RXD.PTR = uint32_t(r);
@@ -833,6 +835,22 @@ Err twim_run(uint8_t port, uint32_t hz, uint8_t addr, const uint8_t* w, size_t w
 }
 }  // namespace
 
+namespace {
+struct I2cLines {   // SDA and SCL as GPIOs, S0D1 (kDriveOd): the unit is off meanwhile
+  PinId da, cl;
+  explicit I2cLines(const I2cBus& b) : da(b.sda), cl(b.scl) {
+    sda(true);
+    scl(true);
+    pin_cnf(da, kDirOut | kPullUp | kDriveOd);
+    pin_cnf(cl, kDirOut | kPullUp | kDriveOd);
+  }
+  static void set(PinId p, bool high) { (high ? port_of(p)->OUTSET : port_of(p)->OUTCLR) = 1u << (p & 31u); }
+  void scl(bool high) { set(cl, high); }
+  void sda(bool high) { set(da, high); }
+  bool sda_high() const { return port_of(da)->IN >> (da & 31u) & 1u; }
+};
+}  // namespace
+
 Err I2c::begin() {
   if (bus_.port > 1 || !pin_ok(bus_.sda) || !pin_ok(bus_.scl)) return Err::Invalid;
   if (Err e = claim(bus_.port, Use::I2c); e != Err::Ok) return e;
@@ -853,7 +871,23 @@ Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) { return do_write
 Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   if (bus_.port > 1) return Err::Invalid;
   detail::BusGuard guard(g_bus_lock[bus_.port], 50);
-  return guard.ok() ? twim_run(bus_.port, hz_, addr, w, wn, r, rn) : Err::Busy;
+  if (!guard.ok()) return Err::Busy;
+  static detail::StuckBus stuck;
+  NRF_TWIM_Type* t = kTwims[bus_.port];
+  const Err e = twim_run(bus_.port, hz_, addr, w, wn, r, rn);
+  if (e == Err::Ok || e == Err::Invalid || (port_of(bus_.sda)->IN >> (bus_.sda & 31u) & 1u)) {
+    if (e == Err::Ok) stuck.works(bus_.port);
+    return e;
+  }
+  // A part holds SDA low. A transfer that had never started is sent once the bus is free; a write that broke off is not.
+  const bool started = t->EVENTS_TXSTARTED || t->EVENTS_RXSTARTED;
+  t->ENABLE = 0;
+  const bool free = detail::free_i2c_bus(I2cLines{bus_});
+  pin_cnf(bus_.sda, kPullUp | kDriveOd);
+  pin_cnf(bus_.scl, kPullUp | kDriveOd);
+  t->ENABLE = TWIM_ENABLE_ENABLE_Enabled;
+  stuck.report(bus_.port, free);
+  return free && !started ? twim_run(bus_.port, hz_, addr, w, wn, r, rn) : e;
 }
 
 // ---- Spi on SPIM0..3 (6.25): 8 MHz at most, 32 MHz on SPIM3 ----

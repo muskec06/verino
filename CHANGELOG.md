@@ -4,7 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
-- `vr::I2c` on stand-alone STM32 frees a bus on which a part holds SDA low (nine clocks and a STOP) and repeats the transfer (docs/changes/0031).
+- `vr::I2c` on stand-alone STM32, nRF52840 and i.MX RT frees a bus on which a part holds SDA low (nine clocks and a STOP) and repeats the transfer (docs/changes/0031).
 - `vr::net` with a W5500: the network comes back by itself after a missing cable at power-up, loose wires or a lost supply of the chip, on the ESP32 family
   and STM32; `begin()` may be called again after `Err::Invalid`; the network examples no longer stop when the network is missing at power-up (docs/changes/0030).
 - ESP32-C3: `vr::Counter` and `vr::Encoder` count by GPIO interrupts, as on the i.MX RT (docs/changes/0029).

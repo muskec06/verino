@@ -538,26 +538,29 @@ struct I2cLines {   // SDA and SCL as open-drain GPIOs
   bool sda_high() const { return port(b.sda)->IDR & mask(b.sda); }
 };
 
+// BUSY, and not only until the STOP of the last transfer is on the wire (HAL does not wait for it; 1 ms covers 10 kHz).
+bool stays_busy(I2C_HandleTypeDef* h) {
+  for (const uint32_t t0 = micros(); __HAL_I2C_GET_FLAG(h, I2C_FLAG_BUSY);)
+    if (micros() - t0 > 1000u) return true;
+  return false;
+}
+
 // Runs a transfer. When the unit still says BUSY after an error nobody but a stuck part is on the bus (vr::I2c is its only
 // master): the bus is freed and the unit set up again, which alone clears BUSY. A transfer that had never started is then sent.
 template <class F>
 Err on_free_bus(const I2cBus& bus, I2C_HandleTypeDef* h, F transfer) {
-  static uint8_t said = 0;   // one line per bus until it works again
-  const bool before = __HAL_I2C_GET_FLAG(h, I2C_FLAG_BUSY);
+  static detail::StuckBus stuck;
+  const bool before = stays_busy(h);
   Err e = transfer();
-  if (e == Err::Ok || !__HAL_I2C_GET_FLAG(h, I2C_FLAG_BUSY)) {
-    if (e == Err::Ok) said = uint8_t(said & ~(1u << bus.port));
+  if (e == Err::Ok || !stays_busy(h)) {
+    if (e == Err::Ok) stuck.works(bus.port);
     return e;
   }
   const bool free = detail::free_i2c_bus(I2cLines{bus});
   route(1, bus.port, 0, bus.sda, true);
   route(1, bus.port, 1, bus.scl, true);
   HAL_I2C_Init(h);
-  if (!(said >> bus.port & 1)) {
-    said = uint8_t(said | 1u << bus.port);
-    if (free) log::warn("i2c%u: the bus was stuck, freed", bus.port);
-    else log::error("i2c%u: SDA stays low", bus.port);
-  }
+  stuck.report(bus.port, free);
   return free && before ? transfer() : e;
 }
 }  // namespace

@@ -9,6 +9,7 @@
 #include "verino.h"
 #include "verino_can.h"
 #include "fsl_device_registers.h"
+#include "i2c_free.h"
 #include "mcuxpresso_pads.h"
 #include "rtos_lock.h"   // bus and log mutexes when the project uses verino_rtos.h
 
@@ -626,7 +627,10 @@ Err i2c_cmd(LPI2C_Type* i, uint32_t word) {
   return Err::Ok;
 }
 
-Err i2c_finish(LPI2C_Type* i, Err e) {
+// started: whether the START left the unit (with an error; MBF is set from START to STOP).
+Err i2c_finish(LPI2C_Type* i, Err e, bool& started) {
+  started = i->MSR & LPI2C_MSR_MBF_MASK;
+  if (!started && e == Err::Timeout) return e;   // no START, no STOP
   if (e == Err::Ok) {
     e = i2c_cmd(i, kCmdStop);
     if (e == Err::Ok) {
@@ -665,15 +669,15 @@ Err i2c_rx(LPI2C_Type* i, uint8_t* r, size_t rn) {
 }
 }  // namespace
 
-Err I2c::begin() {
-  if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+namespace {
+Err i2c_pads(const I2cBus& bus_) {
   const uint8_t sig = uint8_t(bus_.port << 4);
   if (Err e = pad_route(kI2cPads, "LPI2C", "SCL", sig, bus_.scl, kPadI2c, kSion); e != Err::Ok) return e;
   if (Err e = pad_route(kI2cPads, "LPI2C", "SDA", sig | 1u, bus_.sda, kPadI2c, kSion); e != Err::Ok) return e;
-  g_i2c_lock[bus_.port].create();
-  if (bus_.port == 4) CCM->CCGR6 |= CCM_CCGR6_CG12_MASK;                   // LPI2C4 sits apart (SDK fsl_clock.h)
-  else CCM->CCGR2 |= 3u << (2u * (bus_.port - 1u) + 6u);                   // CG3..CG5 = LPI2C1..3
-  LPI2C_Type* i = kI2cs[bus_.port];
+  return Err::Ok;
+}
+
+void i2c_unit(LPI2C_Type* i, uint32_t hz_) {
   i->MCR = LPI2C_MCR_RST_MASK;
   i->MCR = 0;
   uint32_t cycles = VR_MCUX_I2C_CLK_HZ / (hz_ ? hz_ : 100000u);
@@ -687,6 +691,52 @@ Err I2c::begin() {
   i->MCFGR1 = presc;
   i->MCCR0 = LPI2C_MCCR0_CLKLO(lo) | LPI2C_MCCR0_CLKHI(hi) | LPI2C_MCCR0_SETHOLD(hi > 2u ? hi : 2u) | LPI2C_MCCR0_DATAVD(lo / 2u);
   i->MCR = LPI2C_MCR_MEN_MASK;
+}
+
+struct I2cLines {   // SDA and SCL as open-drain GPIOs: low is an output of 0, high an input
+  GPIO_Type *da, *cl;
+  uint32_t da_bit, cl_bit;
+  explicit I2cLines(const I2cBus& b)
+      : da(kGpio[b.sda >> 5]), cl(kGpio[b.scl >> 5]), da_bit(1u << (b.sda & 31u)), cl_bit(1u << (b.scl & 31u)) {
+    sda(true);
+    scl(true);
+    da->DR_CLEAR = da_bit;
+    cl->DR_CLEAR = cl_bit;
+    pad_gpio(b.sda, kPadI2c);
+    pad_gpio(b.scl, kPadI2c);
+  }
+  static void set(GPIO_Type* g, uint32_t bit, bool high) {
+    NoIrq lock;   // GDIR is shared with the port's other pins
+    g->GDIR = high ? g->GDIR & ~bit : g->GDIR | bit;
+  }
+  void scl(bool high) { set(cl, cl_bit, high); }
+  void sda(bool high) { set(da, da_bit, high); }
+  bool sda_high() const { return da->PSR & da_bit; }
+};
+
+// Runs a transfer; `started` tells whether its START left the unit. After an error other than a NACK the bus is freed and the unit
+// set up again; a transfer that never started is then sent.
+template <class F>
+Err on_free_bus(const I2cBus& bus, uint32_t hz, F transfer) {
+  static detail::StuckBus stuck;
+  bool started = false;
+  Err e = transfer(started);
+  if (e == Err::Ok || e == Err::Nack) return stuck.works(bus.port), e;
+  const bool free = detail::free_i2c_bus(I2cLines{bus});
+  i2c_pads(bus);
+  i2c_unit(kI2cs[bus.port], hz);
+  stuck.report(bus.port, free);
+  return free && !started ? transfer(started) : e;
+}
+}  // namespace
+
+Err I2c::begin() {
+  if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  if (Err e = i2c_pads(bus_); e != Err::Ok) return e;
+  g_i2c_lock[bus_.port].create();
+  if (bus_.port == 4) CCM->CCGR6 |= CCM_CCGR6_CG12_MASK;                   // LPI2C4 sits apart (SDK fsl_clock.h)
+  else CCM->CCGR2 |= 3u << (2u * (bus_.port - 1u) + 6u);                   // CG3..CG5 = LPI2C1..3
+  i2c_unit(kI2cs[bus_.port], hz_);
   return Err::Ok;
 }
 
@@ -695,10 +745,12 @@ Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) {
   detail::BusGuard guard(g_i2c_lock[bus_.port], 50);
   if (!guard.ok()) return Err::Busy;
   LPI2C_Type* i = kI2cs[bus_.port];
-  i->MSR = 0x7F00u;
-  Err e = i2c_start(i, addr, false);
-  for (size_t k = 0; k < n && e == Err::Ok; ++k) e = i2c_cmd(i, kCmdTx | data[k]);
-  return i2c_finish(i, e);
+  return on_free_bus(bus_, hz_, [&](bool& started) {
+    i->MSR = 0x7F00u;
+    Err e = i2c_start(i, addr, false);
+    for (size_t k = 0; k < n && e == Err::Ok; ++k) e = i2c_cmd(i, kCmdTx | data[k]);
+    return i2c_finish(i, e, started);
+  });
 }
 
 Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
@@ -706,17 +758,19 @@ Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, si
   detail::BusGuard guard(g_i2c_lock[bus_.port], 50);
   if (!guard.ok()) return Err::Busy;
   LPI2C_Type* i = kI2cs[bus_.port];
-  i->MSR = 0x7F00u;
-  Err e = Err::Ok;
-  if (wn) {
-    e = i2c_start(i, addr, false);
-    for (size_t k = 0; k < wn && e == Err::Ok; ++k) e = i2c_cmd(i, kCmdTx | w[k]);
-  }
-  if (e == Err::Ok && rn) {
-    e = i2c_start(i, addr, true);   // a repeated START when bytes were written
-    if (e == Err::Ok) e = i2c_rx(i, r, rn);
-  }
-  return i2c_finish(i, e);
+  return on_free_bus(bus_, hz_, [&](bool& started) {
+    i->MSR = 0x7F00u;
+    Err e = Err::Ok;
+    if (wn) {
+      e = i2c_start(i, addr, false);
+      for (size_t k = 0; k < wn && e == Err::Ok; ++k) e = i2c_cmd(i, kCmdTx | w[k]);
+    }
+    if (e == Err::Ok && rn) {
+      e = i2c_start(i, addr, true);   // a repeated START when bytes were written
+      if (e == Err::Ok) e = i2c_rx(i, r, rn);
+    }
+    return i2c_finish(i, e, started);
+  });
 }
 
 }  // namespace verino
