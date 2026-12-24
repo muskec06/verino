@@ -27,11 +27,17 @@
 #define FLASH_BASE 0u
 #define FLASH_PAGE_SIZE 4096u
 #define VR_FLASH_SIZE 0x100000u
+#elif defined(VR_BACKEND_MCUX)   // RT1064: its own 4 MB behind FlexSPI2, 2 x 8 KB in sectors of 4 KB, a word at a time
+#include "fsl_device_registers.h"
+#define FLASH_BASE 0x70000000u
+#define FLASH_PAGE_SIZE 4096u
+#undef VR_FLASH_SIZE
+#define VR_FLASH_SIZE 0x400000u
 #else
 #include "vr_hal.h"
 #endif
 
-#if defined(VR_BACKEND_NRF52)
+#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
 constexpr unsigned kAlignBytes = 4;
@@ -51,6 +57,8 @@ extern "C" uint32_t __data_load_start, __data_start, __data_end;
 #define _sidata __data_load_start
 #define _sdata __data_start
 #define _edata __data_end
+#elif defined(VR_BACKEND_MCUX)   // NXP's linker script: the end of code, data and the functions copied to RAM
+extern "C" uint32_t __DATA_END;
 #else
 extern "C" uint32_t _sidata, _sdata, _edata;   // end of the firmware image (STM32Cube linker scripts)
 #endif
@@ -129,6 +137,57 @@ struct Rec {
   const uint8_t* data() const { return body() + ns_len + key_len; }
 };
 
+#if defined(VR_BACKEND_MCUX)
+// Erases the 4 KB sector at `at`, or programs the word w there: write enable, the operation, then read status until the flash is ready.
+// The program runs from this flash, which cannot be read meanwhile, so this function is copied to the ITCM, calls nothing outside it
+// and keeps interrupts off. It uses the last three sequences of FlexSPI2's look-up table; the boot ROM's own come first.
+[[gnu::section("CodeQuickAccess"), gnu::noinline, gnu::long_call]] static bool rt_flash_run(bool program, uint32_t at, uint32_t w) {
+  FLEXSPI_Type* f = FLEXSPI2;
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  while ((f->STS0 & 3u) != 3u) {}   // no read of the flash under way
+  f->LUTKEY = 0x5AF05AF0u;
+  f->LUTCR = FLEXSPI_LUTCR_UNLOCK_MASK;
+  f->LUT[4 * 13] = 0x0400u | 0x06u;                                              // command: write enable
+  f->LUT[4 * 13 + 1] = 0;
+  f->LUT[4 * 14] = 0x0400u | (program ? 0x02u : 0x20u) | (0x0800u | 24u) << 16;   // command, 24-bit address
+  f->LUT[4 * 14 + 1] = program ? 0x2000u | 4u : 0;                               // write data
+  f->LUT[4 * 15] = 0x0400u | 0x05u | (0x2400u | 4u) << 16;                       // read status
+  f->LUT[4 * 15 + 1] = 0;
+  f->LUTKEY = 0x5AF05AF0u;
+  f->LUTCR = FLEXSPI_LUTCR_LOCK_MASK;
+  bool ok = true;
+  for (uint32_t step = 0;;) {   // 0: write enable, 1: the operation, 2: status, again and again
+    const uint32_t bytes = step == 0 ? 0 : step == 2 ? 1 : program ? 4 : 0;
+    f->INTR = FLEXSPI_INTR_IPCMDDONE_MASK | FLEXSPI_INTR_IPCMDGE_MASK | FLEXSPI_INTR_IPCMDERR_MASK;
+    f->IPRXFCR = FLEXSPI_IPRXFCR_CLRIPRXF_MASK;
+    f->IPTXFCR = FLEXSPI_IPTXFCR_CLRIPTXF_MASK;
+    if (step == 1 && program) {
+      f->TFDR[0] = w;
+      f->INTR = FLEXSPI_INTR_IPTXWE_MASK;   // hand the word over
+    }
+    f->IPCR0 = at;
+    f->IPCR1 = (13 + step) << 16 | bytes;
+    f->IPCMD = FLEXSPI_IPCMD_TRG_MASK;
+    while (!(f->INTR & (FLEXSPI_INTR_IPCMDDONE_MASK | FLEXSPI_INTR_IPCMDERR_MASK))) {}
+    if (f->INTR & (FLEXSPI_INTR_IPCMDERR_MASK | FLEXSPI_INTR_IPCMDGE_MASK)) { ok = false; break; }
+    if (step < 2) ++step;
+    else if (!(f->RFDR[0] & 1u)) break;
+  }
+  f->MCR0 = f->MCR0 | FLEXSPI_MCR0_SWRESET_MASK;   // the read buffers hold old bytes
+  while (f->MCR0 & FLEXSPI_MCR0_SWRESET_MASK) {}
+  __DSB();
+  __ISB();
+  __set_PRIMASK(primask);
+  return ok;
+}
+inline bool rt_flash(bool program, uint32_t at, uint32_t w) {
+  const bool ok = rt_flash_run(program, at - FLASH_BASE, w);
+  if (SCB->CCR & SCB_CCR_DC_Msk) SCB_InvalidateDCache_by_Addr(reinterpret_cast<uint32_t*>(at & ~31u), program ? 32 : 4096);
+  return ok;
+}
+#endif
+
 struct Store {
   Sector a, b;
   Sector* active = nullptr;
@@ -164,7 +223,11 @@ struct Store {
     if (ready) return true;
     a = sector_at_end(1);
     b = sector_at_end(0);
+#if defined(VR_BACKEND_MCUX)
+    uint32_t image_end = uint32_t(&__DATA_END);
+#else
     uint32_t image_end = uint32_t(&_sidata) + (uint32_t(&_edata) - uint32_t(&_sdata));
+#endif
     if (image_end > a.base) {
       log::error("settings: the firmware (ends at 0x%08x) reaches the settings sectors at 0x%08x", unsigned(image_end),
                  unsigned(a.base));
@@ -211,6 +274,18 @@ struct Store {
     while (!NRF_NVMC->READY) {}
     nvmc(NVMC_CONFIG_WEN_Ren);
     return word_at(at) == w;
+  }
+#elif defined(VR_BACKEND_MCUX)
+  static bool erase(const Sector& s) {   // about 45 ms a sector (400 ms at most), interrupts off
+    bool ok = true;
+    for (uint32_t p = s.base; ok && p < s.base + s.size; p += FLASH_PAGE_SIZE) ok = rt_flash(false, p, 0);
+    if (!ok) log::error("settings: erasing flash at 0x%08x failed", unsigned(s.base));
+    return ok;
+  }
+  static bool program_unit(uint32_t at, const uint8_t* p) {
+    uint32_t w;
+    memcpy(&w, p, 4);
+    return rt_flash(true, at, w) && word_at(at) == w;
   }
 #else
   // F7: the data cache, if the application turned it on, still holds the old bytes.

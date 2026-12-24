@@ -35,10 +35,8 @@ inline bool settings_name_ok(const char* s) { return s && s[0] && strlen(s) <= 1
 //   Err settings_erase(void*& handle, ns, key);                      // key nullptr: the whole namespace
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_settings.ipp"
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
 #include "backends/stm32_settings.ipp"
-#elif defined(VR_BACKEND_MCUX)
-#error "vr::Settings is not on the i.MX RT yet (it has no backend there)"
 #else
 namespace verino::detail {
 Err settings_put(void*& handle, const char* ns, const char* key, uint8_t kind, const void* data, size_t n);

@@ -6,11 +6,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 - nRF52840: `vr::Counter` (GPIOTE, PPI, TIMER), `vr::Encoder` (QDEC) and `vr::AnalogStream` (SAADC with EasyDMA, 1 Hz to 200 kHz); the pin solver
   has the roles there and on the i.MX RT.
-- `vr::sleep` on the STM32G4 and C0 (C0: alarm A wakes it, below 24 h); `vr::Settings` on the STM32F7 (the last two sectors of 256 KB).
+- `vr::sleep` on the STM32G4 and C0 (C0: alarm A wakes it, below 24 h); `vr::Settings` on the STM32F7 (the last two sectors of 256 KB) and the i.MX RT1064 (2 x 8 KB at the end of its flash).
+- i.MX RT1064 with `custom_verino_link = flash`: functions in `CodeQuickAccess` are copied to the ITCM at start.
 - `vr::sleep` compiles for the STM32F446 (its wake-up pin bit has another name); sleep example: scenarios for the ESP32-S3.
 - Pin solver, STM32: roles `counter`, `encoder_a` and `encoder_b` (a whole timer, A on channel 1 and B on channel 2, PWM on other timers).
 - Pin solver, ESP32: an analog input goes to ADC1 before ADC2, which `vr::AnalogStream` and Wi-Fi cannot use.
-- `vr::Settings` and `vr::sleep` on the i.MX RT say that they are missing, in place of a linker error.
+- `vr::sleep` on the i.MX RT says that it is missing, in place of a linker error.
 - Fix: `vr::Settings` did not compile on the STM32L432 (one flash bank).
 - Fix: `vr::micros()` on the i.MX RT1064 went back by 1 ms when a tick fell into a `vr::NoIrq`, so a `delay_us()` there could end at once (1-Wire slots broke at times). A pending tick is counted now.
 - Fix: `vr::AnalogIn` and `vr::AnalogStream` on the STM32G0 and C0 read inputs IN15 and above (G071: PB11, PB12, PC4, PC5; C071: PB0 to PB2). The ADC's sequencer had a mode with 4 bits a rank, so PB12 read PA0.

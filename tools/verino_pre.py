@@ -338,6 +338,8 @@ elif env.get("PIOPLATFORM") == "nxpimxrt":  # noqa: F821
     link = env.GetProjectOption("custom_verino_link", "ram")  # noqa: F821
     ld = base / "gcc" / ("MIMXRT1064xxxxx_ram.ld" if link == "ram" else "MIMXRT1064xxxxx_flexspi_nor.ld")
     env.Replace(LDSCRIPT_PATH=str(ld))  # noqa: F821
+    if link != "ram":   # the start-up code copies the functions that must not run from flash (vr::Settings) to the ITCM
+        env.Append(CPPDEFINES=["__STARTUP_INITIALIZE_RAMFUNCTION"])  # noqa: F821
     env.Append(LINKFLAGS=["-Wl,--gc-sections"])  # noqa: F821
     env.BuildSources(str(Path(env.subst("$BUILD_DIR")) / "verino_startup"), str(base / "gcc"),  # noqa: F821
                      "-<*> +<startup_*.S>")
