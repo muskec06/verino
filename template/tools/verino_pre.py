@@ -309,6 +309,13 @@ def rtos_header(on, cpu):
     return "\n".join(out) + "\n"
 
 
+def write_rtos_header(env, gen, cpu):
+    gen.mkdir(parents=True, exist_ok=True)
+    text, target = rtos_header(uses_rtos(env), cpu), gen / "vr_rtos.h"
+    if not target.is_file() or target.read_text() != text:   # an unchanged file keeps its time: nothing is built again
+        target.write_text(text)
+
+
 board = env.BoardConfig()  # noqa: F821
 frameworks = env.GetProjectOption("framework", [])  # noqa: F821
 if isinstance(frameworks, str):
@@ -328,10 +335,7 @@ if "stm32cube" in frameworks:
     if not target.is_file() or target.read_text() != text:
         target.write_text(text)
     if mode != "ioc":
-        text = rtos_header(uses_rtos(env), cpu)  # noqa: F821
-        target = gen / "vr_rtos.h"
-        if not target.is_file() or target.read_text() != text:
-            target.write_text(text)
+        write_rtos_header(env, gen, cpu)  # noqa: F821
     defines = [("VR_MODE_IOC", 1)] if mode == "ioc" else []
     if board_id:   # VR_BOARD_NUCLEO_F401RE etc.: lets one app pick a board's pins (examples)
         defines.append((f"VR_BOARD_{re.sub(r'[^0-9A-Za-z]', '_', board_id).upper()}", 1))
@@ -358,9 +362,11 @@ elif env.get("PIOPLATFORM") == "nxpimxrt":  # noqa: F821
         env.Exit(1)  # noqa: F821
     base = root / "chipdata" / "nxp" / soc
     fpu = nxp["fpu"].get(board.get("build.cpu", ""), [])
+    gen = Path(env.subst("$BUILD_DIR")) / "verino"  # noqa: F821
+    write_rtos_header(env, gen, board.get("build.cpu", ""))  # noqa: F821
     defines = [nxp["socs"][soc]["define"], "VR_BACKEND_MCUX", "__NO_SYSTEM_INIT", "__STARTUP_CLEAR_BSS", ("__START", "vr_start")]
     env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=nxp["cxxflags"], CPPDEFINES=defines,  # noqa: F821
-               CPPPATH=[str(base / "include")], ASFLAGS=fpu)
+               CPPPATH=[str(gen), str(base / "include")], ASFLAGS=fpu)
     # custom_verino_link = ram (default; code and data in TCM/OCRAM, for the simulator) | flash (FlexSPI NOR)
     link = env.GetProjectOption("custom_verino_link", "ram")  # noqa: F821
     ld = base / "gcc" / ("MIMXRT1064xxxxx_ram.ld" if link == "ram" else "MIMXRT1064xxxxx_flexspi_nor.ld")
@@ -386,10 +392,12 @@ elif env.get("PIOPLATFORM") == "nordicnrf52" and not frameworks:  # noqa: F821
     base = root / "chipdata" / "nordic" / soc
     chip = nordic["socs"][soc]
     fpu = nordic["fpu"].get(board.get("build.cpu", ""), [])
+    gen = Path(env.subst("$BUILD_DIR")) / "verino"  # noqa: F821
+    write_rtos_header(env, gen, board.get("build.cpu", ""))  # noqa: F821
     defines = [chip["define"], "VR_BACKEND_NRF52", ("__START", "vr_start")]
     defines += list(chip["boards"][board_id].items())   # console pins
     env.Append(CCFLAGS=fpu, LINKFLAGS=fpu, CXXFLAGS=nordic["cxxflags"], CPPDEFINES=defines,  # noqa: F821
-               CPPPATH=[str(base / "include")], ASFLAGS=fpu, LIBPATH=[str(base / "gcc")])
+               CPPPATH=[str(gen), str(base / "include")], ASFLAGS=fpu, LIBPATH=[str(base / "gcc")])
     env.Replace(LDSCRIPT_PATH=str(base / "gcc" / chip["ldscript"]))  # noqa: F821
     env.Append(LINKFLAGS=["-Wl,--gc-sections"])  # noqa: F821
     build = Path(env.subst("$BUILD_DIR"))  # noqa: F821

@@ -18,6 +18,7 @@
 #include "verino_sleep.h"
 #include "verino_watchdog.h"
 #include "nrf.h"
+#include "rtos_lock.h"   // bus and log mutexes when the project uses verino_rtos.h
 
 #include <stdarg.h>
 #include <string.h>
@@ -40,6 +41,9 @@
 #endif
 static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
 
+#if VR_RTOS_KERNEL
+extern "C" void xPortSysTickHandler(void);
+#endif
 namespace verino {
 namespace {
 // An event is cleared by a write that takes a few cycles to arrive; reading it back keeps an interrupt from running twice.
@@ -59,11 +63,15 @@ bool level_of(PinId id) { return port_of(id)->IN & bit_of(id); }
 // ---- time: TIMER4 runs free at 1 MHz; compare 0 moves on by 1000 in each interrupt ----
 volatile uint32_t g_ms = 0;
 volatile uint32_t g_us_off = 0;   // time before TIMER4 last started (light sleep stops it)
+detail::BusLock g_bus_lock[4], g_adc_lock, g_log_lock;   // empty without FreeRTOS; TWIM and SPIM of one number are one unit
 void tick_isr() {
   clear(NRF_TIMER4->EVENTS_COMPARE[0]);
   uint32_t next = NRF_TIMER4->CC[0];
   do {   // interrupts were off for more than 1 ms: catch up
     ++g_ms;
+#if VR_RTOS_KERNEL
+    if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) xPortSysTickHandler();
+#endif
     next += 1000;
     NRF_TIMER4->CC[0] = next;
     NRF_TIMER4->TASKS_CAPTURE[2] = 1;
@@ -84,6 +92,13 @@ uint32_t millis() { return g_ms; }
 uint32_t micros() { return g_us_off + timer_us(1); }
 // At least `ms` (change note 0008): the first tick may come at once, so one more is waited.
 void delay_ms(uint32_t ms) {
+#if VR_RTOS
+  if (detail::rtos_running()) {   // the other tasks run meanwhile
+    const uint32_t t0 = millis(), want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
+    for (uint32_t done; (done = millis() - t0) < want;) vTaskDelay(TickType_t(want - done));
+    return;
+  }
+#endif
   const uint32_t t0 = millis();
   const uint32_t want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
   while (millis() - t0 < want) __WFI();
@@ -383,10 +398,14 @@ Err saadc_open(PinId pin, uint8_t* channel) {
 Err AnalogIn::begin() { return channel_ != 0xFF ? Err::Ok : saadc_open(pin_, &channel_); }
 std::optional<uint16_t> AnalogIn::read_raw() {
   if (channel_ == 0xFF) return std::nullopt;
+  detail::BusGuard guard(g_adc_lock, 50);
+  if (!guard.ok()) return std::nullopt;
   return saadc_read(channel_, Scale::Vdd);
 }
 std::optional<uint16_t> AnalogIn::read_mv() {
   if (channel_ == 0xFF) return std::nullopt;
+  detail::BusGuard guard(g_adc_lock, 50);
+  if (!guard.ok()) return std::nullopt;
   const auto raw = saadc_read(channel_, Scale::Mv3600);
   if (!raw) return std::nullopt;
   return uint16_t((uint32_t(*raw) * 3600u + 2048u) / 4096u);
@@ -735,7 +754,8 @@ void vlog(const char* tag, const char* fmt, va_list ap) {
   if (n > sizeof buf - 3) n = sizeof buf - 3;
   buf[n++] = '\r';
   buf[n++] = '\n';
-  uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(buf), n);
+  detail::BusGuard guard(g_log_lock, 100);
+  if (guard.ok()) uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(buf), n);
 }
 
 // Units 0 and 1 are TWIM or SPIM (one address, one set of pins): the first begin() takes the unit.
@@ -816,6 +836,7 @@ Err twim_run(uint8_t port, uint32_t hz, uint8_t addr, const uint8_t* w, size_t w
 Err I2c::begin() {
   if (bus_.port > 1 || !pin_ok(bus_.sda) || !pin_ok(bus_.scl)) return Err::Invalid;
   if (Err e = claim(bus_.port, Use::I2c); e != Err::Ok) return e;
+  g_bus_lock[bus_.port].create();
   NRF_TWIM_Type* t = kTwims[bus_.port];
   t->ENABLE = 0;
   pin_cnf(bus_.sda, kPullUp | kDriveOd);   // 13 kOhm: enough for a short bus at 100 kHz, boards have their own
@@ -828,9 +849,11 @@ Err I2c::begin() {
   t->ENABLE = TWIM_ENABLE_ENABLE_Enabled;
   return Err::Ok;
 }
-Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) { return twim_run(bus_.port, hz_, addr, data, n, nullptr, 0); }
+Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) { return do_write_read(addr, data, n, nullptr, 0); }
 Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
-  return twim_run(bus_.port, hz_, addr, w, wn, r, rn);
+  if (bus_.port > 1) return Err::Invalid;
+  detail::BusGuard guard(g_bus_lock[bus_.port], 50);
+  return guard.ok() ? twim_run(bus_.port, hz_, addr, w, wn, r, rn) : Err::Busy;
 }
 
 // ---- Spi on SPIM0..3 (6.25): 8 MHz at most, 32 MHz on SPIM3 ----
@@ -875,6 +898,7 @@ Err Spi::begin() {
   if (bus_.port > 3 || !pin_ok(bus_.sck)) return Err::Invalid;
   if ((bus_.mosi != kNoPin && !pin_ok(bus_.mosi)) || (bus_.miso != kNoPin && !pin_ok(bus_.miso))) return Err::Invalid;
   if (Err e = claim(bus_.port, Use::Spi); e != Err::Ok) return e;
+  g_bus_lock[bus_.port].create();
   NRF_SPIM_Type* s = kSpims[bus_.port];
   s->ENABLE = 0;
   port_of(bus_.sck)->OUTCLR = bit_of(bus_.sck);
@@ -890,6 +914,8 @@ Err Spi::begin() {
 
 Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn, bool duplex) {
   if (bus_.port > 3 || hz == 0 || (cs != kNoPin && !pin_ok(cs))) return Err::Invalid;
+  detail::BusGuard guard(g_bus_lock[bus_.port], 50);   // one CS cycle per task at a time
+  if (!guard.ok()) return Err::Busy;
   NRF_SPIM_Type* s = kSpims[bus_.port];
   SpiRate rate = kSpiRates[8];
   for (const SpiRate& k : kSpiRates)
@@ -1006,6 +1032,9 @@ sleep::Wake idle(uint32_t ms, PinId pin, bool wake_level) {
     NRF_TIMER4->CC[0] = next < 10u ? 10u : next;
     NRF_TIMER4->TASKS_START = 1;
   }
+#if VR_RTOS_KERNEL
+  if (detail::rtos_running()) xTaskCatchUpTicks(TickType_t(advance / 1000u));   // every task slept: waits that ran out end now
+#endif
   return by_pin ? sleep::Wake::Pin : sleep::Wake::Timer;
 }
 }  // namespace
@@ -1075,6 +1104,9 @@ void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); 
 void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); for (;;) {} }
 }  // namespace log
 
+#if VR_RTOS
+void detail::rtos_locks_create() { g_log_lock.create(); g_adc_lock.create(); }
+#endif
 namespace detail {
 void log_raw(const char* s, size_t n) { uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(s), n); }
 

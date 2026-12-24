@@ -11,7 +11,7 @@
 // receive(), wait() and lock() belong in tasks. Objects are created on first use, so they can be globals,
 // members or locals. Everything else of FreeRTOS stays available through handle().
 //
-// Where: ESP32 (ESP-IDF); stand-alone STM32, where including this file brings Verino's own FreeRTOS copy into the build
+// Where: ESP32 (ESP-IDF); stand-alone STM32, nRF52840 and i.MX RT, where including this file brings Verino's own FreeRTOS copy into the build
 // (static memory only; the app runs in a task of VR_APP_STACK bytes, 4096 by default, at priority 1 as on ESP32);
 // STM32 in CubeMX mode with FreeRTOS enabled in the .ioc; and the native backend
 // (single-threaded: a wait advances the simulated clock, so timer callbacks and native::drive interrupts
@@ -28,9 +28,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #define VR_RTOS_FREERTOS 1
-#elif defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52)
-#error "verino_rtos.h needs FreeRTOS, which Verino does not have on the i.MX RT and nRF52840: use vr::Every and interrupts"
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52)
 #if defined(VR_MODE_IOC)
 #include "verino_ioc.h"
 #endif

@@ -32,6 +32,7 @@
 namespace verino::detail {
 
 #if VR_RTOS
+void rtos_locks_create();   // a backend's log and ADC locks, before the scheduler starts (rtos_app.cpp)
 inline bool rtos_running() {
   return !VR_IN_ISR() && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING;
 }

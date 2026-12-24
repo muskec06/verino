@@ -151,6 +151,7 @@ jobs:
           - {project: examples/rtos, env: esp32dev}                   # FreeRTOS task + ISR -> queue
           - {project: examples/rtos, env: blackpill_f411ce}           # Verino's FreeRTOS copy, Cortex-M4F
           - {project: examples/rtos, env: nucleo_g071rb}              # the same, Cortex-M0+
+          - {project: examples/rtos, env: nrf52840_dk}                # the same, its tick from TIMER4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

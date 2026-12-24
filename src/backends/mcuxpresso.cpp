@@ -10,6 +10,7 @@
 #include "verino_can.h"
 #include "fsl_device_registers.h"
 #include "mcuxpresso_pads.h"
+#include "rtos_lock.h"   // bus and log mutexes when the project uses verino_rtos.h
 
 #include <stdarg.h>
 #include <sys/time.h>
@@ -34,7 +35,11 @@ constexpr uint32_t kReload = VR_MCUX_SYSTICK_HZ / 1000u - 1u;
 
 LPUART_Type* const kUarts[] = {nullptr, LPUART1, LPUART2, LPUART3, LPUART4, LPUART5, LPUART6, LPUART7, LPUART8};
 
+detail::BusLock g_i2c_lock[5], g_spi_lock[5], g_adc_lock, g_log_lock;   // empty without FreeRTOS
+
 void log_write(const char* s, size_t n) {
+  detail::BusGuard guard(g_log_lock, 100);
+  if (!guard.ok()) return;
   LPUART_Type* u = kUarts[VR_LOG_UART_PORT];
   for (size_t i = 0; i < n; ++i) {
     while (!(u->STAT & LPUART_STAT_TDRE_MASK)) {
@@ -83,6 +88,13 @@ uint32_t micros() {
 // one more is waited; WFI saves power and lets an emulator skip the idle time. Before (2026-12-03): millis() - t0 <
 // ms returned up to one tick early (an AHT20 read 79.985 ms after its trigger, the model still busy) and spun.
 void delay_ms(uint32_t ms) {
+#if VR_RTOS
+  if (detail::rtos_running()) {   // the other tasks run meanwhile
+    const uint32_t t0 = millis(), want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
+    for (uint32_t done; (done = millis() - t0) < want;) vTaskDelay(TickType_t(want - done));
+    return;
+  }
+#endif
   const uint32_t t0 = millis();
   const uint32_t want = ms < 0xFFFFFFFFu ? ms + 1u : ms;   // the longest wait stays as it is
   while (millis() - t0 < want) __WFI();                      // SysTick (or any interrupt) wakes it
@@ -217,6 +229,7 @@ void attach_gpio(uint8_t id_, Pin::Callback cb, void* ctx, uint8_t edge) {   // 
   if (edge == 2) g->EDGE_SEL |= bit; else g->EDGE_SEL &= ~bit;   // 2: both edges
   g->ISR = bit;
   g->IMR |= bit;
+  NVIC_SetPriority(n < 16 ? kGpioIrqLow[id_ >> 5] : kGpioIrqHigh[id_ >> 5], 5);   // as on STM32; 0, the reset value, is above FreeRTOS
   NVIC_EnableIRQ(n < 16 ? kGpioIrqLow[id_ >> 5] : kGpioIrqHigh[id_ >> 5]);
 }
 }  // namespace
@@ -258,6 +271,7 @@ Err Timer::begin() {
   t.period = VR_MCUX_GPT_HZ / hz_;
   t.gpt->OCR[0] = t.period;
   t.gpt->IR = GPT_IR_OF1IE_MASK;
+  NVIC_SetPriority(t.irq, 5);
   NVIC_EnableIRQ(t.irq);
   t.gpt->CR = GPT_CR_CLKSRC(1) | GPT_CR_ENMOD_MASK | GPT_CR_FRR_MASK | GPT_CR_EN_MASK;
   return Err::Ok;
@@ -413,6 +427,8 @@ Err AnalogIn::begin() {
 
 std::optional<uint16_t> AnalogIn::read_raw() {
   if (channel_ == 0xFF) return std::nullopt;
+  detail::BusGuard guard(g_adc_lock, 50);
+  if (!guard.ok()) return std::nullopt;
   ADC_Type* a = adc_base(unit_);
   a->HC[0] = ADC_HC_ADCH(channel_);
   if (!adc_wait(&a->HS, ADC_HS_COCO0_MASK, true)) return std::nullopt;
@@ -530,6 +546,7 @@ Err Spi::begin() {
   if (Err e = pad_route(kSpiPads, "LPSPI", "SCK", sig, bus_.sck, kPadPlain); e != Err::Ok) return e;
   if (Err e = pad_route(kSpiPads, "LPSPI", "SDO", sig | 1u, bus_.mosi, kPadPlain); e != Err::Ok) return e;
   if (Err e = pad_route(kSpiPads, "LPSPI", "SDI", sig | 2u, bus_.miso, kPadUp); e != Err::Ok) return e;
+  g_spi_lock[bus_.port].create();
   CCM->CCGR1 |= 3u << (2u * (bus_.port - 1u));   // CG0..CG3 = LPSPI1..4
   LPSPI_Type* s = kSpis[bus_.port];
   s->CR = LPSPI_CR_RST_MASK;
@@ -542,6 +559,8 @@ Err Spi::begin() {
 Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn,
                   bool duplex) {
   if (bus_.port < 1 || bus_.port > 4 || hz == 0) return Err::Invalid;
+  detail::BusGuard guard(g_spi_lock[bus_.port], 50);   // one CS cycle per task at a time
+  if (!guard.ok()) return Err::Busy;
   LPSPI_Type* s = kSpis[bus_.port];
   uint32_t div = VR_MCUX_SPI_CLK_HZ / hz;
   div = div > 2u ? div - 2u : 0u;
@@ -556,9 +575,11 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   if (g) {
     if (!(g->GDIR & bit)) {   // idle high before the first select
       if (Err e = pad_gpio(cs, kPadPlain); e != Err::Ok) return e;
+      NoIrq lock;   // DR and GDIR are shared with every other pin of the port
       g->DR |= bit;
       g->GDIR |= bit;
     }
+    NoIrq lock;
     g->DR &= ~bit;   // plain DR writes: Renode's IMXRT_GPIO does not report DR_SET/DR_CLEAR to connected lines here
   }
   Err e = Err::Ok;
@@ -572,7 +593,10 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
     if (r && duplex) r[i] = in;
     else if (r && i >= wn) r[i - wn] = in;
   }
-  if (g) g->DR |= bit;
+  if (g) {
+    NoIrq lock;
+    g->DR |= bit;
+  }
   return e;
 }
 
@@ -646,6 +670,7 @@ Err I2c::begin() {
   const uint8_t sig = uint8_t(bus_.port << 4);
   if (Err e = pad_route(kI2cPads, "LPI2C", "SCL", sig, bus_.scl, kPadI2c, kSion); e != Err::Ok) return e;
   if (Err e = pad_route(kI2cPads, "LPI2C", "SDA", sig | 1u, bus_.sda, kPadI2c, kSion); e != Err::Ok) return e;
+  g_i2c_lock[bus_.port].create();
   if (bus_.port == 4) CCM->CCGR6 |= CCM_CCGR6_CG12_MASK;                   // LPI2C4 sits apart (SDK fsl_clock.h)
   else CCM->CCGR2 |= 3u << (2u * (bus_.port - 1u) + 6u);                   // CG3..CG5 = LPI2C1..3
   LPI2C_Type* i = kI2cs[bus_.port];
@@ -667,6 +692,8 @@ Err I2c::begin() {
 
 Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) {
   if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  detail::BusGuard guard(g_i2c_lock[bus_.port], 50);
+  if (!guard.ok()) return Err::Busy;
   LPI2C_Type* i = kI2cs[bus_.port];
   i->MSR = 0x7F00u;
   Err e = i2c_start(i, addr, false);
@@ -676,6 +703,8 @@ Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) {
 
 Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
   if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
+  detail::BusGuard guard(g_i2c_lock[bus_.port], 50);
+  if (!guard.ok()) return Err::Busy;
   LPI2C_Type* i = kI2cs[bus_.port];
   i->MSR = 0x7F00u;
   Err e = Err::Ok;
@@ -1019,6 +1048,9 @@ Err Pwm::set_hz(uint32_t hz) {
   return Err::Ok;
 }
 
+#if VR_RTOS
+void detail::rtos_locks_create() { g_log_lock.create(); g_adc_lock.create(); }
+#endif
 namespace detail {
 void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: Serial
 void system_init() {
@@ -1052,7 +1084,15 @@ extern "C" void LPUART5_IRQHandler() { verino::uart_isr(5); }
 extern "C" void LPUART6_IRQHandler() { verino::uart_isr(6); }
 extern "C" void LPUART7_IRQHandler() { verino::uart_isr(7); }
 extern "C" void LPUART8_IRQHandler() { verino::uart_isr(8); }
+#if VR_RTOS_KERNEL
+extern "C" void xPortSysTickHandler(void);
+extern "C" void SysTick_Handler() {
+  ++verino::g_ms;
+  if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) xPortSysTickHandler();
+}
+#else
 extern "C" void SysTick_Handler() { ++verino::g_ms; }
+#endif
 extern "C" void GPIO1_Combined_0_15_IRQHandler() { verino::gpio_isr(0, 0x0000FFFFu); }
 extern "C" void GPIO1_Combined_16_31_IRQHandler() { verino::gpio_isr(0, 0xFFFF0000u); }
 extern "C" void GPIO2_Combined_0_15_IRQHandler() { verino::gpio_isr(1, 0x0000FFFFu); }

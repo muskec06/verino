@@ -4,8 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
-- `verino_rtos.h` on stand-alone STM32: tasks, queues, mutexes and signals with a FreeRTOS copy that joins the build when a file of the
-  project includes the header (docs/changes/0028).
+- `verino_rtos.h` on stand-alone STM32, nRF52840 and i.MX RT: tasks, queues, mutexes and signals with a FreeRTOS copy that joins the build when a file of the
+  project includes the header (docs/changes/0028). i.MX RT: GPIO and timer interrupts at priority 5 instead of 0.
 - STM32H743 stand-alone (Nucleo-H743ZI, 400 MHz): GPIO, UART, I2C, SPI, ADC with streaming, PWM, timers, counters, CAN (FDCAN, classic frames), settings,
   sleep and watchdog (docs/changes/0027).
 - `vr::sleep` on the STM32F7; its over-drive, which 216 MHz needs, comes back after a light sleep before the PLL is chosen.

@@ -449,34 +449,8 @@ void systick_catch_up();
 void tick_catch_up() { systick_catch_up(); }   // called by the outermost NoIrq as it ends
 }  // namespace detail
 uint32_t micros() { return detail::systick_micros(); }
-#if VR_RTOS_KERNEL
-#ifndef VR_APP_STACK
-#define VR_APP_STACK 4096   // bytes; -DVR_APP_STACK=n in build_flags
-#endif
-extern "C" void vPortSetupTimerInterrupt(void) {}   // SysTick already runs at 1 kHz for HAL_GetTick(): the kernel shares it
-extern "C" void vApplicationIdleHook(void) { __WFI(); }
-extern "C" void vApplicationGetIdleTaskMemory(StaticTask_t** tcb, StackType_t** stack, uint32_t* words) {
-  static StaticTask_t t;
-  static StackType_t s[configMINIMAL_STACK_SIZE];
-  *tcb = &t; *stack = s; *words = configMINIMAL_STACK_SIZE;
-}
-extern "C" void vApplicationStackOverflowHook(TaskHandle_t, char* name) { log::fatal("task %s: stack overflow", name); }
-extern "C" void vr_rtos_assert(const char* file, int line) {
-  taskDISABLE_INTERRUPTS();
-  log::fatal("FreeRTOS assert, %s:%d", file, line);
-}
-namespace detail {
-void run_as_task(void (*app)()) {
-  static StaticTask_t tcb;
-  static StackType_t stack[VR_APP_STACK / sizeof(StackType_t)];
-  static void (*entry)() = app;
-  g_log_lock.create();
-  g_adc_lock.create();
-  xTaskCreateStatic([](void*) { entry(); for (;;) delay_ms(1000); }, "app", VR_APP_STACK / sizeof(StackType_t), nullptr, 1, stack, &tcb);
-  vTaskStartScheduler();
-  for (;;) {}
-}
-}  // namespace detail
+#if VR_RTOS
+void detail::rtos_locks_create() { g_log_lock.create(); g_adc_lock.create(); }
 #endif
 void delay_ms(uint32_t ms) {
 #if VR_RTOS

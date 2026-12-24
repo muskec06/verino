@@ -53,14 +53,22 @@ void vr_rtos_assert(const char* file, int line);
 #define INCLUDE_xTaskGetCurrentTaskHandle       1
 #define INCLUDE_uxTaskGetStackHighWaterMark     1
 
-/* Interrupts that call the kernel (Verino's callbacks run at 5 and 6) must not be more urgent than this; those at 0 to 4 are never
-   held back by the kernel. The Cortex-M0 has no such mask: its critical sections stop every interrupt. */
-#ifndef VR_NVIC_PRIO_BITS
+/* Interrupts that call the kernel must not be more urgent than VR_RTOS_MAX_SYSCALL; the more urgent ones are never held back by the kernel.
+   Verino's callbacks run at 5 and 6 on STM32, at 2 and 6 on i.MX RT, at 1 to 4 on nRF52 (3 priority bits; the kernel's tick is at 1).
+   The Cortex-M0 has no such mask: its critical sections stop every interrupt. */
+#if defined(VR_BACKEND_NRF52)
+#define VR_NVIC_PRIO_BITS                       3
+#define VR_RTOS_MAX_SYSCALL                     1
+#elif defined(VR_BACKEND_MCUX)
 #define VR_NVIC_PRIO_BITS                       4
+#define VR_RTOS_MAX_SYSCALL                     2
+#else
+#define VR_NVIC_PRIO_BITS                       4
+#define VR_RTOS_MAX_SYSCALL                     5
 #endif
 #define configPRIO_BITS                         VR_NVIC_PRIO_BITS
 #define configKERNEL_INTERRUPT_PRIORITY         (((1 << VR_NVIC_PRIO_BITS) - 1) << (8 - VR_NVIC_PRIO_BITS))
-#define configMAX_SYSCALL_INTERRUPT_PRIORITY    (5 << (8 - VR_NVIC_PRIO_BITS))
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY    (VR_RTOS_MAX_SYSCALL << (8 - VR_NVIC_PRIO_BITS))
 
 #define configASSERT(x)                         do { if (!(x)) vr_rtos_assert(__FILE__, __LINE__); } while (0)
 

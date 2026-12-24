@@ -1,0 +1,20 @@
+# at step 4: the flash answers ef4016
+# RTOS example on nrf52840_dk (Renode) with a W25Q32 flash model. Build first: pio run -e nrf52840_dk
+# The press goes interrupt -> queue -> main task; the reader task reads the flash status every 250 ms.
+board:
+  name: nrf52840-dk-rtos
+  engine: renode
+  platform: platforms/cpus/nrf52840.repl
+  uart: uart0
+  parts:
+    - {name: flash, model: w25q32, bus: spi3, cs: P1.12}
+firmware: ../.pio/build/nrf52840_dk/firmware.elf
+timeout: 5s
+steps:
+  - drive: {P0.11: 1}                       # released
+  - expect: {uart: 'RTOS ready', within: 2s}
+  - at: 2s
+    drive: {P0.11: 0}                       # press
+  - expect: {uart: 'RTOS press at \d+ ms, flash id ef4017, status reads [4-9]', within: 200ms, new: false}
+  - expect: {spi: {device: flash, write: [0x05]}}
+  - expect: {pin: {name: P0.13, edge: rising}, within: 1s}
