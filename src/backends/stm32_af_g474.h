@@ -177,7 +177,18 @@ constexpr Af kTimCh[] = {
     {5, 20, 3, 40, 6},    // TIM20 PC8 CH3 AF6
 };
 constexpr Af kCan[] = {
-    {0, 0, 0, 0xFF, 0},     // none on this chip
+    {6, 1, 0, 12, 9},     // CAN1 PA12 AF9
+    {6, 1, 0, 25, 9},     // CAN1 PB9 AF9
+    {6, 1, 1, 11, 9},     // CAN1 PA11 AF9
+    {6, 1, 1, 24, 9},     // CAN1 PB8 AF9
+    {6, 2, 0, 22, 9},     // CAN2 PB6 AF9
+    {6, 2, 0, 29, 9},     // CAN2 PB13 AF9
+    {6, 2, 1, 21, 9},     // CAN2 PB5 AF9
+    {6, 2, 1, 28, 9},     // CAN2 PB12 AF9
+    {6, 3, 0, 15, 11},    // CAN3 PA15 AF11
+    {6, 3, 0, 20, 11},    // CAN3 PB4 AF11
+    {6, 3, 1, 8, 11},     // CAN3 PA8 AF11
+    {6, 3, 1, 19, 11},    // CAN3 PB3 AF11
 };
 // Timer -> APB bus of its clock (1 or 2); the timer clock is twice PCLK when that APB is divided.
 struct TimBus { uint8_t num, apb; };

@@ -61,7 +61,7 @@ def rows(chip: dict) -> set[tuple]:
     out = set()
     f1 = chip["family"].startswith("STM32F1")
     for p in chip["cores"][0]["peripherals"]:
-        name = "CAN1" if p["name"] == "CAN" else p["name"]   # F1 parts with one bxCAN call it CAN
+        name = "CAN1" if p["name"] == "CAN" else p["name"].replace("FDCAN", "CAN")   # F1 parts with one bxCAN call it CAN; G4: FDCANn
         m = re.fullmatch(r"(I2C|SPI|USART|ADC|TIM|CAN)(\d+)", name)
         if not m:
             continue

@@ -1992,15 +1992,8 @@ inline void tim(uint8_t n) {
 }  // namespace detail_irq
 
 // --- bxCAN (vr::Can, verino_can.h): CAN1 and CAN2 on F4 parts that have them (RM0390 chapter 30) ---
-#if defined(CAN1)
+#if defined(CAN1) || (defined(FDCAN1) && defined(VR_STM32_SERIES_G4))
 namespace {
-Can* g_can[2];
-CAN_TypeDef* can_regs(uint8_t n) {
-#if defined(CAN2)
-  if (n == 2) return CAN2;
-#endif
-  return n == 1 ? CAN1 : nullptr;
-}
 bool can_route(uint8_t num, uint8_t slot, PinId pin) {
   for (const stm32::Af& a : stm32::kCan) {
     if (a.kind == 6 && a.num == num && a.slot == slot && a.pin == pin) {
@@ -2017,6 +2010,17 @@ bool can_route(uint8_t num, uint8_t slot, PinId pin) {
   }
   log::error("CAN%u cannot use pin P%c%u", num, char('A' + (pin >> 4)), pin & 15u);
   return false;
+}
+}  // namespace
+#endif
+#if defined(CAN1)
+namespace {
+Can* g_can[2];
+CAN_TypeDef* can_regs(uint8_t n) {
+#if defined(CAN2)
+  if (n == 2) return CAN2;
+#endif
+  return n == 1 ? CAN1 : nullptr;
 }
 bool can_wait(volatile uint32_t& reg, uint32_t bit, bool set, uint32_t ms) {
   for (uint32_t t = HAL_GetTick(); bool(reg & bit) != set;)
@@ -2170,9 +2174,175 @@ Err Can::recover() {   // through init mode: the controller then waits for 128 x
   c->MCR &= ~CAN_MCR_INRQ;
   return can_wait(c->MSR, CAN_MSR_INAK, false, 200) ? Err::Ok : Err::Timeout;
 }
-#else   // no bxCAN controller on this chip (F411, G071)
+#elif defined(FDCAN1) && defined(VR_STM32_SERIES_G4)
+// --- FDCAN with classic frames (RM0440 chapter 44): filters, two receive FIFOs and three transmit buffers in the message RAM ---
+namespace {
+Can* g_can[3];
+struct FdcanRam {   // the fixed layout of one instance, in words
+  uint32_t std_filter[28], ext_filter[8][2], rx[2][3][18], tx_event[3][2], tx[3][18];
+};
+static_assert(sizeof(FdcanRam) == 0x350);
+FDCAN_GlobalTypeDef* can_regs(uint8_t n) {
+#if defined(FDCAN2)
+  if (n == 2) return FDCAN2;
+#endif
+#if defined(FDCAN3)
+  if (n == 3) return FDCAN3;
+#endif
+  return n == 1 ? FDCAN1 : nullptr;
+}
+volatile FdcanRam& can_ram(uint8_t n) { return reinterpret_cast<volatile FdcanRam*>(SRAMCAN_BASE)[n - 1]; }
+bool can_wait(volatile uint32_t& reg, uint32_t bit, bool set, uint32_t ms) {
+  for (uint32_t t = HAL_GetTick(); bool(reg & bit) != set;)
+    if (HAL_GetTick() - t > ms) return false;
+  return true;
+}
+// One mask filter into FIFO 0 and nothing else, or everything into FIFO 0. Only while CCCR.INIT and CCE are set.
+void can_filter(uint8_t n, uint32_t id, uint32_t m, bool ext) {
+  FDCAN_GlobalTypeDef* c = can_regs(n);
+  volatile FdcanRam& ram = can_ram(n);
+  if (m == 0) {
+    c->RXGFC = 0;
+    return;
+  }
+  ram.std_filter[0] = 2u << 30 | 1u << 27 | (id & 0x7FFu) << 16 | (m & 0x7FFu);   // id and mask, to FIFO 0
+  ram.ext_filter[0][0] = 1u << 29 | (id & 0x1FFFFFFFu);
+  ram.ext_filter[0][1] = 2u << 30 | (m & 0x1FFFFFFFu);
+  c->RXGFC = 2u << FDCAN_RXGFC_ANFS_Pos | 2u << FDCAN_RXGFC_ANFE_Pos | (ext ? 1u << FDCAN_RXGFC_LSE_Pos : 1u << FDCAN_RXGFC_LSS_Pos);
+}
+bool can_init_mode(FDCAN_GlobalTypeDef* c) {
+  c->CCCR |= FDCAN_CCCR_INIT;
+  if (!can_wait(c->CCCR, FDCAN_CCCR_INIT, true, 10)) return false;
+  c->CCCR |= FDCAN_CCCR_CCE;
+  return true;
+}
+bool can_leave_init(FDCAN_GlobalTypeDef* c, uint32_t ms) {   // clears CCE too
+  c->CCCR &= ~FDCAN_CCCR_INIT;
+  return can_wait(c->CCCR, FDCAN_CCCR_INIT, false, ms);
+}
+}  // namespace
+
+namespace detail_irq {
+void can_rx(uint8_t n) {
+  FDCAN_GlobalTypeDef* c = can_regs(n);
+  Can* obj = g_can[n - 1];
+  c->IR = FDCAN_IR_RF0N | FDCAN_IR_RF0F | FDCAN_IR_RF0L;
+  while (c->RXF0S & FDCAN_RXF0S_F0FL) {
+    const uint32_t slot = (c->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos;
+    volatile uint32_t* m = can_ram(n).rx[0][slot];
+    const uint32_t r0 = m[0], lo = m[2], hi = m[3];
+    can::Frame f;
+    f.ext = r0 >> 30 & 1;
+    f.rtr = r0 >> 29 & 1;
+    f.id = f.ext ? r0 & 0x1FFFFFFFu : r0 >> 18 & 0x7FFu;
+    f.len = uint8_t(m[1] >> 16 & 0xF);
+    if (f.len > 8) f.len = 8;
+    for (int i = 0; i < 4; ++i) {
+      f.data[i] = uint8_t(lo >> (8 * i));
+      f.data[4 + i] = uint8_t(hi >> (8 * i));
+    }
+    c->RXF0A = slot;   // give the element back
+    if (obj && obj->accepts(f)) obj->push(f);
+  }
+}
+}  // namespace detail_irq
+
 Err Can::begin() {
-  log::error("vr::Can: this chip has no bxCAN controller; F405/F407/F446 have one");
+  if (started_) return Err::Ok;
+  FDCAN_GlobalTypeDef* c = can_regs(bus_.port);
+  if (!c || bitrate_ == 0) return Err::Invalid;
+  MODIFY_REG(RCC->CCIPR, RCC_CCIPR_FDCANSEL, RCC_CCIPR_FDCANSEL_1);   // from PCLK1; after a reset it is the HSE, which may be off
+  __HAL_RCC_FDCAN_CLK_ENABLE();
+  if (!can_route(bus_.port, 0, bus_.tx) || !can_route(bus_.port, 1, bus_.rx)) return Err::Invalid;
+  if (!can_init_mode(c)) return Err::Timeout;
+  // Bit timing from PCLK1: the largest number of time quanta (8..20) that divides evenly, sample point ~80 %.
+  const uint32_t pclk = HAL_RCC_GetPCLK1Freq();
+  uint32_t tq = 0;
+  for (uint32_t n = 20; n >= 8; --n)
+    if (pclk % (bitrate_ * n) == 0 && pclk / (bitrate_ * n) <= 512) { tq = n; break; }
+  if (!tq) return Err::Invalid;   // no exact divider: pick another bit rate
+  const uint32_t seg1 = (tq * 8 + 5) / 10 - 1, seg2 = tq - 1 - seg1;   // after the sync segment
+  c->NBTP = 0u << FDCAN_NBTP_NSJW_Pos | (pclk / (bitrate_ * tq) - 1) << FDCAN_NBTP_NBRP_Pos | (seg1 - 1) << FDCAN_NBTP_NTSEG1_Pos |
+            (seg2 - 1) << FDCAN_NBTP_NTSEG2_Pos;
+  c->CCCR &= ~(FDCAN_CCCR_FDOE | FDCAN_CCCR_BRSE | FDCAN_CCCR_DAR | FDCAN_CCCR_MON | FDCAN_CCCR_ASM | FDCAN_CCCR_TEST);
+  c->TXBC = 0;   // frames go out in the order queued
+  auto* word = reinterpret_cast<volatile uint32_t*>(&can_ram(bus_.port));
+  for (size_t i = 0; i < sizeof(FdcanRam) / 4; ++i) word[i] = 0;   // the message RAM holds anything after power-up
+  can_filter(bus_.port, acc_id_, acc_mask_, acc_ext_);
+  g_can[bus_.port - 1] = this;
+  c->IR = c->IR;
+  c->ILS = 0;
+  c->IE = FDCAN_IE_RF0NE;
+  c->ILE = FDCAN_ILE_EINT0;
+  const IRQn_Type irq = bus_.port == 1 ? FDCAN1_IT0_IRQn
+#if defined(FDCAN2)
+                        : bus_.port == 2 ? FDCAN2_IT0_IRQn
+#endif
+#if defined(FDCAN3)
+                        : bus_.port == 3 ? FDCAN3_IT0_IRQn
+#endif
+                                         : FDCAN1_IT0_IRQn;
+  HAL_NVIC_SetPriority(irq, 6, 0);
+  HAL_NVIC_EnableIRQ(irq);
+  if (!can_leave_init(c, 50)) return Err::Timeout;
+  started_ = true;
+  return Err::Ok;
+}
+
+Err Can::send(const can::Frame& f, uint32_t timeout_ms) {
+  FDCAN_GlobalTypeDef* c = can_regs(bus_.port);
+  if (!started_ || !c) return Err::Invalid;
+  if (f.len > 8 || f.id > (f.ext ? 0x1FFFFFFFu : 0x7FFu)) return Err::Invalid;
+  if (c->PSR & FDCAN_PSR_BO) return Err::Busy;
+  const uint32_t t = HAL_GetTick();
+  while (c->TXFQS & FDCAN_TXFQS_TFQF)
+    if (HAL_GetTick() - t > timeout_ms) return Err::Timeout;
+  const uint32_t box = (c->TXFQS & FDCAN_TXFQS_TFQPI) >> FDCAN_TXFQS_TFQPI_Pos;
+  volatile uint32_t* m = can_ram(bus_.port).tx[box];
+  m[0] = (f.ext ? 1u << 30 | f.id : f.id << 18) | (f.rtr ? 1u << 29 : 0);
+  m[1] = uint32_t(f.len) << 16;
+  m[2] = uint32_t(f.data[0]) | uint32_t(f.data[1]) << 8 | uint32_t(f.data[2]) << 16 | uint32_t(f.data[3]) << 24;
+  m[3] = uint32_t(f.data[4]) | uint32_t(f.data[5]) << 8 | uint32_t(f.data[6]) << 16 | uint32_t(f.data[7]) << 24;
+  c->TXBAR = 1u << box;
+  for (;;) {   // TXBTO: sent and acknowledged
+    if (c->TXBTO & 1u << box) return Err::Ok;
+    if (HAL_GetTick() - t > timeout_ms) {
+      c->TXBCR = 1u << box;   // give up: the frame would be repeated until someone acknowledges
+      return (c->PSR & FDCAN_PSR_BO) ? Err::Busy : Err::Timeout;
+    }
+  }
+}
+
+Err Can::accept(uint32_t id, uint32_t mask_, bool ext) {
+  acc_id_ = id;
+  acc_mask_ = mask_;
+  acc_ext_ = ext;
+  if (started_) {   // the filter setup is open in init mode only: off the bus for a moment
+    FDCAN_GlobalTypeDef* c = can_regs(bus_.port);
+    if (!can_init_mode(c)) return Err::Timeout;
+    can_filter(bus_.port, id, mask_, ext);
+    if (!can_leave_init(c, 50)) return Err::Timeout;
+  }
+  return Err::Ok;
+}
+
+can::State Can::state() {
+  FDCAN_GlobalTypeDef* c = can_regs(bus_.port);
+  if (!started_ || !c) return can::State::Stopped;
+  const uint32_t psr = c->PSR;
+  return (psr & FDCAN_PSR_BO) ? can::State::BusOff : (psr & FDCAN_PSR_EP) ? can::State::Passive
+       : (psr & FDCAN_PSR_EW) ? can::State::Warning : can::State::Active;
+}
+
+Err Can::recover() {   // bus-off sets INIT; when it is cleared the controller waits for 128 x 11 recessive bits
+  FDCAN_GlobalTypeDef* c = can_regs(bus_.port);
+  if (!started_ || !c) return Err::Invalid;
+  if (!can_leave_init(c, 10)) return Err::Timeout;
+  return can_wait(c->PSR, FDCAN_PSR_BO, false, 200) ? Err::Ok : Err::Timeout;
+}
+#else   // no CAN controller on this chip (F411, G071, C071)
+Err Can::begin() {
+  log::error("vr::Can: this chip has no CAN controller; F405/F407/F446, F767, L4 and G4 have one");
   return Err::Invalid;
 }
 Err Can::send(const can::Frame&, uint32_t) { return Err::Invalid; }
@@ -2228,7 +2398,15 @@ void UART4_IRQHandler(void) { verino::detail_irq::uart(3); }
 void UART5_IRQHandler(void) { verino::detail_irq::uart(4); }
 #endif
 #endif
-#if defined(CAN1) && defined(STM32F1)
+#if defined(FDCAN1) && defined(VR_STM32_SERIES_G4)
+void FDCAN1_IT0_IRQHandler(void) { verino::detail_irq::can_rx(1); }
+#if defined(FDCAN2)
+void FDCAN2_IT0_IRQHandler(void) { verino::detail_irq::can_rx(2); }
+#endif
+#if defined(FDCAN3)
+void FDCAN3_IT0_IRQHandler(void) { verino::detail_irq::can_rx(3); }
+#endif
+#elif defined(CAN1) && defined(STM32F1)
 void USB_LP_CAN1_RX0_IRQHandler(void) { verino::detail_irq::can_rx(1); }
 #elif defined(CAN1)
 void CAN1_RX0_IRQHandler(void) { verino::detail_irq::can_rx(1); }

@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::Can` on the STM32G4 (FDCAN1 to FDCAN3, classic frames), with the CAN example on the Nucleo-G474RE.
+- `verino_rtos.h` on the i.MX RT and nRF52840 says that there is no FreeRTOS, in place of a linker error.
 - nRF52840: `vr::Counter` (GPIOTE, PPI, TIMER), `vr::Encoder` (QDEC) and `vr::AnalogStream` (SAADC with EasyDMA, 1 Hz to 200 kHz); the pin solver
   has the roles there and on the i.MX RT.
 - `vr::sleep` on the STM32G4 and C0 (C0: alarm A wakes it, below 24 h); `vr::Settings` on the STM32F7 (the last two sectors of 256 KB) and the i.MX RT1064 (2 x 8 KB at the end of its flash).

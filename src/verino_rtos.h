@@ -26,6 +26,8 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #define VR_RTOS_FREERTOS 1
+#elif defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52)
+#error "verino_rtos.h needs FreeRTOS, which Verino does not have on the i.MX RT and nRF52840: use vr::Every and interrupts"
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #if defined(VR_MODE_IOC)
 #include "verino_ioc.h"
