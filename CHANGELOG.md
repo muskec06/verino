@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- STM32H743 stand-alone (Nucleo-H743ZI, 400 MHz): GPIO, UART, I2C, SPI, ADC with streaming, PWM, timers, counters, CAN (FDCAN, classic frames), settings,
+  sleep and watchdog (docs/changes/0027).
 - `vr::sleep` on the STM32F7; its over-drive, which 216 MHz needs, comes back after a light sleep before the PLL is chosen.
 - `vr::Can` on the STM32G4 (FDCAN1 to FDCAN3, classic frames), with the CAN example on the Nucleo-G474RE.
 - `verino_rtos.h` on the i.MX RT and nRF52840 says that there is no FreeRTOS, in place of a linker error.

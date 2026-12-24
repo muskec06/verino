@@ -1,0 +1,15 @@
+# Negative twin: expects the IWDG restart within 0.5 s of the hang (it takes 1 s); must fail at step 4.
+board:
+  name: nucleo-h743zi-watchdog
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'WDT start after power-on', within: 3s}
+  - expect: {uart: 'WDT fed 3', within: 3s}
+  - expect: {uart: 'WDT hang', within: 100ms, new: false}
+  - expect: {uart: 'WDT start after watchdog', within: 500ms}

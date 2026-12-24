@@ -61,7 +61,7 @@ def rows(chip: dict) -> set[tuple]:
     out = set()
     f1 = chip["family"].startswith("STM32F1")
     for p in chip["cores"][0]["peripherals"]:
-        name = "CAN1" if p["name"] == "CAN" else p["name"].replace("FDCAN", "CAN")   # F1 parts with one bxCAN call it CAN; G4: FDCANn
+        name = "CAN1" if p["name"] == "CAN" else re.sub("^FDCAN", "CAN", re.sub("^UART", "USART", p["name"]))   # F1 parts with one bxCAN call it CAN; G4: FDCANn
         m = re.fullmatch(r"(I2C|SPI|USART|ADC|TIM|CAN)(\d+)", name)
         if not m:
             continue
@@ -73,8 +73,8 @@ def rows(chip: dict) -> set[tuple]:
                     del x["af"]
         if kind == "ADC":   # analog inputs: slot = channel (INn), no alternate function
             for x in p.get("pins", []):
-                ch = re.fullmatch(r"IN(\d+)", x["signal"])
-                if ch:
+                ch = re.fullmatch(r"INP?(\d+)", x["signal"])   # H7: INPn
+                if ch and not x["pin"].endswith("_C"):   # H7: a pad of its own beside the pin
                     out.add((KINDS[kind], num, int(ch.group(1)), pin_id(x["pin"]), 0, x["pin"]))
             continue
         if kind == "TIM":   # PWM outputs: slot = channel 1..4 (complementary CHxN outputs left out)
@@ -111,7 +111,7 @@ def dma_routes(chip: dict) -> set[tuple]:
     dir 0 = RX (peripheral to memory), 1 = TX."""
     out = set()
     for p in chip["cores"][0]["peripherals"]:
-        m = re.fullmatch(r"(I2C|SPI|USART|ADC)(\d+)", p["name"])
+        m = re.fullmatch(r"(I2C|SPI|USART|ADC)(\d+)", re.sub("^UART", "USART", p["name"]))
         if not m:
             continue
         for x in p.get("dma_channels", []):

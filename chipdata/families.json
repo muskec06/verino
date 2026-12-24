@@ -155,6 +155,12 @@
         "sysclk_hz": 48000000,
         "vrefint_cal_addr": "0x1FFF756A",
         "vrefint_cal_mv": 3000
+      },
+      "STM32H743xx": {
+        "af": "h743",
+        "sysclk_hz": 400000000,
+        "vrefint_cal_addr": "0x1FF1E860",
+        "vrefint_cal_mv": 3300
       }
     },
     "boards": {
@@ -205,6 +211,10 @@
       },
       "nucleo_c071rb": {
         "log_uart": 2,
+        "hse_hz": 0
+      },
+      "nucleo_h743zi": {
+        "log_uart": 3,
         "hse_hz": 0
       }
     }

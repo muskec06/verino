@@ -14,7 +14,7 @@
 // later ones are dropped (dropped() counts them).
 // ESP32: the TWAI controller through ESP-IDF's driver (esp_driver_twai), port 0, any pins through the GPIO
 //   matrix; bit rates 25 k..1 M. STM32: bxCAN1 (and CAN2 on parts that have it) on the chip's CAN pins; F4 parts
-//   with CAN (F405/407/446...), not the F411 (it has none). STM32G4: FDCAN1 to FDCAN3 with classic frames. Native: frames go to native::can_take and come
+//   with CAN (F405/407/446...), not the F411 (it has none). STM32G4: FDCAN1 to FDCAN3 with classic frames; STM32H7: FDCAN1 and FDCAN2, the same. Native: frames go to native::can_take and come
 //   from native::can_feed. i.MX RT: FlexCAN1 and FlexCAN2 (a standard and an extended receive mailbox, so a burst
 //   faster than the interrupt can overrun a mailbox; no Rx FIFO yet).
 // Header-only on hardware, like verino_sleep.h: only programs that include it link the CAN code.

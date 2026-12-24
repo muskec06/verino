@@ -1,6 +1,6 @@
 // STM32Cube backend, stand-alone mode: Verino sets up clocks, pins and peripherals itself.
 // Only the product lines in chipdata/families.json "standalone" (STM32F401xC/xE, STM32F411xE, STM32F446xx,
-// STM32G071xx, STM32F103xB, STM32L476xx, STM32L432xx, STM32F767xx, STM32G474xx, STM32C071xx);
+// STM32G071xx, STM32F103xB, STM32L476xx, STM32L432xx, STM32F767xx, STM32G474xx, STM32C071xx, STM32H743xx);
 // vr_hal.h stops the build with an #error pointing to CubeMX mode for every other chip.
 // Pins are checked against the generated AF table. STM32G0 differences (RM0444) are under VR_STM32_G0_LIKE (STM32C0 too, RM0490, with its own clock tree):
 // GPIO clocks in IOPENR, one APB, I2C timing register, USART ISR/RDR, the G0 ADC, EXTI lines in pairs, DMA
@@ -34,7 +34,10 @@ extern "C" void SysTick_Handler(void) { HAL_IncTick(); }
 #if defined(VR_STM32_G0_LIKE) || defined(STM32F1) || defined(VR_STM32_L4_LIKE)
 #define VR_STM32_CHANNEL_DMA 1   // channel DMA (F1 fixed, L4 CSELR, G0, C0 and G4 DMAMUX) in place of F4 streams
 #endif
-#if defined(VR_STM32_G0_LIKE) || defined(VR_STM32_L4_LIKE) || defined(STM32F7)
+#if defined(STM32F7) || defined(STM32H7)
+#define VR_STM32_8_UARTS 1   // USART1..3, UART4, UART5, USART6, UART7, UART8 with the same vectors
+#endif
+#if defined(VR_STM32_G0_LIKE) || defined(VR_STM32_L4_LIKE) || defined(VR_STM32_8_UARTS)
 #define VR_STM32_V2_IP 1    // I2C with TIMINGR, USART with ISR/RDR/ICR, SPI with a FIFO
 #endif
 #if defined(USART_ISR_RXNE_RXFNE)
@@ -65,6 +68,9 @@ void clock_on(PinId id) { RCC->AHB2ENR |= 1u << (id >> 4); (void)RCC->AHB2ENR; }
 uint32_t pclk2() { return HAL_RCC_GetPCLK2Freq(); }
 #elif defined(STM32F1)
 void clock_on(PinId id) { RCC->APB2ENR |= 1u << (2 + (id >> 4)); (void)RCC->APB2ENR; }   // IOPAEN is bit 2
+uint32_t pclk2() { return HAL_RCC_GetPCLK2Freq(); }
+#elif defined(STM32H7)
+void clock_on(PinId id) { RCC->AHB4ENR |= 1u << (id >> 4); (void)RCC->AHB4ENR; }
 uint32_t pclk2() { return HAL_RCC_GetPCLK2Freq(); }
 #else
 void clock_on(PinId id) { RCC->AHB1ENR |= 1u << (id >> 4); (void)RCC->AHB1ENR; }
@@ -225,12 +231,23 @@ void spi_clock(uint8_t n) {
   if (n == 5) __HAL_RCC_SPI5_CLK_ENABLE();
 #endif
 }
+#if defined(STM32H7)
+constexpr uint32_t kPll1Q = 100000000;   // set in system_init()
+#endif
 // Highest clock not above hz: prescaler 2..256.
 uint32_t spi_prescaler(uint8_t n, uint32_t hz) {
+#if defined(STM32H7)
+  const uint32_t pclk = n <= 3 ? kPll1Q : pclk2();   // SPI1..3 run from PLL1 Q, SPI4 and 5 from PCLK2
+#else
   uint32_t pclk = (n == 2 || n == 3) ? HAL_RCC_GetPCLK1Freq() : pclk2();
+#endif
   uint32_t br = 0;
   while (br < 7 && (pclk >> (br + 1)) > hz) ++br;
+#if defined(STM32H7)
+  return br << SPI_CFG1_MBR_Pos;
+#else
   return br << SPI_CR1_BR_Pos;
+#endif
 }
 Err spi_configure(uint8_t n, uint32_t hz, uint8_t mode) {
   SpiPort& p = g_spi[n - 1];
@@ -249,6 +266,10 @@ Err spi_configure(uint8_t n, uint32_t hz, uint8_t mode) {
 #if defined(VR_STM32_V2_IP)
   p.h.Init.CRCLength = SPI_CRC_LENGTH_DATASIZE;
   p.h.Init.NSSPMode = SPI_NSS_PULSE_DISABLE;
+#endif
+#if defined(STM32H7)
+  p.h.Init.FifoThreshold = SPI_FIFO_THRESHOLD_01DATA;
+  p.h.Init.MasterKeepIOState = SPI_MASTER_KEEP_IO_STATE_ENABLE;   // SCK keeps its idle level while the unit is off between transfers
 #endif
   Err e = map(HAL_SPI_Init(&p.h));
   p.hz = e == Err::Ok ? hz : 0;
@@ -303,8 +324,8 @@ USART_TypeDef* uart_regs(uint8_t n) {
 constexpr int kUartSlots = 3;   // USART1..3
 int uart_slot(uint8_t n) { return n >= 1 && n <= 3 ? n - 1 : -1; }
 USART_TypeDef* uart_regs(uint8_t n) { return n == 1 ? USART1 : n == 2 ? USART2 : n == 3 ? USART3 : nullptr; }
-#elif defined(STM32F7)
-constexpr int kUartSlots = 8;   // USART1..3, UART4, UART5, USART6, UART7, UART8 (RM0410)
+#elif defined(VR_STM32_8_UARTS)
+constexpr int kUartSlots = 8;   // USART1..3, UART4, UART5, USART6, UART7, UART8 (RM0410, RM0433)
 int uart_slot(uint8_t n) { return n >= 1 && n <= 8 ? n - 1 : -1; }
 USART_TypeDef* uart_regs(uint8_t n) {
   static USART_TypeDef* const kRegs[] = {USART1, USART2, USART3, UART4, UART5, USART6, UART7, UART8};
@@ -341,14 +362,14 @@ Err uart_open(uint8_t n, PinId tx, PinId rx, uint32_t baud) {
 #if defined(USART6)
   if (n == 6) __HAL_RCC_USART6_CLK_ENABLE();
 #endif
-#if (defined(VR_STM32_L4_LIKE) || defined(STM32F7)) && defined(UART4)
+#if (defined(VR_STM32_L4_LIKE) || defined(VR_STM32_8_UARTS)) && defined(UART4)
   if (n == 4) __HAL_RCC_UART4_CLK_ENABLE();
 #endif
-#if defined(STM32F7)
+#if defined(VR_STM32_8_UARTS)
   if (n == 7) __HAL_RCC_UART7_CLK_ENABLE();
   if (n == 8) __HAL_RCC_UART8_CLK_ENABLE();
 #endif
-#if (defined(VR_STM32_L4_LIKE) || defined(STM32F7)) && defined(UART5)
+#if (defined(VR_STM32_L4_LIKE) || defined(VR_STM32_8_UARTS)) && defined(UART5)
   if (n == 5) __HAL_RCC_UART5_CLK_ENABLE();
 #endif
   if (!route(3, n, 0, tx, false) || !route(3, n, 1, rx, false)) return Err::Invalid;
@@ -658,6 +679,53 @@ std::optional<uint16_t> adc_convert(uint32_t channel) {
   }
   return v;
 }
+#elif defined(STM32H7)
+// H7 ADC (RM0433 chapter 25): kernel clock per_ck = HSI 64 MHz / 4 = 16 MHz (rev. V halves it once more), 12 bits as on the other chips, 387.5-cycle
+// sampling (24 us; VREFINT needs 4.3 us). VREFINT is an input of ADC3 only, so ADC3 is set up when read_mv() first asks for it.
+ADC_HandleTypeDef g_adc3;
+uint32_t adc_channel(uint8_t n) { return __HAL_ADC_DECIMAL_NB_TO_CHANNEL(n); }
+bool adc_setup(ADC_HandleTypeDef& h, ADC_TypeDef* unit) {
+  if (h.Instance) return true;
+  __HAL_RCC_ADC_CONFIG(RCC_ADCCLKSOURCE_CLKP);
+  if (unit == ADC1) __HAL_RCC_ADC12_CLK_ENABLE(); else __HAL_RCC_ADC3_CLK_ENABLE();
+  h.Instance = unit;
+  h.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4;
+  h.Init.Resolution = ADC_RESOLUTION_12B;
+  h.Init.ScanConvMode = ADC_SCAN_DISABLE;
+  h.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  h.Init.LowPowerAutoWait = DISABLE;
+  h.Init.ContinuousConvMode = DISABLE;
+  h.Init.NbrOfConversion = 1;
+  h.Init.DiscontinuousConvMode = DISABLE;
+  h.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  h.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  h.Init.ConversionDataManagement = ADC_CONVERSIONDATA_DR;
+  h.Init.Overrun = ADC_OVR_DATA_OVERWRITTEN;
+  h.Init.LeftBitShift = ADC_LEFTBITSHIFT_NONE;
+  h.Init.OversamplingMode = DISABLE;
+  if (HAL_ADC_Init(&h) != HAL_OK) { h.Instance = nullptr; return false; }
+  (void)HAL_ADCEx_Calibration_Start(&h, ADC_CALIB_OFFSET, ADC_SINGLE_ENDED);   // an uncalibrated ADC still converts
+  return true;
+}
+bool adc_init() { return g_adc_ready = g_adc_ready || adc_setup(g_adc, ADC1); }
+
+std::optional<uint16_t> adc_convert_on(ADC_HandleTypeDef& h, uint32_t channel) {
+  ADC_ChannelConfTypeDef c{};
+  c.Channel = channel;
+  c.Rank = ADC_REGULAR_RANK_1;
+  c.SamplingTime = ADC_SAMPLETIME_387CYCLES_5;
+  c.SingleDiff = ADC_SINGLE_ENDED;
+  c.OffsetNumber = ADC_OFFSET_NONE;
+  if (HAL_ADC_ConfigChannel(&h, &c) != HAL_OK || HAL_ADC_Start(&h) != HAL_OK) return std::nullopt;
+  const bool ok = HAL_ADC_PollForConversion(&h, 5) == HAL_OK;
+  const uint16_t v = uint16_t(HAL_ADC_GetValue(&h));
+  HAL_ADC_Stop(&h);
+  return ok ? std::optional<uint16_t>(v) : std::nullopt;
+}
+std::optional<uint16_t> adc_convert(uint32_t channel) {
+  if (channel == ADC_CHANNEL_VREFINT) return adc_setup(g_adc3, ADC3) ? adc_convert_on(g_adc3, channel) : std::nullopt;
+  return g_adc_streaming ? std::nullopt : adc_convert_on(g_adc, channel);
+}
 #else
 uint32_t adc_channel(uint8_t n) { return n; }   // F4: ADC_CHANNEL_n is n
 
@@ -691,6 +759,15 @@ std::optional<uint16_t> adc_convert(uint32_t channel) {
   uint16_t v = uint16_t(HAL_ADC_GetValue(&g_adc));
   HAL_ADC_Stop(&g_adc);
   return ok ? std::optional<uint16_t>(v) : std::nullopt;
+}
+#endif
+#if !defined(STM32F1)
+uint16_t cal_mv(uint32_t raw, uint32_t ref) {
+  const uint32_t cal = *reinterpret_cast<const volatile uint16_t*>(uintptr_t(VR_VREFINT_CAL_ADDR));
+#if defined(STM32H7)
+  ref *= 16u;   // the factory took the reading with 16 bits
+#endif
+  return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * raw) / (uint64_t(ref) * 4095u));
 }
 #endif
 }  // namespace
@@ -732,8 +809,7 @@ std::optional<uint16_t> AnalogIn::read_mv() {
 #if defined(STM32F1)
   return uint16_t(uint32_t(VR_VREFINT_CAL_MV) * *raw / *ref);   // no factory reading: VREFINT typical 1.20 V
 #else
-  uint32_t cal = *reinterpret_cast<const volatile uint16_t*>(uintptr_t(VR_VREFINT_CAL_ADDR));
-  return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * *raw) / (uint64_t(*ref) * 4095u));
+  return cal_mv(*raw, *ref);
 #endif
 }
 
@@ -837,6 +913,9 @@ uint32_t tim_clock_hz(uint8_t n) {
   (void)apb;
   const uint32_t pclk = HAL_RCC_GetPCLK1Freq();
   const bool divided = RCC->CFGR & RCC_CFGR_PPRE_2;   // PPRE 0xx: HCLK not divided
+#elif defined(STM32H7)
+  const uint32_t pclk = apb == 1 ? HAL_RCC_GetPCLK1Freq() : HAL_RCC_GetPCLK2Freq();
+  const bool divided = RCC->D2CFGR & (apb == 1 ? RCC_D2CFGR_D2PPRE1_2 : RCC_D2CFGR_D2PPRE2_2);   // D2PPRE 0xx: HCLK not divided
 #else
   uint32_t pclk = apb == 1 ? HAL_RCC_GetPCLK1Freq() : HAL_RCC_GetPCLK2Freq();
   uint32_t ppre = apb == 1 ? (RCC->CFGR & RCC_CFGR_PPRE1) : (RCC->CFGR & RCC_CFGR_PPRE2);
@@ -1122,6 +1201,11 @@ IRQn_Type tim_irq(uint8_t n) {
 #if defined(TIM11)
     case 11: return TIM1_TRG_COM_TIM11_IRQn;
 #endif
+#if defined(STM32H7)
+    case 15: return TIM15_IRQn;
+    case 16: return TIM16_IRQn;
+    case 17: return TIM17_IRQn;
+#endif
 #if defined(VR_STM32_L4_LIKE) && defined(TIM15)
     case 15: return TIM1_BRK_TIM15_IRQn;
 #endif
@@ -1207,7 +1291,9 @@ void dma_clock_on(uint8_t dma) {
 #endif
 }
 
-#if defined(DMAMUX1) && !defined(DMA1_Channel6)
+#if defined(STM32H7)
+constexpr uint8_t kDmaChannels = 7;   // streams 1..7: the search below starts at 1
+#elif defined(DMAMUX1) && !defined(DMA1_Channel6)
 constexpr uint8_t kDmaChannels = 5;   // STM32C071
 #elif defined(DMAMUX1)
 constexpr uint8_t kDmaChannels = 7;
@@ -1298,7 +1384,13 @@ void dma_start(const Dma& d, volatile void* periph, const void* mem, uint16_t n,
   s->M0AR = uint32_t(uintptr_t(mem));
   s->NDTR = n;
   s->FCR = 0;   // direct mode, bytes
-  s->CR = (uint32_t(d.r->request) << DMA_SxCR_CHSEL_Pos) | (d.r->dir ? DMA_SxCR_DIR_0 : 0u) |
+#if defined(DMAMUX1)   // H7: F4's streams behind the G0's request router, 0..7 for DMA1 and 8..15 for DMA2
+  DMAMUX1_Channel0[(d.r->dma == 2 ? 8u : 0u) + d.ch].CCR = d.r->request;
+  const uint32_t route = d.r->kind == 3 ? DMA_SxCR_TRBUFF : 0u;   // errata: a UART's requests need buffered transfers, else the stream may lock
+#else
+  const uint32_t route = uint32_t(d.r->request) << DMA_SxCR_CHSEL_Pos;
+#endif
+  s->CR = route | (d.r->dir ? DMA_SxCR_DIR_0 : 0u) |
           (minc ? DMA_SxCR_MINC : 0u) | (circular ? DMA_SxCR_CIRC : 0u) |
           (halfword ? DMA_SxCR_MSIZE_0 | DMA_SxCR_PSIZE_0 : 0u) | DMA_SxCR_PL_1 | DMA_SxCR_EN;
 }
@@ -1313,6 +1405,47 @@ constexpr size_t kSpiDmaMin = VR_SPI_DMA_MIN;
 
 // Polled transfer, one byte at a time: writes 0xFF when there is nothing to send, drops what comes in
 // when there is nowhere to put it. Replaces HAL_SPI_Transmit / Receive / TransmitReceive (1.7 KB).
+#if defined(STM32H7)
+// H7 SPI (RM0433 chapter 50): a transfer of TSIZE bytes starts with CSTART and ends with EOT; both FIFOs hold 8 bytes or more, so no more
+// than 8 bytes are on their way at a time. The unit is off between transfers: TSIZE and the DMA bits can only be written then.
+Err spi_finish(SPI_TypeDef* spi, Err e, uint32_t start, uint32_t ms) {
+  while (e == Err::Ok && !(spi->SR & SPI_SR_EOT))
+    if (HAL_GetTick() - start > ms) e = Err::Timeout;
+  spi->CR1 &= ~SPI_CR1_SPE;
+  spi->IFCR = SPI_IFCR_EOTC | SPI_IFCR_TXTFC | SPI_IFCR_OVRC | SPI_IFCR_UDRC | SPI_IFCR_MODFC | SPI_IFCR_SUSPC;
+  spi->CFG1 &= ~(SPI_CFG1_RXDMAEN | SPI_CFG1_TXDMAEN);
+  return e;
+}
+Err spi_poll(SPI_TypeDef* spi, const uint8_t* w, uint8_t* r, size_t len, uint32_t ms) {
+  Err e = Err::Ok;
+  const uint32_t start = HAL_GetTick();
+  while (len && e == Err::Ok) {
+    const size_t k = len > 0xFFFF ? 0xFFFF : len;
+    spi->CR2 = k;
+    spi->CR1 |= SPI_CR1_SPE;
+    spi->CR1 |= SPI_CR1_CSTART;
+    for (size_t out = 0, in = 0; in < k;) {
+      if (out < k && out - in < 8 && (spi->SR & SPI_SR_TXP)) {
+        *reinterpret_cast<volatile uint8_t*>(&spi->TXDR) = w ? w[out] : 0xFF;
+        ++out;
+      }
+      if (spi->SR & SPI_SR_RXP) {
+        const uint8_t b = *reinterpret_cast<volatile uint8_t*>(&spi->RXDR);
+        if (r) r[in] = b;
+        ++in;
+      } else if (HAL_GetTick() - start > ms) {
+        e = Err::Timeout;
+        break;
+      }
+    }
+    e = spi_finish(spi, e, start, ms);
+    if (w) w += k;
+    if (r) r += k;
+    len -= k;
+  }
+  return e;
+}
+#else
 Err spi_poll(SPI_TypeDef* spi, const uint8_t* w, uint8_t* r, size_t len, uint32_t ms) {
   spi->CR1 |= SPI_CR1_SPE;
   uint32_t start = HAL_GetTick();
@@ -1329,6 +1462,7 @@ Err spi_poll(SPI_TypeDef* spi, const uint8_t* w, uint8_t* r, size_t len, uint32_
     if (HAL_GetTick() - start > ms) return Err::Timeout;
   return Err::Ok;
 }
+#endif
 
 // One SPI transfer by DMA. Both streams always run: a write discards what comes in (no overrun), a read
 // sends 0xFF. Err::Busy when no stream is free: the caller falls back to the polled loop.
@@ -1338,33 +1472,51 @@ Err spi_dma(uint8_t n, SPI_TypeDef* spi, uint32_t hz, const uint8_t* w, uint8_t*
   if (!rx || !tx || (rx.r->dma == tx.r->dma && rx.ch == tx.ch)) return Err::Busy;
   static const uint8_t kFill = 0xFF;
   static uint8_t sink;
+#if !defined(STM32H7)
   spi->CR1 |= SPI_CR1_SPE;
+#endif
   Err e = Err::Ok;
   while (len && e == Err::Ok) {
     uint16_t k = len > 0xFFFF ? 0xFFFF : uint16_t(len);
+#if defined(STM32H7)   // RM0433, "Communication using DMA": RX request, streams, TX request, then the unit
+    spi->CR2 = k;
+    spi->CFG1 |= SPI_CFG1_RXDMAEN;
+    dma_start(rx, &spi->RXDR, r ? static_cast<const void*>(r) : &sink, k, r != nullptr);
+    dma_start(tx, &spi->TXDR, w ? static_cast<const void*>(w) : &kFill, k, w != nullptr);
+    spi->CFG1 |= SPI_CFG1_TXDMAEN;
+    spi->CR1 |= SPI_CR1_SPE;
+    spi->CR1 |= SPI_CR1_CSTART;
+#else
     (void)spi->DR;
     (void)spi->SR;
     dma_start(rx, &spi->DR, r ? static_cast<const void*>(r) : &sink, k, r != nullptr);
     dma_start(tx, &spi->DR, w ? static_cast<const void*>(w) : &kFill, k, w != nullptr);
     spi->CR2 |= SPI_CR2_RXDMAEN;   // RX before TX (RM0383, "Communication using DMA")
     spi->CR2 |= SPI_CR2_TXDMAEN;
+#endif
     uint32_t start = HAL_GetTick(), ms = uint32_t(uint64_t(k) * 8000u / (hz ? hz : 1)) + kBusTimeoutMs;
     for (;;) {
       if ((dma_state(rx) | dma_state(tx)) & kDmaError) { e = Err::Invalid; break; }
       if (dma_state(rx) & kDmaDone) break;                     // the last byte has come in
       if (HAL_GetTick() - start > ms) { e = Err::Timeout; break; }
     }
+#if defined(STM32H7)
+    e = spi_finish(spi, e, start, ms);
+#else
     spi->CR2 &= ~(SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
+#endif
     dma_stop(rx);
     dma_stop(tx);
     if (w) w += k;
     if (r) r += k;
     len -= k;
   }
+#if !defined(STM32H7)
   uint32_t start = HAL_GetTick();
   while ((spi->SR & SPI_SR_BSY) && HAL_GetTick() - start <= kBusTimeoutMs) {}
   (void)spi->DR;
   (void)spi->SR;   // clears a left-over overrun flag
+#endif
   return e;
 }
 }  // namespace
@@ -1441,6 +1593,15 @@ Err AnalogStream::begin() {
   uint32_t adcclk = SystemCoreClock / 4u, code = ADC_SAMPLETIME_2CYCLES_5;
   for (const auto& k : kSample)
     if (uint64_t(k.half + 25u) * hz_ * 10u <= uint64_t(adcclk) * 16u) { code = k.code; break; }
+#elif defined(STM32H7)
+  // ADCCLK 8 MHz at worst (rev. V, see adc_setup); sampling in half cycles, conversion = sampling + 6.5 cycles at 12 bits.
+  static const struct { uint16_t half; uint32_t code; } kSample[] = {
+      {1621, ADC_SAMPLETIME_810CYCLES_5}, {775, ADC_SAMPLETIME_387CYCLES_5}, {129, ADC_SAMPLETIME_64CYCLES_5},
+      {65, ADC_SAMPLETIME_32CYCLES_5},    {33, ADC_SAMPLETIME_16CYCLES_5},   {17, ADC_SAMPLETIME_8CYCLES_5},
+      {5, ADC_SAMPLETIME_2CYCLES_5},      {3, ADC_SAMPLETIME_1CYCLE_5}};
+  uint32_t adcclk = HSI_VALUE / 8u, code = ADC_SAMPLETIME_1CYCLE_5;
+  for (const auto& k : kSample)
+    if (uint64_t(k.half + 13u) * hz_ * 10u <= uint64_t(adcclk) * 16u) { code = k.code; break; }
 #else
   static const struct { uint16_t cycles; uint32_t code; } kSample[] = {
       {480, ADC_SAMPLETIME_480CYCLES}, {144, ADC_SAMPLETIME_144CYCLES}, {112, ADC_SAMPLETIME_112CYCLES},
@@ -1457,7 +1618,7 @@ Err AnalogStream::begin() {
   cc.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
   if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
   ADC1->SMPR = (ADC1->SMPR & ~ADC_SMPR_SMP1) | code;   // the ADC is disabled here: the common time takes effect at once
-#elif defined(VR_STM32_L4_LIKE)
+#elif defined(VR_STM32_L4_LIKE) || defined(STM32H7)
   cc.Rank = ADC_REGULAR_RANK_1;
   cc.SamplingTime = code;
   cc.SingleDiff = ADC_SINGLE_ENDED;
@@ -1475,13 +1636,15 @@ Err AnalogStream::begin() {
 #if defined(STM32F1)
   ADC1->CR2 = (ADC1->CR2 & ~(ADC_CR2_EXTSEL | ADC_CR2_CONT)) | ADC_CR2_DMA | ADC_CR2_EXTTRIG | ADC_CR2_EXTSEL_2 |
               ADC_CR2_ADON;
-#elif defined(VR_STM32_G0_LIKE) || defined(VR_STM32_L4_LIKE)
+#elif defined(VR_STM32_G0_LIKE) || defined(VR_STM32_L4_LIKE) || defined(STM32H7)
   // TRGO of TIM3 or TIM2 (the HAL macros carry EXTSEL and the rising edge), circular DMA requests; ADSTART arms
   // the ADC, the first conversion comes with the next update event.
   const uint32_t trig = t == 3 ? ADC_EXTERNALTRIG_T3_TRGO : ADC_EXTERNALTRIG_T2_TRGO;
 #if defined(VR_STM32_G0_LIKE)
   ADC1->CFGR1 = (ADC1->CFGR1 & ~(ADC_CFGR1_EXTSEL | ADC_CFGR1_EXTEN | ADC_CFGR1_CONT)) | trig | ADC_CFGR1_DMAEN |
                 ADC_CFGR1_DMACFG;
+#elif defined(STM32H7)
+  ADC1->CFGR = (ADC1->CFGR & ~(ADC_CFGR_EXTSEL | ADC_CFGR_EXTEN | ADC_CFGR_CONT)) | trig | ADC_CFGR_DMNGT;   // circular DMA
 #else
   ADC1->CFGR = (ADC1->CFGR & ~(ADC_CFGR_EXTSEL | ADC_CFGR_EXTEN | ADC_CFGR_CONT)) | trig | ADC_CFGR_DMAEN |
                ADC_CFGR_DMACFG;
@@ -1523,8 +1686,7 @@ uint16_t AnalogStream::to_mv(uint16_t raw) const {
 #if defined(STM32F1)
   return uint16_t(uint32_t(VR_VREFINT_CAL_MV) * raw / g_stream_vref);   // as AnalogIn::read_mv(): typical VREFINT, no factory reading
 #else
-  uint32_t cal = *reinterpret_cast<const volatile uint16_t*>(uintptr_t(VR_VREFINT_CAL_ADDR));
-  return uint16_t((uint64_t(VR_VREFINT_CAL_MV) * cal * raw) / (uint64_t(g_stream_vref) * 4095u));
+  return cal_mv(raw, g_stream_vref);
 #endif
 }
 
@@ -1620,7 +1782,7 @@ Err Uart::begin() {
   IRQn_Type irq = kIrq[s];
 #elif defined(STM32F1)
   IRQn_Type irq = bus_.port == 1 ? USART1_IRQn : bus_.port == 2 ? USART2_IRQn : USART3_IRQn;
-#elif defined(STM32F7)
+#elif defined(VR_STM32_8_UARTS)
   static const IRQn_Type kIrq[] = {USART1_IRQn, USART2_IRQn, USART3_IRQn, UART4_IRQn,
                                    UART5_IRQn,  USART6_IRQn, UART7_IRQn,  UART8_IRQn};
   IRQn_Type irq = kIrq[s];
@@ -1875,6 +2037,61 @@ void system_init() {
   c.APB2CLKDivider = RCC_HCLK_DIV1;
   HAL_RCC_ClockConfig(&c, FLASH_LATENCY_2);
 }
+#elif defined(STM32H7)
+// RM0433: 400 MHz is the most in voltage scale 1 (480 MHz needs scale 0). PLL1: VCO 800 MHz, P = 2 gives 400 MHz, Q = 8 gives 100 MHz for
+// SPI1..3 and the FDCAN. AHB at 200 MHz with 2 flash wait states, all APBs at 100 MHz (timers 200 MHz). Supply: the LDO, as on the
+// Nucleo-H743ZI. The instruction cache is on; the data cache stays off (DMA buffers would need cache maintenance).
+void system_init() {
+  SCB_EnableICache();
+  HAL_Init();
+  HAL_PWREx_ConfigSupply(PWR_LDO_SUPPLY);
+  __HAL_RCC_SYSCFG_CLK_ENABLE();   // the next line also writes SYSCFG_PWRCR (over-drive off), lost without this clock
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+  for (uint32_t t = HAL_GetTick(); !__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY);)
+    if (HAL_GetTick() - t > 10) return;   // stays on HSI 64 MHz
+  static_assert(VR_SYSCLK_HZ == 400000000u, "clock tree below is for 400 MHz");
+  constexpr uint32_t kIn = VR_HSE_HZ % 2000000u == 0 ? 2000000u : 5000000u;   // PLL input from a crystal
+  static_assert(VR_HSE_HZ % kIn == 0 && VR_HSE_HZ <= 48000000u, "STM32H7 stand-alone: a crystal in steps of 2 or 5 MHz, or none");
+  RCC_OscInitTypeDef o{};
+  o.PLL.PLLState = RCC_PLL_ON;
+  o.PLL.PLLP = 2;
+  o.PLL.PLLQ = 8;
+  o.PLL.PLLR = 2;
+  o.PLL.PLLVCOSEL = RCC_PLL1VCOWIDE;
+  bool ok = false;
+  if (VR_HSE_HZ) {
+    o.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+    o.HSEState = RCC_HSE_ON;
+    o.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+    o.PLL.PLLM = VR_HSE_HZ / kIn;
+    o.PLL.PLLN = 800000000u / kIn;
+    o.PLL.PLLRGE = kIn == 2000000u ? RCC_PLL1VCIRANGE_1 : RCC_PLL1VCIRANGE_2;
+    ok = HAL_RCC_OscConfig(&o) == HAL_OK;
+  }
+  if (!ok) {
+    o.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+    o.HSEState = RCC_HSE_OFF;
+    o.HSIState = RCC_HSI_DIV1;
+    o.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+    o.PLL.PLLSource = RCC_PLLSOURCE_HSI;
+    o.PLL.PLLM = 4;    // 16 MHz
+    o.PLL.PLLN = 50;
+    o.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;
+    ok = HAL_RCC_OscConfig(&o) == HAL_OK;
+  }
+  if (!ok) return;
+  RCC_ClkInitTypeDef c{};
+  c.ClockType = RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_D1PCLK1 | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2 |
+                RCC_CLOCKTYPE_D3PCLK1;
+  c.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+  c.SYSCLKDivider = RCC_SYSCLK_DIV1;
+  c.AHBCLKDivider = RCC_HCLK_DIV2;
+  c.APB3CLKDivider = RCC_APB3_DIV2;
+  c.APB1CLKDivider = RCC_APB1_DIV2;
+  c.APB2CLKDivider = RCC_APB2_DIV2;
+  c.APB4CLKDivider = RCC_APB4_DIV2;
+  HAL_RCC_ClockConfig(&c, FLASH_LATENCY_2);
+}
 #elif defined(STM32F7)
 void system_init() {
   // RM0410: 216 MHz needs voltage scale 1 with over-drive and 7 flash wait states (2.7-3.6 V); APB1 at most
@@ -1992,7 +2209,7 @@ inline void tim(uint8_t n) {
 }  // namespace detail_irq
 
 // --- bxCAN (vr::Can, verino_can.h): CAN1 and CAN2 on F4 parts that have them (RM0390 chapter 30) ---
-#if defined(CAN1) || (defined(FDCAN1) && defined(VR_STM32_SERIES_G4))
+#if defined(CAN1) || (defined(FDCAN1) && (defined(VR_STM32_SERIES_G4) || defined(STM32H7)))
 namespace {
 bool can_route(uint8_t num, uint8_t slot, PinId pin) {
   for (const stm32::Af& a : stm32::kCan) {
@@ -2174,14 +2391,21 @@ Err Can::recover() {   // through init mode: the controller then waits for 128 x
   c->MCR &= ~CAN_MCR_INRQ;
   return can_wait(c->MSR, CAN_MSR_INAK, false, 200) ? Err::Ok : Err::Timeout;
 }
-#elif defined(FDCAN1) && defined(VR_STM32_SERIES_G4)
+#elif defined(FDCAN1) && (defined(VR_STM32_SERIES_G4) || defined(STM32H7))
 // --- FDCAN with classic frames (RM0440 chapter 44): filters, two receive FIFOs and three transmit buffers in the message RAM ---
+// H7 (RM0433 chapter 56): the same unit with a message RAM that the program divides, 10 KB for both instances: here 16 frames each way.
 namespace {
 Can* g_can[3];
+#if defined(STM32H7)
+constexpr unsigned kCanTx = 16, kCanRx = 16;
+struct FdcanRam { uint32_t std_filter[2], ext_filter[1][2], rx[1][kCanRx][4], tx[kCanTx][4]; };   // elements of 8 data bytes
+static_assert(2 * sizeof(FdcanRam) <= 0x2800);
+#else
 struct FdcanRam {   // the fixed layout of one instance, in words
   uint32_t std_filter[28], ext_filter[8][2], rx[2][3][18], tx_event[3][2], tx[3][18];
 };
 static_assert(sizeof(FdcanRam) == 0x350);
+#endif
 FDCAN_GlobalTypeDef* can_regs(uint8_t n) {
 #if defined(FDCAN2)
   if (n == 2) return FDCAN2;
@@ -2201,14 +2425,26 @@ bool can_wait(volatile uint32_t& reg, uint32_t bit, bool set, uint32_t ms) {
 void can_filter(uint8_t n, uint32_t id, uint32_t m, bool ext) {
   FDCAN_GlobalTypeDef* c = can_regs(n);
   volatile FdcanRam& ram = can_ram(n);
+#if defined(STM32H7)
+  const uint32_t at = uint32_t(&ram) - SRAMCAN_BASE;   // the lists start here; FLSSA and FLESA count bytes in this place of the register
+  volatile uint32_t& rest = c->GFC;
+  c->SIDFC = m && !ext ? 1u << FDCAN_SIDFC_LSS_Pos | at : 0;
+  c->XIDFC = m && ext ? 1u << FDCAN_XIDFC_LSE_Pos | (at + offsetof(FdcanRam, ext_filter)) : 0;
+#else
+  volatile uint32_t& rest = c->RXGFC;
+#endif
   if (m == 0) {
-    c->RXGFC = 0;
+    rest = 0;
     return;
   }
   ram.std_filter[0] = 2u << 30 | 1u << 27 | (id & 0x7FFu) << 16 | (m & 0x7FFu);   // id and mask, to FIFO 0
   ram.ext_filter[0][0] = 1u << 29 | (id & 0x1FFFFFFFu);
   ram.ext_filter[0][1] = 2u << 30 | (m & 0x1FFFFFFFu);
-  c->RXGFC = 2u << FDCAN_RXGFC_ANFS_Pos | 2u << FDCAN_RXGFC_ANFE_Pos | (ext ? 1u << FDCAN_RXGFC_LSE_Pos : 1u << FDCAN_RXGFC_LSS_Pos);
+#if defined(STM32H7)
+  rest = 2u << FDCAN_GFC_ANFS_Pos | 2u << FDCAN_GFC_ANFE_Pos;
+#else
+  rest = 2u << FDCAN_RXGFC_ANFS_Pos | 2u << FDCAN_RXGFC_ANFE_Pos | (ext ? 1u << FDCAN_RXGFC_LSE_Pos : 1u << FDCAN_RXGFC_LSS_Pos);
+#endif
 }
 bool can_init_mode(FDCAN_GlobalTypeDef* c) {
   c->CCCR |= FDCAN_CCCR_INIT;
@@ -2251,12 +2487,22 @@ Err Can::begin() {
   if (started_) return Err::Ok;
   FDCAN_GlobalTypeDef* c = can_regs(bus_.port);
   if (!c || bitrate_ == 0) return Err::Invalid;
+#if defined(STM32H7)
+  MODIFY_REG(RCC->D2CCIP1R, RCC_D2CCIP1R_FDCANSEL, RCC_D2CCIP1R_FDCANSEL_0);   // from PLL1 Q; after a reset it is the HSE, which may be off
+#else
   MODIFY_REG(RCC->CCIPR, RCC_CCIPR_FDCANSEL, RCC_CCIPR_FDCANSEL_1);   // from PCLK1; after a reset it is the HSE, which may be off
+#endif
   __HAL_RCC_FDCAN_CLK_ENABLE();
   if (!can_route(bus_.port, 0, bus_.tx) || !can_route(bus_.port, 1, bus_.rx)) return Err::Invalid;
   if (!can_init_mode(c)) return Err::Timeout;
-  // Bit timing from PCLK1: the largest number of time quanta (8..20) that divides evenly, sample point ~80 %.
+#if defined(STM32H7)
+  if (can_init_mode(FDCAN1)) FDCAN_CCU->CCFG |= FDCANCCU_CCFG_BCC;   // no clock calibration between the kernel clock and the units; opens with FDCAN1's CCE
+  if (c != FDCAN1 && g_can[0] && !can_leave_init(FDCAN1, 50)) return Err::Timeout;
+  const uint32_t pclk = kPll1Q;
+#else
   const uint32_t pclk = HAL_RCC_GetPCLK1Freq();
+#endif
+  // Bit timing from this clock: the largest number of time quanta (8..20) that divides evenly, sample point ~80 %.
   uint32_t tq = 0;
   for (uint32_t n = 20; n >= 8; --n)
     if (pclk % (bitrate_ * n) == 0 && pclk / (bitrate_ * n) <= 512) { tq = n; break; }
@@ -2265,9 +2511,17 @@ Err Can::begin() {
   c->NBTP = 0u << FDCAN_NBTP_NSJW_Pos | (pclk / (bitrate_ * tq) - 1) << FDCAN_NBTP_NBRP_Pos | (seg1 - 1) << FDCAN_NBTP_NTSEG1_Pos |
             (seg2 - 1) << FDCAN_NBTP_NTSEG2_Pos;
   c->CCCR &= ~(FDCAN_CCCR_FDOE | FDCAN_CCCR_BRSE | FDCAN_CCCR_DAR | FDCAN_CCCR_MON | FDCAN_CCCR_ASM | FDCAN_CCCR_TEST);
-  c->TXBC = 0;   // frames go out in the order queued
   auto* word = reinterpret_cast<volatile uint32_t*>(&can_ram(bus_.port));
   for (size_t i = 0; i < sizeof(FdcanRam) / 4; ++i) word[i] = 0;   // the message RAM holds anything after power-up
+#if defined(STM32H7)
+  const uint32_t base = uint32_t(word) - SRAMCAN_BASE;
+  c->RXESC = c->TXESC = 0;   // 8 data bytes
+  c->RXF0C = kCanRx << FDCAN_RXF0C_F0S_Pos | (base + offsetof(FdcanRam, rx));
+  c->RXF1C = c->RXBC = c->TXEFC = 0;
+  c->TXBC = kCanTx << FDCAN_TXBC_TFQS_Pos | (base + offsetof(FdcanRam, tx));   // a FIFO: frames go out in the order queued
+#else
+  c->TXBC = 0;   // frames go out in the order queued
+#endif
   can_filter(bus_.port, acc_id_, acc_mask_, acc_ext_);
   g_can[bus_.port - 1] = this;
   c->IR = c->IR;
@@ -2342,7 +2596,7 @@ Err Can::recover() {   // bus-off sets INIT; when it is cleared the controller w
 }
 #else   // no CAN controller on this chip (F411, G071, C071)
 Err Can::begin() {
-  log::error("vr::Can: this chip has no CAN controller; F405/F407/F446, F767, L4 and G4 have one");
+  log::error("vr::Can: this chip has no CAN controller; F405/F407/F446, F767, H7, L4 and G4 have one");
   return Err::Invalid;
 }
 Err Can::send(const can::Frame&, uint32_t) { return Err::Invalid; }
@@ -2379,7 +2633,7 @@ void EXTI9_5_IRQHandler(void) { for (uint8_t n = 5; n <= 9; ++n) exti(n); }
 void EXTI15_10_IRQHandler(void) { for (uint8_t n = 10; n <= 15; ++n) exti(n); }
 void USART1_IRQHandler(void) { verino::detail_irq::uart(0); }
 void USART2_IRQHandler(void) { verino::detail_irq::uart(1); }
-#if defined(STM32F7)
+#if defined(VR_STM32_8_UARTS)
 void USART3_IRQHandler(void) { verino::detail_irq::uart(2); }
 void UART4_IRQHandler(void) { verino::detail_irq::uart(3); }
 void UART5_IRQHandler(void) { verino::detail_irq::uart(4); }
@@ -2398,7 +2652,7 @@ void UART4_IRQHandler(void) { verino::detail_irq::uart(3); }
 void UART5_IRQHandler(void) { verino::detail_irq::uart(4); }
 #endif
 #endif
-#if defined(FDCAN1) && defined(VR_STM32_SERIES_G4)
+#if defined(FDCAN1) && (defined(VR_STM32_SERIES_G4) || defined(STM32H7))
 void FDCAN1_IT0_IRQHandler(void) { verino::detail_irq::can_rx(1); }
 #if defined(FDCAN2)
 void FDCAN2_IT0_IRQHandler(void) { verino::detail_irq::can_rx(2); }
@@ -2433,6 +2687,11 @@ void TIM1_UP_TIM10_IRQHandler(void) { verino::detail_irq::tim(10); }
 #endif
 #if defined(TIM11)
 void TIM1_TRG_COM_TIM11_IRQHandler(void) { verino::detail_irq::tim(11); }
+#endif
+#if defined(STM32H7)
+void TIM15_IRQHandler(void) { verino::detail_irq::tim(15); }
+void TIM16_IRQHandler(void) { verino::detail_irq::tim(16); }
+void TIM17_IRQHandler(void) { verino::detail_irq::tim(17); }
 #endif
 #if defined(VR_STM32_L4_LIKE) && defined(TIM15)
 void TIM1_BRK_TIM15_IRQHandler(void) { verino::detail_irq::tim(15); }

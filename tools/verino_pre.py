@@ -78,7 +78,9 @@ FALLBACK = {
                    "STM32G474xx": {"af": "g474", "sysclk_hz": 170000000,
                                    "vrefint_cal_addr": "0x1FFF75AA", "vrefint_cal_mv": 3000},
                    "STM32C071xx": {"af": "c071", "sysclk_hz": 48000000,
-                                   "vrefint_cal_addr": "0x1FFF756A", "vrefint_cal_mv": 3000}},
+                                   "vrefint_cal_addr": "0x1FFF756A", "vrefint_cal_mv": 3000},
+                   "STM32H743xx": {"af": "h743", "sysclk_hz": 400000000,
+                                   "vrefint_cal_addr": "0x1FF1E860", "vrefint_cal_mv": 3300}},
     "boards": {
         "blackpill_f411ce": {"log_uart": 1, "hse_hz": 25000000},
         "nucleo_f411re": {"log_uart": 2, "hse_hz": 0},
@@ -92,6 +94,7 @@ FALLBACK = {
         "nucleo_f767zi": {"log_uart": 3, "hse_hz": 0},
         "nucleo_g474re": {"log_uart": 2, "hse_hz": 0},
         "nucleo_c071rb": {"log_uart": 2, "hse_hz": 0},
+        "nucleo_h743zi": {"log_uart": 3, "hse_hz": 0},
     },
 }
 

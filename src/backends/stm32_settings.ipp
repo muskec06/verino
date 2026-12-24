@@ -1,4 +1,4 @@
-// vr::Settings on STM32F4, F7, F1, G0 and L4 (plan C-16b, C-39), included by verino_settings.h only. Apache-2.0.
+// vr::Settings on STM32F4, F7, H7, F1, G0 and L4 (plan C-16b, C-39), included by verino_settings.h only. Apache-2.0.
 //
 // A log-structured store in two areas at the end of flash: the last two sectors on F4 (F401/F411/F446:
 // 2 x 128 KB), two groups of pages on F1, G0 and L4 (2 x 8 KB: 8 pages of 1 KB or 4 pages of 2 KB).
@@ -9,8 +9,12 @@
 //
 // F7: as the F4, with the last two sectors of 256 KB (F767: 2 to 4 s to erase one, and only when it is full).
 //
+// H7 (2 MB parts): the last two sectors of 128 KB, in bank 2, so the program in bank 1 runs on while they are written or erased. The unit is
+// 32 bytes with ECC. A unit that a power loss cut short may fail its ECC, and reading it is then a bus fault: open() looks with the
+// fault masked and rewrites the store at once if it finds such an end, so no later read meets it.
+//
 //   sector: [magic "VRS1"][sequence] records...
-//   record: [tag 0x5A | kind | ns len | key len | data len][checksum] ns key data, padded to 4 bytes
+//   record: [tag 0x5A | kind | ns len | key len | data len][checksum] ns key data, padded to 4 bytes (the unit of the chip)
 //
 // Erasing a 128 KB sector takes 1..2 s on the chip (a group of pages ~100 ms), with the CPU stalled while it
 // runs from flash: it only happens when an area fills up. The firmware must end below the store (checked:
@@ -45,8 +49,13 @@ constexpr unsigned kAlignBytes = 4;
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_C0) || defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
 constexpr unsigned kAlignBytes = 8;
+#elif defined(VR_STM32_SERIES_H7)
+constexpr unsigned kAlignBytes = 32;
+#if VR_FLASH_SIZE != 0x200000
+#error "vr::Settings on the STM32H7 covers the parts with 2 MB of flash; smaller ones have another sector map"
+#endif
 #else
-#error "vr::Settings on STM32 covers the F4, F7, F1, G0, C0, G4 and L4 series; other series need their flash layout"
+#error "vr::Settings on STM32 covers the F4, F7, H7, F1, G0, C0, G4 and L4 series; other series need their flash layout"
 #endif
 #if !defined(VR_STM32_SERIES_F4) && (!defined(VR_FLASH_SIZE) || VR_FLASH_SIZE == 0)
 #error "vr::Settings needs the board's flash size (VR_FLASH_SIZE from tools/verino_pre.py; board upload.maximum_size)"
@@ -71,6 +80,7 @@ constexpr uint32_t kTag = 0x5A;
 constexpr uint8_t kValue = 0, kString = 1, kGone = 2, kGoneAll = 3;
 constexpr size_t kMaxData = 1024;
 constexpr uint32_t kAlign = kAlignBytes;
+constexpr uint32_t kHead = kAlign < 8 ? 8 : kAlign;   // sector header: magic and sequence in units of their own
 constexpr uint32_t kArea = 8192;   // F1, G0, L4: bytes in each of the two areas
 constexpr unsigned kMaxKeys = 64;   // distinct keys over all namespaces (compaction table)
 
@@ -100,6 +110,12 @@ inline Sector sector_at_end(unsigned from_end) {
   const unsigned i = 4 + (VR_FLASH_SIZE - big) / big - from_end;   // sectors 0 to 4 are as large as one big one
   return {FLASH_BASE + big * (i - 4), big, i};
 }
+#elif defined(VR_STM32_SERIES_H7)
+// RM0433: two banks of 8 x 128 KB. `index` counts within bank 2.
+inline Sector sector_at_end(unsigned from_end) {
+  const unsigned i = 7 - from_end;
+  return {FLASH_BASE + 0x100000u + i * 0x20000u, 0x20000u, i};
+}
 #else
 // F1, G0, L4: two areas of kArea bytes each, the last one ends with the flash the linker script gives the
 // program. `index` is the area's first page (L4 with two banks: the page within its bank).
@@ -126,7 +142,7 @@ struct Rec {
   uint8_t kind, ns_len, key_len;
   uint16_t len;
   const uint8_t* body() const { return reinterpret_cast<const uint8_t*>(at + 8); }
-  uint32_t size() const { return 8 + ((ns_len + key_len + len + kAlign - 1) & ~(kAlign - 1)); }
+  uint32_t size() const { return (8 + ns_len + key_len + len + kAlign - 1) & ~(kAlign - 1); }
   bool is(const char* ns, const char* key) const {
     size_t a = strlen(ns);
     if (a != ns_len || memcmp(body(), ns, a)) return false;
@@ -188,6 +204,27 @@ inline bool rt_flash(bool program, uint32_t at, uint32_t w) {
 }
 #endif
 
+// H7: while one lives, a read that fails its ECC gives wrong bytes (the checksum refuses them) instead of a bus fault. Nothing elsewhere.
+struct EccGuard {
+#if defined(VR_STM32_SERIES_H7)
+  EccGuard() {
+    __set_FAULTMASK(1);
+    SCB->CCR = SCB->CCR | SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+  }
+  ~EccGuard() {
+    __DSB();
+    __HAL_FLASH_CLEAR_FLAG_BANK2(FLASH_FLAG_ALL_ERRORS_BANK2);   // else the next write reports the old error
+    SCB->CFSR = SCB_CFSR_BUSFAULTSR_Msk;
+    SCB->CCR = SCB->CCR & ~SCB_CCR_BFHFNMIGN_Msk;
+    __set_FAULTMASK(0);
+  }
+  EccGuard(const EccGuard&) = delete;
+#else
+  EccGuard() {}
+#endif
+};
+
 struct Store {
   Sector a, b;
   Sector* active = nullptr;
@@ -198,7 +235,7 @@ struct Store {
   // Calls fn(rec) for each intact record of the sector; returns where the free space starts.
   template <class F>
   uint32_t scan(const Sector& s, F&& fn, bool* torn = nullptr) const {
-    uint32_t p = s.base + 8, end = s.base + s.size;
+    uint32_t p = s.base + kHead, end = s.base + s.size;
     while (p + 8 <= end) {
       uint32_t head = word_at(p);
       if (head == 0xFFFFFFFFu) break;
@@ -234,11 +271,14 @@ struct Store {
       return false;
     }
     Sector* best = nullptr;
-    for (Sector* s : {&a, &b})
-      if (word_at(s->base) == kMagic && (!best || word_at(s->base + 4) > seq)) {
-        best = s;
-        seq = word_at(s->base + 4);
-      }
+    {
+      EccGuard guard;
+      for (Sector* s : {&a, &b})
+        if (word_at(s->base) == kMagic && (!best || word_at(s->base + 4) > seq)) {
+          best = s;
+          seq = word_at(s->base + 4);
+        }
+    }
     if (!best) {   // first use (or both sectors torn): start on A
       if (!erase(a) || !program_header(a.base, 1)) return false;
       best = &a;
@@ -246,8 +286,14 @@ struct Store {
     }
     active = best;
     bool torn = false;
-    free_at = scan(*active, [](const Rec&) {}, &torn);
+    {
+      EccGuard guard;
+      free_at = scan(*active, [](const Rec&) {}, &torn);
+    }
     dirty = torn;
+#if defined(VR_STM32_SERIES_H7)
+    if (dirty && compact() != Err::Ok) return false;   // the torn end may not be read again without the guard
+#endif
     ready = true;
     return true;
   }
@@ -288,17 +334,20 @@ struct Store {
     return rt_flash(true, at, w) && word_at(at) == w;
   }
 #else
-  // F7: the data cache, if the application turned it on, still holds the old bytes.
+  // F7, H7: the data cache, if the application turned it on, still holds the old bytes.
   static void drop_cache([[maybe_unused]] uint32_t at, [[maybe_unused]] uint32_t n) {
-#if defined(VR_STM32_SERIES_F7)
+#if defined(VR_STM32_SERIES_F7) || defined(VR_STM32_SERIES_H7)
     if (SCB->CCR & SCB_CCR_DC_Msk) SCB_InvalidateDCache_by_Addr(reinterpret_cast<uint32_t*>(at & ~31u), int32_t(n + (at & 31u)));
 #endif
   }
   static bool erase(const Sector& s) {
     FLASH_EraseInitTypeDef e = {};
     uint32_t bad = 0;
-#if defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
+#if defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7) || defined(VR_STM32_SERIES_H7)
     e.TypeErase = FLASH_TYPEERASE_SECTORS;
+#if defined(VR_STM32_SERIES_H7)
+    e.Banks = FLASH_BANK_2;
+#endif
     e.Sector = s.index;
     e.NbSectors = 1;
     e.VoltageRange = FLASH_VOLTAGE_RANGE_3;
@@ -337,6 +386,10 @@ struct Store {
     memcpy(h, p, 4);
     ok = HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, at, h[0]) == HAL_OK &&
          HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, at + 2, h[1]) == HAL_OK;
+#elif defined(VR_STM32_SERIES_H7)
+    uint32_t w[kAlign / 4];   // aligned; the HAL reads it by address
+    memcpy(w, p, sizeof w);
+    ok = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, at, uint32_t(w)) == HAL_OK;
 #else
     uint64_t d;
     memcpy(&d, p, 8);
@@ -356,10 +409,11 @@ struct Store {
   // Sector header [magic][sequence]; the magic is what makes a sector valid, so it goes last (or, where one unit
   // holds both words, they land together).
   static bool program_header(uint32_t base, uint32_t seq) {
-    uint8_t u[8];
+    uint8_t u[kHead];
+    memset(u, 0xFF, sizeof u);
     memcpy(u, &kMagic, 4);
     memcpy(u + 4, &seq, 4);
-    if (kAlign == 8) return program_unit(base, u);
+    if (kAlign >= 8) return program_unit(base, u);
     return program(base + 4, seq) && program(base, kMagic);
   }
   // Writes n bytes (a multiple of kAlign) from p to an aligned address.
@@ -383,24 +437,23 @@ struct Store {
     sum = checksum(head, part[0], len[0], sum);
     for (int k = 1; k < 3; ++k)
       for (size_t i = 0; i < len[k]; ++i) sum = (sum ^ part[k][i]) * 16777619u;
-    uint32_t need = 8 + ((blen + kAlign - 1) & ~(kAlign - 1));
+    uint32_t need = (8 + blen + kAlign - 1) & ~(kAlign - 1);
     if (dirty || free_at + need > active->base + active->size) {
       if (Err e = compact(); e != Err::Ok) return e;
       if (free_at + need > active->base + active->size) return Err::Busy;   // full of live values
     }
     uint32_t at = free_at;
     free_at += need;   // taken even if the write fails half way: never program a word twice
-    uint8_t unit[8];   // staging: a unit is programmed when it is complete
-    memcpy(unit, &head, 4);
-    memcpy(unit + 4, &sum, 4);
-    uint32_t q = at;
-    bool ok = kAlign == 8 ? program_unit(q, unit) : (program(q, head) && program(q + 4, sum));
-    q += 8;
-    unsigned fill = 0;
+    uint8_t unit[kAlign], first[8];   // staging: a unit is programmed when it is complete
+    memcpy(first, &head, 4);
+    memcpy(first + 4, &sum, 4);
     memset(unit, 0xFF, sizeof unit);
-    for (int k = 0; k < 3 && ok; ++k)
-      for (size_t i = 0; i < len[k] && ok; ++i) {
-        unit[fill] = part[k][i];
+    uint32_t q = at;
+    unsigned fill = 0;
+    bool ok = true;
+    auto put = [&](const uint8_t* from, size_t count) {
+      for (size_t i = 0; i < count && ok; ++i) {
+        unit[fill] = from[i];
         if (++fill == kAlign) {
           ok = program_unit(q, unit);
           q += kAlign;
@@ -408,6 +461,9 @@ struct Store {
           fill = 0;
         }
       }
+    };
+    put(first, sizeof first);
+    for (int k = 0; k < 3; ++k) put(part[k], len[k]);
     if (ok && fill) ok = program_unit(q, unit);
     if (!ok) {
       dirty = true;
@@ -436,7 +492,7 @@ struct Store {
     static bool live[kMaxKeys];
     unsigned keys = 0;
     bool too_many = false;
-    scan(*active, [&](const Rec& r) {
+    auto newest = [&](const Rec& r) {
       char ns[16] = {};
       memcpy(ns, r.body(), r.ns_len);
       if (r.kind == kGoneAll) {
@@ -457,14 +513,18 @@ struct Store {
       }
       latest[k] = r;
       live[k] = r.kind < kGone;
-    });
+    };
+    {
+      EccGuard guard;
+      scan(*active, newest);
+    }
     if (too_many) {
       log::error("settings: more than %u keys; the store cannot be compacted", unsigned(kMaxKeys));
       return Err::Busy;
     }
     Sector* to = active == &a ? &b : &a;
     if (!erase(*to)) return Err::Busy;
-    uint32_t p = to->base + 8;
+    uint32_t p = to->base + kHead;
     for (unsigned k = 0; k < keys; ++k) {
       if (!live[k]) continue;
       if (!program_bytes(p, reinterpret_cast<const uint8_t*>(latest[k].at), latest[k].size())) {

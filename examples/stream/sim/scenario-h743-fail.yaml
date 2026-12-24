@@ -1,0 +1,17 @@
+# Must fail (negative twin): the signal never reaches 3 V.
+# Stream example on a Nucleo-H743ZI (Renode, Simora's STM32H7 ADC triggered by TIM3 and read by circular DMA). Build first: pio run -e nucleo_h743zi
+# PA3 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
+board:
+  name: nucleo-h743-stream
+  engine: renode
+  platform: simora:stm32h743.repl
+  uart: usart3
+  systick_hz: 400000000              # Verino runs the H743 at 400 MHz
+  timer_hz: 200000000               # both APBs at 100 MHz: their timers at twice that
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+steps:
+  - analog: {PA3: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 164\d \.\. 16[45]\d mV, mean 16[45]\d mV', within: 3s}
+  - at: 3s
+    analog: {PA3: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2\d\d\d \.\. 2[45]\d\d mV, mean 30\d\d mV', within: 2.5s}

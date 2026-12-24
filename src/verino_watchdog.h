@@ -129,8 +129,17 @@ uint32_t stm32_boot_flags();
 
 #if defined(RCC_CSR2_RMVF)   // STM32C0: the flags sit in CSR2, at the G0 bit positions
 #define VR_RCC_FLAG(x) RCC_CSR2_##x
+#elif defined(RCC_RSR_RMVF)   // STM32H7: stm32_boot_flags() puts RSR's flags where the F4 has them
+#define VR_RCC_FLAG(x) detail::h7_flag::x
+namespace detail::h7_flag {
+constexpr uint32_t BORRSTF = 1u << 25, PINRSTF = 1u << 26, PORRSTF = 1u << 27, SFTRSTF = 1u << 28, IWDGRSTF = 1u << 29, WWDGRSTF = 1u << 30,
+                   LPWRRSTF = 1u << 31;
+}
 #else
 #define VR_RCC_FLAG(x) RCC_CSR_##x
+#endif
+#if !defined(IWDG) && defined(IWDG1)
+#define IWDG IWDG1   // STM32H7
 #endif
 
 inline Reset reset_reason() {
@@ -139,14 +148,14 @@ inline Reset reset_reason() {
   if (f & VR_RCC_FLAG(SFTRSTF)) return Reset::Software;
   if (f & 1u) return Reset::Sleep;
   if (f & VR_RCC_FLAG(LPWRRSTF)) return Reset::Other;
-#if defined(RCC_CSR_PORRSTF)
-  if (f & RCC_CSR_PORRSTF) return Reset::PowerOn;   // POR also sets BORRSTF and PINRSTF
+#if defined(RCC_CSR_PORRSTF) || defined(RCC_RSR_RMVF)
+  if (f & VR_RCC_FLAG(PORRSTF)) return Reset::PowerOn;   // POR also sets BORRSTF and PINRSTF
 #endif
 #if defined(RCC_CSR_PWRRSTF) || defined(RCC_CSR2_PWRRSTF)
   if (f & VR_RCC_FLAG(PWRRSTF)) return Reset::PowerOn;   // G0, C0: BOR or POR
 #endif
-#if defined(RCC_CSR_BORRSTF) && (defined(RCC_CSR_PORRSTF) || defined(RCC_CSR_PWRRSTF))
-  if (f & RCC_CSR_BORRSTF) return Reset::Brownout;
+#if defined(RCC_RSR_RMVF) || (defined(RCC_CSR_BORRSTF) && (defined(RCC_CSR_PORRSTF) || defined(RCC_CSR_PWRRSTF)))
+  if (f & VR_RCC_FLAG(BORRSTF)) return Reset::Brownout;
 #elif defined(RCC_CSR_BORRSTF)
   if (f & RCC_CSR_BORRSTF) return Reset::PowerOn;   // L4: no POR flag, BORRSTF marks a power-on or a brownout
 #endif

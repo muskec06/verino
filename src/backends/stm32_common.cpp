@@ -91,6 +91,14 @@ uint32_t stm32_boot_flags() {
   static bool read = false;
   if (!read) {
     read = true;
+#if defined(PWR_CPUCR_SBF)   // STM32H7: PWR always has its clock, the reset flags are in RSR
+    const bool standby = PWR->CPUCR & PWR_CPUCR_SBF;
+    const uint32_t rsr = RCC->RSR;   // the same flags at other places: put where RCC_CSR has them on the other chips
+    flags = (rsr & RCC_RSR_BORRSTF ? 1u << 25 : 0) | (rsr & RCC_RSR_PINRSTF ? 1u << 26 : 0) | (rsr & RCC_RSR_PORRSTF ? 1u << 27 : 0) |
+            (rsr & RCC_RSR_SFTRSTF ? 1u << 28 : 0) | (rsr & RCC_RSR_IWDG1RSTF ? 1u << 29 : 0) | (rsr & RCC_RSR_WWDG1RSTF ? 1u << 30 : 0) |
+            (rsr & RCC_RSR_LPWRRSTF ? 1u << 31 : 0) | (standby ? 1u : 0u);
+    RCC->RSR |= RCC_RSR_RMVF;
+#else
     __HAL_RCC_PWR_CLK_ENABLE();
 #if defined(PWR_CSR_SBF)
     const bool standby = PWR->CSR & PWR_CSR_SBF;
@@ -107,6 +115,7 @@ uint32_t stm32_boot_flags() {
 #else
     flags = (RCC->CSR & 0xFF000000u) | (standby ? 1u : 0u);
     RCC->CSR |= RCC_CSR_RMVF;
+#endif
 #endif
   }
   return flags;

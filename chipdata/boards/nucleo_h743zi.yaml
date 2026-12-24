@@ -1,0 +1,35 @@
+# Board data for the ST NUCLEO-H743ZI (Nucleo-144, sold today as NUCLEO-H743ZI2, MB1364).
+# Source: Zephyr boards/st/nucleo_h743zi/nucleo_h743zi.dts (LD1 PB0, LD2 PE1, LD3 PB14 active high; user button PC13 active
+# high; console USART3 PD8/PD9 to the ST-LINK; Ethernet RMII, USB OTG FS and FDCAN1 pins) and arduino_r3_connector.dtsi (the
+# Arduino Uno part of the ST Zio connectors). The other Zio and the morpho pins are not listed yet. A2 and A4 (PC3, PC2) reach
+# the chip at its analog-only pads PC3_C and PC2_C, which only ADC3 reads: vr::AnalogIn uses ADC1, so not these two and not A5.
+board: nucleo_h743zi
+chip: stm32h743zi
+console_pins: [PD8, PD9]   # USART3 to the ST-LINK virtual COM port (families.json log_uart 3)
+taken:
+  PD8: ST-LINK virtual COM port, USART3 TX (Verino's console)
+  PD9: ST-LINK virtual COM port, USART3 RX
+  PC13: user button B1
+  PB0: LD1 (green)
+  PE1: LD2 (yellow)
+  PB14: LD3 (red)
+  PA1: Ethernet RMII REF_CLK
+  PA2: Ethernet MDIO
+  PC1: Ethernet MDC
+  PA7: Ethernet RMII CRS_DV
+  PC4: Ethernet RMII RXD0
+  PC5: Ethernet RMII RXD1
+  PG11: Ethernet RMII TX_EN
+  PG13: Ethernet RMII TXD0
+  PB13: Ethernet RMII TXD1
+  PA11: USB OTG FS D-
+  PA12: USB OTG FS D+
+header:           # Arduino Uno R3 positions (left: power, analog; right: D15 first)
+  LEFT: [NC, IOREF, NRST, 3V3, 5V, GND, GND, VIN, "A0:PA3", "A1:PC0", "A2:PC3", "A3:PB1", "A4:PC2", "A5:PF10"]
+  RIGHT: ["D15:PB8", "D14:PB9", AREF, GND, "D13:PA5", "D12:PA6", "D11:PB5", "D10:PD14", "D9:PD15", "D8:PF3",
+          "D7:PG12", "D6:PE9", "D5:PE11", "D4:PE14", "D3:PE13", "D2:PG14", "D1:PB6", "D0:PB7"]
+onboard:
+  - {pin: PB0, part: led, active: high, name: LD1}
+  - {pin: PE1, part: led, active: high, name: LD2}
+  - {pin: PB14, part: led, active: high, name: LD3}
+  - {pin: PC13, part: button, active: high, name: B1}
