@@ -65,11 +65,18 @@ NoIrq::~NoIrq() {
 
 uint32_t millis() { return g_ms; }
 uint32_t micros() {
-  uint32_t ms, val;
-  do {   // a tick between the two reads would pair the old millisecond with a restarted counter
+  // With interrupts off a tick that has wrapped is only pending (COUNTFLAG is not used: reading it clears it): count it here, or
+  // micros() falls back by 1 ms and a delay_us() inside a NoIrq ends too early.
+  uint32_t ms, val, pend;
+  do {
     ms = g_ms;
     val = SysTick->VAL;
+    pend = SCB->ICSR & SCB_ICSR_PENDSTSET_Msk;
   } while (ms != g_ms);
+  if (pend) {
+    val = SysTick->VAL;   // read again: the first value may be from before the wrap
+    ++ms;
+  }
   return ms * 1000u + (kReload - val) * 1000u / (kReload + 1u);
 }
 // At least `ms` (change note 0008), asleep between SysTick ticks as on STM32: the first tick may come at once, so
