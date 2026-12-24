@@ -1,4 +1,4 @@
-// vr::sleep on STM32F4, F1, L4, G4, G0 and C0 (plan C-20b, C-40, C-40b, C-40c), included by verino_sleep.h only. Apache-2.0.
+// vr::sleep on STM32F4, F7, F1, L4, G4, G0 and C0 (plan C-20b, C-40, C-40b, C-40c), included by verino_sleep.h only. Apache-2.0.
 //
 // light(): STOP mode (low-power regulator). Clocks stop, RAM, registers and pins are kept. Wake-up by the RTC
 // wake-up timer (clocked by the LSI, ~32 kHz: RTC/16 = 0.5 ms steps up to 32 s, then 1 s steps) and/or by a
@@ -9,14 +9,17 @@
 // tick is moved on by the time slept, measured with the RTC's calendar (4 ms steps). L4 and G0 enter STOP1 (HAL's
 // low-power regulator choice) and wakes on MSI: the PLL is switched back on like on F4.
 // G4: the L4's EXTI and PWR with the G0's RTC. C0: its RTC has no wake-up timer, so alarm A wakes it (1 ms steps, below 24 h).
+// F7: the F4's EXTI and RTC; six WKUP pins with a polarity (PA0 is used), and the RTC wakes from STANDBY only with EIWUP set.
+// F7 (and an F446 whose application turned it on): STOP switches the regulator's over-drive off; it comes back before the PLL is
+// chosen again, because 216 MHz needs it.
 // deep(): STANDBY. RAM is lost and the chip restarts; wake-up by the RTC timer or the WKUP pin (PA0: rising
 // edge, wake_level true, on F4; on L4 and G0 WKUP1 = PA0 takes either level). VR_KEEP has no place on F4 parts without backup SRAM: keep values in vr::Settings.
 // Not with an RTOS (its tick is SysTick, stopped in STOP): Err::Busy.
 #pragma once
 #include "vr_hal.h"
 
-#if !defined(VR_STM32_SERIES_F4) && !defined(VR_STM32_SERIES_F1) && !defined(VR_STM32_SERIES_L4) && !defined(VR_STM32_SERIES_G0) && !defined(VR_STM32_SERIES_G4) && !defined(VR_STM32_SERIES_C0)
-#error "vr::sleep on STM32 covers the F4, F1, L4, G4, G0 and C0 series so far"
+#if !defined(VR_STM32_SERIES_F4) && !defined(VR_STM32_SERIES_F7) && !defined(VR_STM32_SERIES_F1) && !defined(VR_STM32_SERIES_L4) && !defined(VR_STM32_SERIES_G0) && !defined(VR_STM32_SERIES_G4) && !defined(VR_STM32_SERIES_C0)
+#error "vr::sleep on STM32 covers the F4, F7, F1, L4, G4, G0 and C0 series so far"
 #endif
 
 #define VR_KEEP static_assert(false, "VR_KEEP: the STM32 keeps no RAM in STANDBY; store the value with vr::Settings");
@@ -35,16 +38,21 @@ inline GPIO_TypeDef* port_of(PinId p) {
 inline bool level_of(PinId p) { return (port_of(p)->IDR >> (p % 16)) & 1; }
 
 // Family differences in one place: the backup-domain write enable, the EXTI registers, the RTC wake-up line.
-#if defined(VR_STM32_SERIES_F4)
+#if defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
 constexpr unsigned kRtcLine = 22;
 constexpr IRQn_Type kRtcIrq = RTC_WKUP_IRQn;
+#if defined(VR_STM32_SERIES_F7)
+inline void backup_write_enable() { PWR->CR1 |= PWR_CR1_DBP; }
+inline void clear_standby_flags() { PWR->CR1 |= PWR_CR1_CSBF; PWR->CR2 |= PWR_CR2_CWUPF1; }
+#else
 inline void backup_write_enable() { PWR->CR |= PWR_CR_DBP; }
+inline void clear_standby_flags() { PWR->CR |= PWR_CR_CSBF | PWR_CR_CWUF; }
+#endif
 inline volatile uint32_t& exti_imr() { return EXTI->IMR; }
 inline volatile uint32_t& exti_rtsr() { return EXTI->RTSR; }
 inline volatile uint32_t& exti_ftsr() { return EXTI->FTSR; }
 inline void exti_clear(uint32_t m) { EXTI->PR = m; }
 inline void exti_rtc_arm() { exti_imr() |= 1u << kRtcLine; exti_rtsr() |= 1u << kRtcLine; }
-inline void clear_standby_flags() { PWR->CR |= PWR_CR_CSBF | PWR_CR_CWUF; }
 #elif defined(VR_STM32_SERIES_F1)
 constexpr unsigned kRtcLine = 17;
 constexpr IRQn_Type kRtcIrq = RTC_Alarm_IRQn;
@@ -305,13 +313,34 @@ inline void exticr_route(unsigned line, uint32_t port) {
   exticr_reg(line) = (exticr_reg(line) & ~mask) | (port << sh);
 }
 
-struct Clocks { uint32_t cr, cfgr; };
-inline Clocks save_clocks() { return {RCC->CR, RCC->CFGR}; }
+#if defined(PWR_CR1_ODEN) && defined(PWR_CSR1_ODRDY)
+#define VR_PWR_OD PWR->CR1, PWR->CSR1
+#elif defined(PWR_CR_ODEN)
+#define VR_PWR_OD PWR->CR, PWR->CSR
+#endif
+struct Clocks { uint32_t cr, cfgr; bool over_drive; };
+#if defined(VR_PWR_OD)
+constexpr uint32_t kOdOn = 1u << 16, kOdSwitch = 1u << 17;   // ODEN, ODSWEN in the control register; ODRDY, ODSWRDY in the status one
+inline bool over_drive_on(volatile uint32_t& cr, volatile uint32_t&) { return cr & kOdOn; }
+inline void over_drive_back(volatile uint32_t& cr, volatile uint32_t& csr) {
+  cr |= kOdOn;
+  while (!(csr & kOdOn)) {}
+  cr |= kOdSwitch;
+  while (!(csr & kOdSwitch)) {}
+}
+inline Clocks save_clocks() { return {RCC->CR, RCC->CFGR, over_drive_on(VR_PWR_OD)}; }
+#else
+inline Clocks save_clocks() { return {RCC->CR, RCC->CFGR, false}; }
+#endif
 inline void restore_clocks(const Clocks& c) {   // after STOP the chip runs on HSI
   if (c.cr & RCC_CR_HSEON) { RCC->CR |= RCC_CR_HSEON; while (!(RCC->CR & RCC_CR_HSERDY)) {} }
 #if defined(RCC_CR_PLLON)   // the C0 has no PLL
   if (c.cr & RCC_CR_PLLON) { RCC->CR |= RCC_CR_PLLON; while (!(RCC->CR & RCC_CR_PLLRDY)) {} }
 #endif
+#if defined(VR_PWR_OD)
+  if (c.over_drive) over_drive_back(VR_PWR_OD);
+#endif
+#undef VR_PWR_OD
 #if defined(VR_STM32_SERIES_G4)   // RM0440: above 80 MHz the AHB runs at half speed for 1 us first
   RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_HPRE) | RCC_CFGR_HPRE_DIV2;
 #endif
@@ -430,6 +459,11 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
 #endif
   if (wake_pin != kNoPin) PWR->CSR |= ewup; else PWR->CSR &= ~ewup;
   PWR->CR |= PWR_CR_CWUF;
+#elif defined(VR_STM32_SERIES_F7)
+  HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN1);
+  PWR->CR2 |= PWR_CR2_CWUPF1;
+  if (ms) PWR->CSR1 |= PWR_CSR1_EIWUP; else PWR->CSR1 &= ~PWR_CSR1_EIWUP;   // the RTC's way out of STANDBY
+  if (wake_pin != kNoPin) HAL_PWR_EnableWakeUpPin(wake_level ? PWR_WAKEUP_PIN1_HIGH : PWR_WAKEUP_PIN1_LOW);
 #else
   HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN1);
   PWR->SCR = PWR_SCR_CWUF;   // all wake-up flags

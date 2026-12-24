@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::sleep` on the STM32F7; its over-drive, which 216 MHz needs, comes back after a light sleep before the PLL is chosen.
 - `vr::Can` on the STM32G4 (FDCAN1 to FDCAN3, classic frames), with the CAN example on the Nucleo-G474RE.
 - `verino_rtos.h` on the i.MX RT and nRF52840 says that there is no FreeRTOS, in place of a linker error.
 - nRF52840: `vr::Counter` (GPIOTE, PPI, TIMER), `vr::Encoder` (QDEC) and `vr::AnalogStream` (SAADC with EasyDMA, 1 Hz to 200 kHz); the pin solver

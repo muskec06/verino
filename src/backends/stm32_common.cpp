@@ -94,6 +94,8 @@ uint32_t stm32_boot_flags() {
     __HAL_RCC_PWR_CLK_ENABLE();
 #if defined(PWR_CSR_SBF)
     const bool standby = PWR->CSR & PWR_CSR_SBF;
+#elif defined(PWR_CSR1_SBF)   // STM32F7
+    const bool standby = PWR->CSR1 & PWR_CSR1_SBF;
 #elif defined(PWR_SR1_SBF)
     const bool standby = PWR->SR1 & PWR_SR1_SBF;
 #else
