@@ -62,13 +62,18 @@ void get() {
 VR_APP() {
   vr::net::on_change([](bool) { g_changed = true; });
 #if VR_NET_W5500
-  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  while (vr::net::begin(vr::net::W5500{spi, kEthCs}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("NET no W5500, trying again");
+    vr::delay_ms(2000);
+  }
 #else
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("NET no Wi-Fi name");   // a slow router only takes longer
 #endif
   g_changed = false;   // the first "up" came during begin()
-  vr::log::info("NET up %s via %s", vr::net::ip(), vr::net::link());
-  get();
+  if (vr::net::up()) {
+    vr::log::info("NET up %s via %s", vr::net::ip(), vr::net::link());
+    get();
+  }
   vr::Every every{5000};
   for (;;) {
     const bool up = vr::net::up();   // on STM32 this also looks after the link and the DHCP lease

@@ -14,7 +14,7 @@ Bme280  env{i2c, 0x76};
 vr::Pin led{pins::LED, vr::Output};
 
 VR_APP() {
-  if (!vr::begin(env)) vr::log::fatal("no sensor");
+  if (!vr::begin(env)) vr::log::error("no sensor");
   vr::Every blink{500}, sample{1000};
   for (;;) {
     if (blink) led.toggle();

@@ -62,9 +62,12 @@ bool connect() {
 
 VR_APP() {
 #if VR_NET_W5500 || defined(NET_USE_W5500)
-  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  while (vr::net::begin(vr::net::W5500{spi, kEthCs}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("NET no W5500, trying again");
+    vr::delay_ms(2000);
+  }
 #else
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("NET no Wi-Fi name");   // a slow router only takes longer
 #endif
   mqtt.on_message(on_command);
   connect();

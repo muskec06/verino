@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::net` with a W5500: the network comes back by itself after a missing cable at power-up, loose wires or a lost supply of the chip, on the ESP32 family
+  and STM32; `begin()` may be called again after `Err::Invalid`; the network examples no longer stop when the network is missing at power-up (docs/changes/0030).
 - ESP32-C3: `vr::Counter` and `vr::Encoder` count by GPIO interrupts, as on the i.MX RT (docs/changes/0029).
 - `verino_rtos.h` on stand-alone STM32, nRF52840 and i.MX RT: tasks, queues, mutexes and signals with a FreeRTOS copy that joins the build when a file of the
   project includes the header (docs/changes/0028). i.MX RT: GPIO and timer interrupts at priority 5 instead of 0.

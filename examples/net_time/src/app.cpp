@@ -33,11 +33,17 @@ constexpr vr::PinId kEthCs = NET_W5500_CS;
 
 VR_APP() {
 #if VR_NET_W5500 || defined(NET_USE_W5500)
-  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("TIME no network");
+  while (vr::net::begin(vr::net::W5500{spi, kEthCs}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("TIME no W5500, trying again");
+    vr::delay_ms(2000);
+  }
 #else
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("TIME no network");
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("TIME no Wi-Fi name");   // a slow router only takes longer
 #endif
-  while (vr::net::sync_time("pool.ntp.org", 10000) != vr::Err::Ok) vr::log::warn("TIME no answer yet");
+  while (vr::net::sync_time("pool.ntp.org", 10000) != vr::Err::Ok) {
+    vr::log::warn("TIME no answer yet");
+    vr::delay_ms(1000);
+  }
   vr::Every every{2000};
   for (;;) {
     if (every) {

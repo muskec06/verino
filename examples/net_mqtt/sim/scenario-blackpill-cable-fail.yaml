@@ -1,0 +1,24 @@
+# Must fail: the W5500 never comes back. Build first: pio run -e blackpill_f411ce
+board:
+  name: blackpill-net-mqtt-cable
+  engine: renode
+  platform: stm32:STM32F411CE
+  uart: usart1
+  systick_hz: 100000000
+  parts:
+    - {name: eth, model: w5500, bus: spi1, cs: PA4, set: {link: 0}}
+services:
+  mqtt: {}
+firmware: ../.pio/build/blackpill_f411ce/firmware.elf
+timeout: 45s
+steps:
+  - expect: {uart: 'net: no (Ethernet link|address) after 15000 ms', within: 17s}
+  - set: {eth: {link: 1}}
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 3s}
+  - expect: {uart: 'MQTT connected', within: 4s, new: false}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^1$'}, within: 3s, new: false}
+  - fault: {eth: unplugged}
+  - expect: {uart: 'the W5500 does not answer or lost its power', within: 2s}
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 5s}
+  - expect: {uart: 'MQTT connected', within: 15s}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^[0-9]+$'}, within: 3s}

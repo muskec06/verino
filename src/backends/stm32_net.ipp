@@ -47,10 +47,12 @@ struct State {
   PinId cs = kNoPin;
   uint32_t hz = 0;
   bool started = false, link = false, up = false;
+  bool chip = false;                   // it answers and has our settings
   uint8_t mac[6]{}, ip[4]{}, gw[4]{}, mask[4]{}, dns[4]{}, server[4]{};
   char ip_text[16] = "";
-  uint32_t lease_s = 0, lease_at = 0, renew_retry_at = 0, link_checked = 0;
+  uint32_t lease_s = 0, lease_at = 0, renew_retry_at = 0, link_checked = 0, bind_at = 0;
   bool used[8]{};
+  uint16_t udp_port[8]{};              // of the open UDP sockets: opened again on a chip that lost its power
   uint16_t next_port = 0;
   ChangeCallback cb = nullptr;
   void* ctx = nullptr;
@@ -119,6 +121,7 @@ inline uint16_t ephemeral_port() {
   return p;
 }
 inline int open_socket(uint8_t proto, uint16_t port) {
+  if (!g.chip) return -1;   // nobody there: no waiting for its status
   for (int s = 0; s < 8; ++s) {
     if (g.used[s]) continue;
     command(s, CLOSE);
@@ -134,6 +137,7 @@ inline int open_socket(uint8_t proto, uint16_t port) {
       }
     }
     g.used[s] = true;
+    g.udp_port[s] = proto == UDP ? r16(Sn_PORT, reg_block(s)) : 0;
     return s;
   }
   return -1;
@@ -142,6 +146,7 @@ inline void free_socket(int s) {
   if (s < 0 || s > 7) return;
   command(s, CLOSE);
   g.used[s] = false;
+  g.udp_port[s] = 0;
 }
 inline void set_dest(int s, const uint8_t ip[4], uint16_t port) {
   xfer_write(Sn_DIPR, reg_block(s), ip, 4);
@@ -476,16 +481,60 @@ inline Err sntp_query(const char* server, uint32_t timeout_ms) {
 }
 
 // Everything that would run in a network task elsewhere: link changes, lease renewal, hourly SNTP.
+constexpr uint8_t kRetries = 4;   // RCR, 8 after a reset and FFh with nobody on the bus: tells whether the chip has our settings
+
+inline void chip_setup() {
+  w8(MR, 0, 0x80);   // software reset
+  for (uint32_t t = millis(); (r8(MR, 0) & 0x80) && millis() - t < 10;) {
+  }
+  xfer_write(SHAR, 0, g.mac, 6);
+  w16(RTR, 0, 2000);   // 200 ms per retry, 4 retries: a dead peer shows in about 1 s
+  w8(RCR, 0, kRetries);
+  g.chip = true;
+}
+
+// A chip that does not answer any more (its cable), or that lost its power and with it address, sockets and settings. TCP connections are
+// gone, a listener listens again at its next accept(), and UDP sockets are opened again here. False while there is no chip.
+inline bool chip_ok() {
+  if (r8(RCR, 0) == kRetries || r8(RCR, 0) == kRetries) return true;   // twice: one disturbed read is no reason to start again
+  if (g.chip) log::error("net: the W5500 does not answer or lost its power");
+  g.chip = g.link = false;
+  memset(g.ip, 0, 4);
+  g.ip_text[0] = 0;
+  g.lease_s = 0;
+  set_up(false);
+  if (r8(VERSIONR, 0) != 0x04 || r8(VERSIONR, 0) != 0x04) return false;
+  chip_setup();
+  g.bind_at = millis();
+  for (int s = 0; s < 8; ++s) {
+    if (!g.udp_port[s]) continue;
+    w8(Sn_MR, reg_block(s), UDP);
+    w16(Sn_PORT, reg_block(s), g.udp_port[s]);
+    command(s, OPEN);
+  }
+  return true;
+}
+
 inline void poll() {
   if (!g.started) return;
   const uint32_t now = millis();
   if (now - g.link_checked < 20) return;
   g.link_checked = now;
+  if (!chip_ok()) return;
   const bool link = r8(PHYCFGR, 0) & 0x01;
   if (link != g.link) {
     g.link = link;
     log::info(link ? "net: link up" : "net: link down");
-    set_up(link && g.ip[0]);
+    set_up(link && g.ip_text[0]);
+    g.bind_at = now;
+  }
+  if (g.link && !g.ip_text[0] && int32_t(now - g.bind_at) >= 0) {   // begin() found no cable or no DHCP server, or the chip started again
+    if (dhcp_bind(2000)) {
+      log::info("net: up %s on %s", g.ip_text, kLink);
+      set_up(true);
+    } else {
+      g.bind_at = millis() + 10000;
+    }
   }
   if (!g.up) return;
   dhcp_renew();
@@ -513,9 +562,6 @@ inline Err begin(const W5500& eth, uint32_t timeout_ms) {
     log::error("net: no W5500 on the bus (version 0x%02x, want 0x04)", unsigned(version));
     return Err::Invalid;
   }
-  w8(MR, 0, 0x80);   // software reset
-  for (uint32_t t = millis(); (r8(MR, 0) & 0x80) && millis() - t < 10;) {
-  }
   // MAC: locally administered (02h), the rest a hash of the chip's unique ID (STM32: 96 bits, nRF52840 and i.MX RT: 64).
   uint32_t h = 2166136261u;
 #if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
@@ -527,14 +573,12 @@ inline Err begin(const W5500& eth, uint32_t timeout_ms) {
   }
   g.mac[0] = 0x02, g.mac[1] = 0x00;
   g.mac[2] = uint8_t(h >> 24), g.mac[3] = uint8_t(h >> 16), g.mac[4] = uint8_t(h >> 8), g.mac[5] = uint8_t(h);
-  xfer_write(SHAR, 0, g.mac, 6);
-  w16(RTR, 0, 2000);   // 200 ms per retry, 4 retries: a dead peer shows in about 1 s
-  w8(RCR, 0, 4);
+  chip_setup();
   g.started = true;
   const uint32_t t0 = millis();
   while (!(r8(PHYCFGR, 0) & 0x01)) {
     if (millis() - t0 >= timeout_ms) {
-      log::error("net: no Ethernet link after %u ms (cable?)", unsigned(timeout_ms));
+      log::error("net: no Ethernet link after %u ms (cable? still trying)", unsigned(timeout_ms));
       return Err::Timeout;
     }
     delay_ms(10);
@@ -542,7 +586,8 @@ inline Err begin(const W5500& eth, uint32_t timeout_ms) {
   g.link = true;
   g.link_checked = millis();
   if (!dhcp_bind(timeout_ms - (millis() - t0))) {
-    log::error("net: no DHCP answer after %u ms on %s", unsigned(timeout_ms), kLink);
+    log::error("net: no DHCP answer after %u ms on %s (still trying)", unsigned(timeout_ms), kLink);
+    g.bind_at = millis() + 10000;
     return Err::Timeout;
   }
   log::info("net: up %s on %s", g.ip_text, kLink);
@@ -712,8 +757,8 @@ inline Err TcpServer::accept(Tcp& client, uint32_t timeout_ms) {
   if (client.h_ >= 0) return Err::Busy;
   for (uint32_t t0 = millis();;) {
     poll();
-    if (h_ < 0) h_ = listen_socket(port_);   // a socket freed since the last connection took the listener
-    if (h_ >= 0) {
+    if (g.chip && h_ < 0) h_ = listen_socket(port_);   // a socket freed since the last connection took the listener
+    if (g.chip && h_ >= 0) {
       const uint8_t st = status(h_);
       if (st == S_ESTABLISHED || (st == S_CLOSE_WAIT && rx_size(h_) > 0)) {
         w8(Sn_IR, reg_block(h_), IR_CON);

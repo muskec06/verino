@@ -1,0 +1,25 @@
+# Cables: none in the Ethernet socket at power-up, then the W5500 itself loses its wires for 3 s (and its power, so its settings).
+# Each time the network and the MQTT session come back without a restart. Build first: pio run -e esp32c3_w5500_sim
+board:
+  name: esp32c3-w5500-mqtt-cable
+  engine: qemu
+  machine: esp32c3
+  parts:
+    - {name: eth, model: w5500, bus: spi2, cs: GPIO10, set: {link: 0}}
+services:
+  mqtt: {}
+firmware: ../.pio/build/esp32c3_w5500_sim/firmware.elf
+timeout: 45s
+steps:
+  - expect: {uart: 'net: no (Ethernet link|address) after 15000 ms', within: 17s}
+  - set: {eth: {link: 1}}
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 8s}
+  - expect: {uart: 'MQTT connected', within: 4s, new: false}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^1$'}, within: 3s, new: false}
+  - fault: {eth: unplugged}
+  - expect: {uart: 'the W5500 does not answer or lost its power', within: 2s}
+  - expect: {uart: 'net: up', absent: true, within: 3s}
+  - fault: {eth: none}
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 10s}
+  - expect: {uart: 'MQTT connected', within: 15s}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^[0-9]+$'}, within: 3s}

@@ -19,11 +19,11 @@ static void show(const Bme280::Measurement& m) {
   oled.clear();
   if (page == 0) { oled.set_text_size(2); oled.printf("%.1f C\n%.0f %%", m.temperature_c, m.humidity_pct); }
   else           { oled.set_text_size(1); oled.printf("Pressure: %.1f hPa", hpa); }
-  oled.display();
+  if (!oled.display()) vr::log::warn("SSD1306 does not answer");
 }
 
 VR_APP() {
-  if (!vr::begin(oled, env)) vr::log::fatal("drivers missing");
+  if (!vr::begin(oled, env)) vr::log::error("a part is missing");   // it is set up again when it answers
 
   // Interrupt: the handler only sets a flag; the work happens in the loop.
   btn.on_falling([] { pressed = true; });

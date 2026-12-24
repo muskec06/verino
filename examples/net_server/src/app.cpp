@@ -75,13 +75,19 @@ void serve(vr::net::Tcp& c) {
 VR_APP() {
   led.begin();
 #if VR_NET_W5500
-  if (vr::net::begin(vr::net::W5500{spi, kEthCs}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  while (vr::net::begin(vr::net::W5500{spi, kEthCs}) == vr::Err::Invalid) {   // a missing network cable only takes longer
+    vr::log::error("NET no W5500, trying again");
+    vr::delay_ms(2000);
+  }
 #else
-  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) != vr::Err::Ok) vr::log::fatal("NET no network");
+  if (vr::net::begin({VR_WIFI_SSID, VR_WIFI_PASSWORD}) == vr::Err::Invalid) vr::log::fatal("NET no Wi-Fi name");   // a slow router only takes longer
 #endif
-  if (web.begin(80) != vr::Err::Ok) vr::log::fatal("NET cannot listen");
-  vr::log::info("NET listening on %s:80", vr::net::ip());
+  bool listening = false;
   for (;;) {
+    if (!listening && vr::net::up() && web.begin(80) == vr::Err::Ok) {
+      listening = true;
+      vr::log::info("NET listening on %s:80", vr::net::ip());
+    }
     vr::net::Tcp c;
     if (web.accept(c, 50) == vr::Err::Ok) serve(c);
   }

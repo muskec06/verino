@@ -69,9 +69,10 @@ struct W5500 {
   uint32_t hz = mhz(10);
 };
 
-// Resets the W5500, waits for the Ethernet link and runs DHCP, all within timeout_ms. Err::Ok when up;
-// Err::Invalid when no W5500 answers on the bus; Err::Timeout without link or DHCP answer; Err::Busy when
-// already started. Logs one line with the address and the link (ethernet (w5500)). No background task:
+// Resets the W5500, waits for the Ethernet link and runs DHCP, all within timeout_ms. Err::Ok when up; Err::Invalid
+// when no W5500 answers on the bus (call it again later); Err::Timeout without link or DHCP answer: it goes on trying,
+// up() tells when the address is there; Err::Busy when already started. A W5500 that lost its power or its wires is set
+// up again when it answers. Logs one line with the address and the link (ethernet (w5500)). STM32: no background task,
 // the link is checked whenever a vr::net function runs (call up() in the main loop to get on_change), and
 // the DHCP lease is renewed there too. ESP32: ESP-IDF's driver in polling mode (no INTn pin needed) and
 // its network task; on_change comes from there.

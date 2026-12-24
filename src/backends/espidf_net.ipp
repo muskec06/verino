@@ -20,6 +20,7 @@
 #include "esp_mac.h"
 #include "esp_eth_mac_w5500.h"
 #include "esp_eth_phy_w5500.h"
+#include "esp_timer.h"
 #endif
 #if !defined(CONFIG_ETH_USE_OPENETH)
 #include "esp_wifi.h"
@@ -47,6 +48,7 @@ inline void set_up(bool up) {
 inline void on_got_ip(void*, esp_event_base_t, int32_t, void* data) {
   auto* e = static_cast<ip_event_got_ip_t*>(data);
   esp_ip4addr_ntoa(&e->ip_info.ip, g_ip, sizeof(g_ip));
+  if (!g_up) log::info("net: up %s on %s", g_ip, g_link);
   set_up(true);
   xEventGroupSetBits(g_events, kGotIp);
 }
@@ -76,6 +78,35 @@ inline Err start_eth(esp_netif_t* netif, esp_eth_handle_t h) {
 #if VR_NET_W5500_ESP
 // ESP-IDF's W5500 driver (component espressif/w5500): the chip as an Ethernet MAC (MACRAW), polled every
 // 10 ms so no INTn pin is needed. The SPI bus is the one vr::Spi set up; the driver adds its own device.
+//
+// The driver sets the chip up once. One that lost its power (its cable) has lost its settings: twice a second one of them is
+// read back, and a chip that answers again is set up and started like the first time; DHCP and "got IP" follow.
+inline esp_eth_handle_t g_w5500 = nullptr;
+inline esp_eth_mac_t* g_w5500_mac = nullptr;
+inline bool g_w5500_lost = false;
+
+inline uint8_t w5500_reg(uint32_t offset, uint32_t block) {   // the driver's own address form: offset, then the block-select bits
+  uint32_t v = 0;
+  return g_w5500_mac->read_phy_reg(g_w5500_mac, 0, offset << 16 | block << 3, &v) == ESP_OK ? uint8_t(v) : 0xFF;
+}
+
+inline void watch_w5500(void*) {
+  constexpr uint8_t kRxKb = 16;   // Sn_RXBUF_SIZE of socket 0 as the driver sets it, 2 after a reset, FFh with nobody on the bus
+  if (!g_w5500_lost) {
+    if (w5500_reg(0x001E, 1) == kRxKb || w5500_reg(0x001E, 1) == kRxKb) return;   // twice: one disturbed read is no loss
+    g_w5500_lost = true;
+    log::error("net: the W5500 does not answer or lost its power");
+    on_link_down();
+  }
+  if (w5500_reg(0x0039, 0) != 0x04) return;   // VERSIONR
+  uint8_t addr[6];
+  esp_eth_ioctl(g_w5500, ETH_CMD_G_MAC_ADDR, addr);
+  esp_eth_stop(g_w5500);
+  if (g_w5500_mac->init(g_w5500_mac) != ESP_OK) return;
+  esp_eth_ioctl(g_w5500, ETH_CMD_S_MAC_ADDR, addr);
+  if (esp_eth_start(g_w5500) == ESP_OK) g_w5500_lost = false;
+}
+
 inline Err start_w5500(const W5500& eth) {
   esp_netif_config_t cfg = ESP_NETIF_DEFAULT_ETH();
   esp_netif_t* netif = esp_netif_new(&cfg);
@@ -96,12 +127,24 @@ inline Err start_w5500(const W5500& eth) {
   esp_eth_config_t eth_cfg = ETH_DEFAULT_CONFIG(mac, phy);
   if (!mac || !phy || esp_eth_driver_install(&eth_cfg, &h) != ESP_OK) {
     log::error("net: no W5500 on SPI%u (CS GPIO%u)", unsigned(eth.spi.bus().port), unsigned(eth.cs));
+    if (phy) phy->del(phy);
+    if (mac) mac->del(mac);
+    esp_netif_destroy(netif);
+    g_started = false;   // begin() can be called again
     return Err::Invalid;
   }
   uint8_t addr[6];   // the W5500 has no MAC of its own
   esp_read_mac(addr, ESP_MAC_ETH);
   esp_eth_ioctl(h, ETH_CMD_S_MAC_ADDR, addr);
-  return start_eth(netif, h);
+  if (Err e = start_eth(netif, h); e != Err::Ok) return e;
+  g_w5500 = h, g_w5500_mac = mac;
+  esp_timer_create_args_t watch = {};
+  watch.callback = watch_w5500;
+  watch.name = "w5500";
+  watch.skip_unhandled_events = true;
+  esp_timer_handle_t timer = nullptr;
+  if (esp_timer_create(&watch, &timer) == ESP_OK) esp_timer_start_periodic(timer, 500000);
+  return Err::Ok;
 }
 #endif
 
@@ -133,6 +176,7 @@ inline void on_wifi(void*, esp_event_base_t, int32_t id, void*) {
 Err start_link(const Wifi& wifi) {
   if (!wifi.ssid || !wifi.ssid[0]) {
     log::error("net: no Wi-Fi SSID (pass it from the environment at build time)");
+    g_started = false;
     return Err::Invalid;
   }
   esp_err_t e = nvs_flash_init();   // the Wi-Fi driver keeps calibration data in NVS
@@ -171,7 +215,6 @@ inline Err begin_with(const char* link, uint32_t timeout_ms, Start start) {
     log::error("net: no address after %u ms on %s (still trying)", unsigned(timeout_ms), g_link);
     return Err::Timeout;
   }
-  log::info("net: up %s on %s", g_ip, g_link);
   return Err::Ok;
 }
 }  // namespace detail_esp
