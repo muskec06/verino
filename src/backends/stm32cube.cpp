@@ -503,7 +503,8 @@ bool g_adc_streaming = false;   // an AnalogStream owns ADC1: one-shot conversio
 
 #if defined(VR_STM32_G0_LIKE)
 // G0 and C0 ADC (RM0444 chapter 15): PCLK / 2, 160.5-cycle sampling (5 us at 32 MHz, 6.7 us at 24 MHz; VREFINT needs 4 us), the
-// channel selected for one conversion and taken out again; calibrated once after the first enable.
+// channel selected for one conversion and taken out again; calibrated once after the first enable. The sequencer takes one bit
+// a channel (ADC_SCAN_SEQ_FIXED): its other mode has 4 bits a rank and cannot reach IN15 and above (G0: PB11, PB12, PC4, PC5; C0: PB0 to PB2).
 bool adc_init() {
   if (g_adc_ready) return true;
   __HAL_RCC_ADC_CLK_ENABLE();
@@ -511,7 +512,7 @@ bool adc_init() {
   g_adc.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV2;
   g_adc.Init.Resolution = ADC_RESOLUTION_12B;
   g_adc.Init.DataAlign = ADC_DATAALIGN_RIGHT;
-  g_adc.Init.ScanConvMode = ADC_SCAN_DISABLE;
+  g_adc.Init.ScanConvMode = ADC_SCAN_SEQ_FIXED;
   g_adc.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
   g_adc.Init.LowPowerAutoWait = DISABLE;
   g_adc.Init.LowPowerAutoPowerOff = DISABLE;
@@ -548,7 +549,7 @@ std::optional<uint16_t> adc_convert(uint32_t channel) {
   if (g_adc_streaming) return std::nullopt;
   ADC_ChannelConfTypeDef c{};
   c.Channel = channel;
-  c.Rank = ADC_REGULAR_RANK_1;
+  c.Rank = ADC_RANK_CHANNEL_NUMBER;
   c.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
   if (HAL_ADC_ConfigChannel(&g_adc, &c) != HAL_OK) return std::nullopt;
   std::optional<uint16_t> v;
@@ -1452,7 +1453,7 @@ Err AnalogStream::begin() {
   ADC_ChannelConfTypeDef cc{};
   cc.Channel = adc_channel(in->slot);
 #if defined(VR_STM32_G0_LIKE)
-  cc.Rank = ADC_REGULAR_RANK_1;
+  cc.Rank = ADC_RANK_CHANNEL_NUMBER;
   cc.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
   if (HAL_ADC_ConfigChannel(&g_adc, &cc) != HAL_OK) return Err::Invalid;
   ADC1->SMPR = (ADC1->SMPR & ~ADC_SMPR_SMP1) | code;   // the ADC is disabled here: the common time takes effect at once

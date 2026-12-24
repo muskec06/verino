@@ -1,4 +1,4 @@
-# Analog example on an ESP32 (QEMU, Simora's SENS model: 11 dB range 0..3900 mV, no eFuse calibration; PWM measured on the pins).
+# Analog example on an ESP32 (QEMU, Simora's SENS model: a calibrated chip with a Vref of 1100 mV, so 142 mV near 0 V and 3134 mV at the end of the 12 dB range; PWM measured on the pins).
 # Build first: pio run -e esp32dev. The pot wiper on GPIO34 moves; the log shows the raw value, the millivolts and the LED duty.
 board:
   name: esp32-analog
@@ -8,12 +8,12 @@ firmware: ../.pio/build/esp32dev/firmware.elf
 timeout: 8s
 steps:
   - analog: {GPIO34: 1.65}
-  - expect: {uart: 'pot: 1732 / 4095  1311 mV  led 422 per mille', within: 3s}   # 1.65 V of 3.9 V; read_mv() assumes 3.1 V
-  - expect: {pwm: {pin: GPIO2, duty: [41.7, 42.7], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
-  - expect: {pwm: {pin: GPIO18, duty: [6.8, 7.4], hz: [49.5, 50.5]}, within: 500ms}  # servo: 1.42 ms of 20 ms (REF_TICK timer)
+  - expect: {uart: 'pot: 1872 / 4095  1650 mV  led 457 per mille', within: 3s}   # (1650 - 142) / 0.8056 mV
+  - expect: {pwm: {pin: GPIO2, duty: [45.2, 46.2], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
+  - expect: {pwm: {pin: GPIO18, duty: [7.0, 7.6], hz: [49.5, 50.5]}, within: 500ms}  # servo: 1.46 ms of 20 ms (REF_TICK timer)
   - at: 4s
     analog: {GPIO34: 3.3}
-  - expect: {uart: 'pot: 3465 / 4095  2623 mV  led 846 per mille', within: 1s}
+  - expect: {uart: 'pot: 4095 / 4095  3134 mV  led 1000 per mille', within: 1s}
   - at: 6s
     analog: {GPIO34: 0}
-  - expect: {uart: 'pot: 0 / 4095  0 mV  led 0 per mille', within: 1s}
+  - expect: {uart: 'pot: 0 / 4095  142 mV  led 0 per mille', within: 1s}

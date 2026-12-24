@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- Fix: `vr::AnalogIn` and `vr::AnalogStream` on the STM32G0 and C0 read inputs IN15 and above (G071: PB11, PB12, PC4, PC5; C071: PB0 to PB2). The ADC's sequencer had a mode with 4 bits a rank, so PB12 read PA0.
 - `examples/analog` runs on the Nucleo-F767ZI in Simora (the F7 has the ADC of the F4), with a scenario and its twin.
 - Core: `vr::High`/`vr::Low`, `I2cDevice::write_read`, and a compile-time message for `!err` on `vr::Err` (change note 0020).
 
