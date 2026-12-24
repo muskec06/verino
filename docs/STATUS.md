@@ -33,8 +33,8 @@
 - STM32F767 stand-alone (0014): Nucleo-F767ZI clock tree (216 MHz), 8 UARTs, USART3 console; I2C, SPI and
   W5500 MQTT pass in Simora.
 - STM32G474 stand-alone (0023): Nucleo-G474RE at 170 MHz on the L4 paths with DMAMUX; I2C, SPI, UART, ADC, timers,
-  settings, watchdog and W5500 pass in Simora; no vr::sleep and no CAN (FDCAN) yet.
-- STM32C071 stand-alone (0024): Nucleo-C071RB at 48 MHz on the G0 paths; the same set passes in Simora; no vr::sleep.
+  settings, watchdog and W5500 pass in Simora; no CAN (FDCAN) yet.
+- STM32C071 stand-alone (0024): Nucleo-C071RB at 48 MHz on the G0 paths; the same set passes in Simora.
 - Pin solver for STM32 stand-alone boards (0013: AF tables, timer order, EXTI, F1 remaps, DAC, console pins,
   `may_be_joined`, `shared`, `morpho`); board files in `chipdata/boards/`, each naming its source.
 - Arduino layer (0016, 0017): `setup()`/`loop()` sketches, `analogRead`, overridable `Print`, fixed-size `String`;

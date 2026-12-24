@@ -1,4 +1,4 @@
-// vr::Settings on STM32F4, F1, G0 and L4 (plan C-16b, C-39), included by verino_settings.h only. Apache-2.0.
+// vr::Settings on STM32F4, F7, F1, G0 and L4 (plan C-16b, C-39), included by verino_settings.h only. Apache-2.0.
 //
 // A log-structured store in two areas at the end of flash: the last two sectors on F4 (F401/F411/F446:
 // 2 x 128 KB), two groups of pages on F1, G0 and L4 (2 x 8 KB: 8 pages of 1 KB or 4 pages of 2 KB).
@@ -6,6 +6,8 @@
 // sector is full, the live records are copied to the other sector, whose header is written last, then the old
 // one is erased. Power loss: a record carries a checksum and is ignored when torn; a sector without its
 // header (a copy that did not finish) is never active, so the old sector still holds every value.
+//
+// F7: as the F4, with the last two sectors of 256 KB (F767: 2 to 4 s to erase one, and only when it is full).
 //
 //   sector: [magic "VRS1"][sequence] records...
 //   record: [tag 0x5A | kind | ns len | key len | data len][checksum] ns key data, padded to 4 bytes
@@ -31,14 +33,14 @@
 
 #if defined(VR_BACKEND_NRF52)
 constexpr unsigned kAlignBytes = 4;
-#elif defined(VR_STM32_SERIES_F4)
+#elif defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_F1)
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_C0) || defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
 constexpr unsigned kAlignBytes = 8;
 #else
-#error "vr::Settings on STM32 covers the F4, F1, G0, C0, G4 and L4 series; other series need their flash layout"
+#error "vr::Settings on STM32 covers the F4, F7, F1, G0, C0, G4 and L4 series; other series need their flash layout"
 #endif
 #if !defined(VR_STM32_SERIES_F4) && (!defined(VR_FLASH_SIZE) || VR_FLASH_SIZE == 0)
 #error "vr::Settings needs the board's flash size (VR_FLASH_SIZE from tools/verino_pre.py; board upload.maximum_size)"
@@ -82,6 +84,13 @@ inline Sector sector_at_end(unsigned from_end) {
     size = k < 4 ? 0x4000 : k == 4 ? 0x10000 : 0x20000;
   }
   return {base, size, i};
+}
+#elif defined(VR_STM32_SERIES_F7)
+// F7 with one bank (RM0410, RM0385: 4 x 32 KB, 128 KB, then 256 KB; RM0431, 512 KB parts: half of each). nDBANK = 1, as delivered.
+inline Sector sector_at_end(unsigned from_end) {
+  constexpr uint32_t small = VR_FLASH_SIZE <= 0x80000 ? 0x4000 : 0x8000, big = small * 8;
+  const unsigned i = 4 + (VR_FLASH_SIZE - big) / big - from_end;   // sectors 0 to 4 are as large as one big one
+  return {FLASH_BASE + big * (i - 4), big, i};
 }
 #else
 // F1, G0, L4: two areas of kArea bytes each, the last one ends with the flash the linker script gives the
@@ -204,10 +213,16 @@ struct Store {
     return word_at(at) == w;
   }
 #else
+  // F7: the data cache, if the application turned it on, still holds the old bytes.
+  static void drop_cache([[maybe_unused]] uint32_t at, [[maybe_unused]] uint32_t n) {
+#if defined(VR_STM32_SERIES_F7)
+    if (SCB->CCR & SCB_CCR_DC_Msk) SCB_InvalidateDCache_by_Addr(reinterpret_cast<uint32_t*>(at & ~31u), int32_t(n + (at & 31u)));
+#endif
+  }
   static bool erase(const Sector& s) {
     FLASH_EraseInitTypeDef e = {};
     uint32_t bad = 0;
-#if defined(VR_STM32_SERIES_F4)
+#if defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
     e.TypeErase = FLASH_TYPEERASE_SECTORS;
     e.Sector = s.index;
     e.NbSectors = 1;
@@ -230,6 +245,7 @@ struct Store {
     HAL_FLASH_Unlock();
     bool ok = HAL_FLASHEx_Erase(&e, &bad) == HAL_OK;
     HAL_FLASH_Lock();
+    drop_cache(s.base, s.size);
     if (!ok) log::error("settings: erasing flash at 0x%08x failed", unsigned(s.base));
     return ok;
   }
@@ -237,7 +253,7 @@ struct Store {
   static bool program_unit(uint32_t at, const uint8_t* p) {
     HAL_FLASH_Unlock();
     bool ok;
-#if defined(VR_STM32_SERIES_F4)
+#if defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
     uint32_t w;
     memcpy(&w, p, 4);
     ok = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, at, w) == HAL_OK;
@@ -252,6 +268,7 @@ struct Store {
     ok = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, at, d) == HAL_OK;
 #endif
     HAL_FLASH_Lock();
+    drop_cache(at, kAlign);
     return ok;
   }
 #endif
