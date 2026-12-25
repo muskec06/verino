@@ -1,5 +1,4 @@
-# Simora scenario for the simulation build (pio run -e esp32c6_sim). The runner's broker sits at
-# mqtt://10.0.2.100 inside the guest (services.mqtt).
+# The ESP32-C6's own Wi-Fi joins esp-emulator's access point (WPA3) and reaches the scenario's broker at 10.0.2.100. Build first: pio run -e esp32c6_sim
 board:
   name: esp32c6-net-mqtt
   engine: esp-emu

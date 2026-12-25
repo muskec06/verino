@@ -1,0 +1,23 @@
+# The BLE example's own build on an ESP32-S3 (esp-emulator): the firmware's controller calls go to Simora's BLE model, which also plays a phone (connect,
+# discover the Nordic UART Service, subscribe, write, read notifications).
+# Build first: pio run -e esp32s3_radio
+board:
+  name: esp32s3-ble-uart
+  engine: esp-emu
+  machine: esp32s3
+services:
+  ble: {}
+firmware: ../.pio/build/esp32s3_radio/firmware.elf
+timeout: 12s
+steps:
+  - expect: {ble: {advertising: '^verino-ble$'}, within: 6s}
+  - ble: connect
+  - expect: {ble: {ready: true}, within: 2s}
+  - expect: {uart: 'BLE phone connected', within: 1s, new: false}
+  - send: {ble: {data: "hello device\n"}}
+  - expect: {uart: 'BLE got hello device', within: 1s}
+  - expect: {ble: {notify: '^echo: hello device\n$', char: 6e400003-b5a3-f393-e0a9-e50e24dcca9e}, within: 1s, new: false}   # with the line above
+  - expect: {ble: {notify: '^tick \d+\n$'}, within: 3s}
+  - ble: disconnect
+  - expect: {ble: {advertising: '^verino-ble$'}, within: 1s}   # advertising again for the next phone
+  - expect: {uart: 'BLE phone gone', within: 1s, new: false}     # logged once, in the same slice

@@ -1,6 +1,4 @@
-# Negative twin: expects phone 2 to get in while phone 1 is connected; must fail at step 5.
-# Two phones, one at a time (Verino D-055: vr::ble is one serial line). While phone 1 is connected the device
-# does not advertise, so phone 2 is turned away; when phone 1 leaves, phone 2 connects and talks.
+# The BLE example's own build on an ESP32-C5 (esp-emulator): the firmware's controller calls go to Simora's BLE model, which also plays two phones, one after the other.
 # Build first: pio run -e esp32c5
 board:
   name: esp32c5-ble-two-phones

@@ -1,0 +1,17 @@
+# The ESP32's own Wi-Fi joins esp-emulator's access point (WPA3) and reaches the scenario's broker at 10.0.2.100. Build first: pio run -e esp32_wifi
+board:
+  name: esp32-net-mqtt
+  engine: esp-emu
+  machine: esp32
+  network: user
+services:
+  mqtt: {}
+firmware: ../.pio/build/esp32_wifi/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'net: up 10\.0\.2\.2 on wifi', within: 6s}
+  - expect: {mqtt: {topic: verino/demo/status, payload: '^online$'}, within: 3s, new: false}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^1$'}, within: 3s, new: false}
+  - send: {mqtt: {topic: verino/demo/cmd, payload: led on}}
+  - expect: {uart: 'MQTT cmd led off', within: 1s}   # wrong on purpose: must fail
+  - expect: {mqtt: {topic: 'verino/demo/#', payload: '^3$'}, within: 5s}

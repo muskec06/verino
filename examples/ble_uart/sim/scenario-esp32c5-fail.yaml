@@ -1,7 +1,6 @@
-# Negative twin: expects a different echo; must fail at step 7.
-# Simora S2-13 / Verino D-055: the BLE example on a simulated ESP32. QEMU has no radio: the simulation build
-# runs NimBLE over UART1 to Simora's BLE controller model, which also plays a phone (connect, discover the
-# Nordic UART Service, subscribe, write, read notifications). Build first: pio run -e esp32dev_sim
+# The BLE example's own build on an ESP32-C5 (esp-emulator): the firmware's controller calls go to Simora's BLE model, which also plays a phone (connect,
+# discover the Nordic UART Service, subscribe, write, read notifications).
+# Build first: pio run -e esp32c5
 board:
   name: esp32c5-ble-uart
   engine: esp-emu
