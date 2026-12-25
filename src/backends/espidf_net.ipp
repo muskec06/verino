@@ -272,12 +272,12 @@ inline Err begin_with(const char* link, uint32_t timeout_ms, Start start) {
 }  // namespace detail_esp
 
 inline Err begin(const Wifi& wifi, uint32_t timeout_ms) {
-#ifndef CONFIG_ETH_USE_OPENETH
   if (detail_esp::g_started && detail_esp::g_link == detail_esp::kLinkName) {
+#ifndef CONFIG_ETH_USE_OPENETH   // the simulator's Ethernet has no name or password: only wait
     if (Err e = detail_esp::join(wifi); e != Err::Ok) return e;
+#endif
     return detail_esp::wait_ip(timeout_ms);
   }
-#endif
   return detail_esp::begin_with(detail_esp::kLinkName, timeout_ms, [&] { return detail_esp::start_link(wifi); });
 }
 #if VR_NET_W5500_ESP
