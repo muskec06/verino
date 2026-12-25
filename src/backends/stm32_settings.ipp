@@ -3,9 +3,8 @@
 // A log-structured store in two areas at the end of flash: the last two sectors on F4 (F401/F411/F446:
 // 2 x 128 KB), two groups of pages on F1, G0 and L4 (2 x 8 KB: 8 pages of 1 KB or 4 pages of 2 KB).
 // Every set() appends a record; the last record of a key wins; erase() appends a tombstone. When the active
-// sector is full, the live records are copied to the other sector, whose header is written last, then the old
-// one is erased. Power loss: a record carries a checksum and is ignored when torn; a sector without its
-// header (a copy that did not finish) is never active, so the old sector still holds every value.
+// sector is full, the other sector is erased and gets the live records, its header last. Power loss: a record carries a
+// checksum and is ignored when torn; a sector without its header (a copy that did not finish) is never active, so the old sector still holds every value.
 //
 // F7: as the F4, with the last two sectors of 256 KB (F767: 2 to 4 s to erase one, and only when it is full).
 //
@@ -534,12 +533,10 @@ struct Store {
       p += latest[k].size();
     }
     if (!program_header(to->base, seq + 1)) return Err::Busy;
-    Sector* old = active;
-    active = to;
+    active = to;   // the other one keeps its old records until its turn: a lower sequence number loses, and a second erase would halve its life
     ++seq;
     free_at = p;
     dirty = false;
-    erase(*old);   // not needed for correctness: a lower sequence number loses
     return Err::Ok;
   }
 };
