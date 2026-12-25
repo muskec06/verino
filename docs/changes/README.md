@@ -35,3 +35,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0029](0029-counters-esp32c3.md) | vr::Counter and vr::Encoder on the ESP32-C3 | applied-pending-review | 0.4 |
 | [0030](0030-w5500-comes-back.md) | A W5500 that lost its cable, wires or power comes back | applied-pending-review | 0.4 |
 | [0031](0031-i2c-stuck-bus.md) | vr::I2c frees a stuck bus | applied-pending-review | 0.4 |
+| [0032](0032-espressif32-9.md) | ESP32 on espressif32 9.0.0 (ESP-IDF 6.1.1) | applied-pending-review | 0.4 |

@@ -10,7 +10,7 @@ python tools/update_caps.py --idf ~/.platformio/packages/framework-espidf --chec
 
 | Family | Source | Licence |
 |---|---|---|
-| ESP32 (all chips in `chipdata/espressif/`) | ESP-IDF 6.1.0 `components/soc/<chip>/include/soc/soc_caps.h`; PCNT and gptimer counts from `esp_hal_pcnt/.../pcnt_ll.h` and `esp_hal_timg/.../timg_ll.h` (they left `soc_caps.h` in IDF 6); the ADC2 / Wi-Fi conflict from `chipdata/espressif/<chip>.yaml` | Apache-2.0 |
+| ESP32 (all chips in `chipdata/espressif/`) | ESP-IDF 6.1.1 `components/soc/<chip>/include/soc/soc_caps.h`; PCNT and gptimer counts from `esp_hal_pcnt/.../pcnt_ll.h` and `esp_hal_timg/.../timg_ll.h` (they left `soc_caps.h` in IDF 6); the ADC2 / Wi-Fi conflict from `chipdata/espressif/<chip>.yaml` | Apache-2.0 |
 | STM32 | embassy-rs/stm32-data-generated, commit in `chipdata/stm32/UPSTREAM_COMMIT`: peripherals and timer register blocks | Apache-2.0 or MIT |
 
 Same schema for both families: `adc {units, channels, bits, wifi_conflict_units}`, `dac {channels}`,
