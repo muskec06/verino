@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- ESP32 family: any number of I2C parts on one bus (the ninth address got `Err::Invalid`) and any number of SPI clock and mode settings (the fifth, on the
+  ESP32 the fourth, got `Err::Invalid`).
 - `vr::net::unix_time()` and `time()` on STM32, nRF52840 and i.MX RT no longer fall back by 49.7 days when that time has passed since the last
   synchronisation; a DHCP lease of more than 40 days is renewed after 20 (W5500 on STM32).
 - `vr::I2c` on stand-alone STM32, nRF52840 and i.MX RT frees a bus on which a part holds SDA low (nine clocks and a STOP) and repeats the transfer (docs/changes/0031).

@@ -3,6 +3,8 @@
 #if defined(ESP_PLATFORM)
 #include "verino.h"
 #include <stdio.h>
+#include <atomic>
+#include <new>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
@@ -42,28 +44,30 @@ Err map(esp_err_t e) {
 }
 int pin_or_none(PinId p) { return p == kNoPin ? -1 : int(p); }
 
-// I2C: one master bus per port, devices added on first use.
+// I2C: one master bus per port, a device handle per address, added on first use. A list, not a table of fixed size: a bus has room
+// for 112 parts. Handles stay (another task may be using one), and two tasks can add at the same time.
+struct I2cDev { uint8_t addr; i2c_master_dev_handle_t h; I2cDev* next; };
 struct I2cPort {
   i2c_master_bus_handle_t bus = nullptr;
   uint32_t hz = 400000;
-  struct Dev { uint8_t addr; i2c_master_dev_handle_t h; } dev[8] = {};
-  uint8_t ndev = 0;
+  std::atomic<I2cDev*> devs{nullptr};
 };
 I2cPort g_i2c[SOC_I2C_NUM];
 
 i2c_master_dev_handle_t i2c_dev(uint8_t port, uint8_t addr) {
   if (port >= SOC_I2C_NUM || !g_i2c[port].bus) return nullptr;
   I2cPort& p = g_i2c[port];
-  for (uint8_t i = 0; i < p.ndev; ++i) if (p.dev[i].addr == addr) return p.dev[i].h;
-  if (p.ndev == 8) return nullptr;
+  for (I2cDev* d = p.devs.load(std::memory_order_acquire); d; d = d->next) if (d->addr == addr) return d->h;
   i2c_device_config_t c{};
   c.dev_addr_length = I2C_ADDR_BIT_LEN_7;
   c.device_address = addr;
   c.scl_speed_hz = p.hz;
-  i2c_master_dev_handle_t h;
-  if (i2c_master_bus_add_device(p.bus, &c, &h) != ESP_OK) return nullptr;
-  p.dev[p.ndev++] = {addr, h};
-  return h;
+  auto* d = new (std::nothrow) I2cDev{addr, nullptr, nullptr};
+  if (!d) return nullptr;
+  if (i2c_master_bus_add_device(p.bus, &c, &d->h) != ESP_OK) { delete d; return nullptr; }
+  d->next = p.devs.load(std::memory_order_relaxed);
+  while (!p.devs.compare_exchange_weak(d->next, d, std::memory_order_release, std::memory_order_relaxed)) {}
+  return d->h;
 }
 
 // SPI: CS is a plain GPIO, so one device handle per (clock, mode) is enough.
@@ -71,24 +75,42 @@ struct SpiPort {
   bool ready = false;
   detail::BusLock lock;  // CS is a GPIO and a cycle is up to two transactions: tasks take turns
   struct Dev { uint32_t hz; uint8_t mode; spi_device_handle_t h; } dev[4] = {};   // {}: constant init, so an unused g_spi is dropped
-  uint8_t ndev = 0;
+  uint8_t ndev = 0, oldest = 0;
   uint64_t cs_ready = 0;
 };
 SpiPort g_spi[SOC_SPI_PERIPH_NUM + 1];
 
+// Call it with the port's lock: when there is no room (ESP-IDF's driver takes 3 devices on SPI3 and on the ESP32,
+// 6 elsewhere) the oldest handle goes.
 spi_device_handle_t spi_dev(uint8_t port, uint32_t hz, uint8_t mode) {
   SpiPort& p = g_spi[port];
   for (uint8_t i = 0; i < p.ndev; ++i)
     if (p.dev[i].hz == hz && p.dev[i].mode == mode) return p.dev[i].h;
-  if (p.ndev == 4) return nullptr;
   spi_device_interface_config_t c{};
   c.clock_speed_hz = int(hz);
   c.mode = mode;
   c.spics_io_num = -1;
   c.queue_size = 1;
-  spi_device_handle_t h;
-  if (spi_bus_add_device(spi_host_device_t(port - 1), &c, &h) != ESP_OK) return nullptr;
-  p.dev[p.ndev++] = {hz, mode, h};
+  spi_device_handle_t h = nullptr;
+#if CONFIG_IDF_TARGET_ESP32
+  constexpr uint8_t room = 3;
+#else
+  const uint8_t room = port == 3 ? 3 : 4;
+#endif
+  if (p.ndev < room && spi_bus_add_device(spi_host_device_t(port - 1), &c, &h) == ESP_OK) {
+    p.dev[p.ndev++] = {hz, mode, h};
+    return h;
+  }
+  if (!p.ndev) return nullptr;
+  if (p.oldest >= p.ndev) p.oldest = 0;
+  SpiPort::Dev& d = p.dev[p.oldest];
+  if (spi_bus_remove_device(d.h) != ESP_OK) return nullptr;
+  if (spi_bus_add_device(spi_host_device_t(port - 1), &c, &h) != ESP_OK) {   // a clock the chip cannot make: the place stays free
+    d = p.dev[--p.ndev];
+    return nullptr;
+  }
+  d = {hz, mode, h};
+  ++p.oldest;
   return h;
 }
 
@@ -677,8 +699,6 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   if (duplex && wn != rn) return Err::Invalid;
   SpiPort& p = g_spi[bus_.port];
   if (!p.ready) return Err::Invalid;
-  spi_device_handle_t h = spi_dev(bus_.port, hz, mode);
-  if (!h) return Err::Invalid;
   if (cs != kNoPin && !(p.cs_ready >> cs & 1)) {
     gpio_set_level(gpio_num_t(cs), 1);
     gpio_set_direction(gpio_num_t(cs), GPIO_MODE_OUTPUT);
@@ -688,6 +708,8 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   // timeout keeps the CS cycle of one task whole.
   detail::BusGuard guard(p.lock, kBusTimeoutMs);
   if (!guard.ok()) return Err::Busy;
+  spi_device_handle_t h = spi_dev(bus_.port, hz, mode);
+  if (!h) return Err::Invalid;
   Err e = Err::Ok;
   if (cs != kNoPin) gpio_set_level(gpio_num_t(cs), 0);
   spi_transaction_t t{};
