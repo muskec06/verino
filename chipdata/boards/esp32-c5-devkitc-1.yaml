@@ -1,0 +1,26 @@
+# Board data that the chip data (chipdata/espressif) cannot know.
+# Source: ESP32-C5-DevKitC-1 v1.2 user guide (Espressif), module ESP32-C5-WROOM-1-N8R8 (8 MB SPI flash, 8 MB PSRAM).
+board: esp32-c5-devkitc-1
+chip: esp32c5
+soc: ESP32-C5HR8         # PSRAM in the package and the module's flash share GPIO15..22 (chip data)
+module_reserved: {19: flash supply (VDD_SPI)}
+taken:
+  27: on-board RGB LED (WS2812), strapping
+  28: BOOT button, strapping
+  11: console U0TXD (USB-to-UART bridge)
+  12: console U0RXD (USB-to-UART bridge)
+  13: USB D-
+  14: USB D+
+prefer:          # SPI2 on its IO_MUX pins (full clock); other roles take other pins
+  spi_clk: 6
+  spi_mosi: 7
+  spi_miso: 2
+ports:            # bus ports tried in order (ESP-IDF numbering)
+  spi: [2]        # SPI2 (FSPI) is the only general-purpose SPI
+  uart: [1]
+header:           # user guide, "Header Block" J1 and J3, pin 1 first; without the pins that are not connected
+  J1: ["3V3", RST, 2, 3, 0, 1, 6, 7, 8, 9, 10, 26, 25, "5V", GND]
+  J3: [GND, "TX:11", "RX:12", 24, 23, 27, 4, 5, 28, GND, 14, 13, GND]
+onboard:          # user guide, "Description of Components"
+  - {pin: 27, part: ws2812, name: RGB LED}
+  - {pin: 28, part: button, active: low, name: BOOT}

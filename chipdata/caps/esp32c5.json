@@ -1,0 +1,38 @@
+{
+  "adc": {
+    "bits": 12,
+    "channels": [
+      6
+    ],
+    "units": 1,
+    "wifi_conflict_units": []
+  },
+  "chip": "esp32c5",
+  "counter": {
+    "units": 4
+  },
+  "dac": {
+    "channels": 0
+  },
+  "family": "esp32",
+  "i2c": {
+    "count": 1
+  },
+  "pwm": {
+    "any_pin": true,
+    "channels": 6,
+    "max_bits": 14,
+    "timers": 4
+  },
+  "schema": 1,
+  "spi": {
+    "count": 1
+  },
+  "timer": {
+    "units": 2
+  },
+  "uart": {
+    "count": 2
+  },
+  "wifi": true
+}

@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- ESP32-C5: pin data and the board ESP32-C5-DevKitC-1 for the pin solver, from the data sheet and ESP-IDF's headers. The chip needs PlatformIO's platform
+  `espressif32@9.0.0` or later (ESP-IDF 6.1.1); no library code had to change.
 - ESP32 family: any number of I2C parts on one bus (the ninth address got `Err::Invalid`) and any number of SPI clock and mode settings (the fifth, on the
   ESP32 the fourth, got `Err::Invalid`).
 - `vr::net::unix_time()` and `time()` on STM32, nRF52840 and i.MX RT no longer fall back by 49.7 days when that time has passed since the last
