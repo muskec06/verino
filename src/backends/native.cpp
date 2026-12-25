@@ -256,6 +256,7 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
 }
 
 Err I2c::begin() { return Err::Ok; }
+Err I2c::limit(uint32_t max_hz) { if (hz_ > max_hz) hz_ = max_hz; return Err::Ok; }
 Err AnalogIn::begin() {
   st().pins[pin_].analog = true;
   channel_ = 0;

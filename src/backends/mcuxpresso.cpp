@@ -731,6 +731,11 @@ Err on_free_bus(const I2cBus& bus, uint32_t hz, F transfer) {
 }
 }  // namespace
 
+Err I2c::limit(uint32_t max_hz) {
+  if (hz_ <= max_hz) return Err::Ok;
+  hz_ = max_hz;
+  return begin();   // sets the unit up again
+}
 Err I2c::begin() {
   if (bus_.port < 1 || bus_.port > 4) return Err::Invalid;
   if (Err e = i2c_pads(bus_); e != Err::Ok) return e;

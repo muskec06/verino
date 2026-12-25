@@ -131,8 +131,18 @@ static void test_shorted_bus_is_given_up() {
   TEST_ASSERT_EQUAL(9, b.clocks);
 }
 
+static void test_the_slowest_part_sets_the_speed() {
+  vr::I2c bus{{0, 1, 2}};
+  TEST_ASSERT_EQUAL(400000, bus.hz());
+  vr::I2cDevice slow{bus, 0x27}, fast{bus, 0x76};
+  TEST_ASSERT_TRUE(slow.limit(vr::khz(100)) == vr::Err::Ok);
+  TEST_ASSERT_TRUE(fast.limit(vr::mhz(1)) == vr::Err::Ok);   // never faster again
+  TEST_ASSERT_EQUAL(100000, bus.hz());
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_the_slowest_part_sets_the_speed);
   RUN_TEST(test_empty_bus_nacks);
   RUN_TEST(test_replay_in_order);
   RUN_TEST(test_mismatch_is_reported_with_line);

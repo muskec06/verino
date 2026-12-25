@@ -852,6 +852,11 @@ struct I2cLines {   // SDA and SCL as GPIOs, S0D1 (kDriveOd): the unit is off me
 };
 }  // namespace
 
+Err I2c::limit(uint32_t max_hz) {
+  if (hz_ <= max_hz) return Err::Ok;
+  hz_ = max_hz;
+  return begin();   // sets FREQUENCY
+}
 Err I2c::begin() {
   if (bus_.port > 1 || !pin_ok(bus_.sda) || !pin_ok(bus_.scl)) return Err::Invalid;
   if (Err e = claim(bus_.port, Use::I2c); e != Err::Ok) return e;

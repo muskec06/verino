@@ -502,6 +502,26 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
   HAL_NVIC_SetPriority(irq, 5, 0); HAL_NVIC_EnableIRQ(irq);
 }
 
+namespace {
+Err i2c_init(I2C_HandleTypeDef& h, uint32_t hz) {
+#if defined(VR_STM32_V2_IP)
+  h.Init.Timing = i2c_timing(hz);
+#else
+  h.Init.ClockSpeed = hz;
+  h.Init.DutyCycle = I2C_DUTYCYCLE_2;
+#endif
+  h.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  return map(HAL_I2C_Init(&h));
+}
+}  // namespace
+
+Err I2c::limit(uint32_t max_hz) {
+  if (hz_ <= max_hz) return Err::Ok;
+  hz_ = max_hz;
+  I2C_HandleTypeDef* h = i2c(bus_.port);
+  return h ? i2c_init(*h, hz_) : Err::Ok;   // not begun yet: begin() takes this speed
+}
+
 Err I2c::begin() {
   uint8_t n = bus_.port;
   if (n < 1 || n > 3 || !kI2c[n - 1]) return Err::Invalid;
@@ -511,14 +531,7 @@ Err I2c::begin() {
   if (!route(1, n, 0, bus_.sda, true) || !route(1, n, 1, bus_.scl, true)) return Err::Invalid;
   I2C_HandleTypeDef& h = g_i2c[n - 1];
   h.Instance = kI2c[n - 1];
-#if defined(VR_STM32_V2_IP)
-  h.Init.Timing = i2c_timing(hz_);
-#else
-  h.Init.ClockSpeed = hz_;
-  h.Init.DutyCycle = I2C_DUTYCYCLE_2;
-#endif
-  h.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
-  Err e = map(HAL_I2C_Init(&h));
+  Err e = i2c_init(h, hz_);
   if (e != Err::Ok) h.Instance = nullptr;
   return e;
 }

@@ -130,6 +130,13 @@ void Pin::attach(Callback cb, void* ctx, uint8_t edge) {
 #endif
 }
 
+Err I2c::limit(uint32_t max_hz) {
+  I2C_HandleTypeDef* h = i2c(bus_.port);
+#if defined(I2C_CR1_PE) && defined(I2C_CCR_CCR)
+  if (h) hz_ = h->Init.ClockSpeed;
+#endif
+  return h && hz_ <= max_hz ? Err::Ok : Err::Invalid;
+}
 Err I2c::begin() {                       // MX_I2Cx_Init() did the work
   if (!i2c(bus_.port)) return Err::Invalid;
   g_i2c_lock[bus_.port].create();

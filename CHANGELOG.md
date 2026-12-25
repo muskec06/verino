@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::I2c::limit(max_hz)`, also on `I2cDevice`: a driver tells the bus in `begin()` how fast its part may be clocked; the bus gets slower, never faster
+  (docs/changes/0033). `I2c::hz()` gives the speed.
 - ESP32-C5: pin data and the board ESP32-C5-DevKitC-1 for the pin solver, from the data sheet and ESP-IDF's headers. No library code had to change.
 - ESP32 family: PlatformIO's platform `espressif32@9.0.0` (ESP-IDF 6.1.1, GCC 15, Arduino-ESP32 4.0) in the template and the examples, for every chip
   (docs/changes/0032). Do not mix it with 8.0.0 in one project: delete `.pio` and `sdkconfig.<env>` when you move.

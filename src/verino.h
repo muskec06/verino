@@ -319,6 +319,10 @@ class I2c {
     return traced(addr, w, wn, r, rn, do_write_read(addr, w, wn, r, rn));
   }
   Err read(uint8_t addr, uint8_t* r, size_t rn) { return write_read(addr, nullptr, 0, r, rn); }
+  // A part that takes at most max_hz is on this bus: its driver says so in begin(). The bus only gets slower, for every part on it.
+  // CubeMX mode: the bus stays as CubeMX made it, Err::Invalid when that is faster or not known (I2C units with TIMINGR).
+  Err limit(uint32_t max_hz);
+  uint32_t hz() const { return hz_; }
  private:
   Err do_write(uint8_t addr, const uint8_t* data, size_t n);                              // per backend
   Err do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);   // per backend
@@ -343,6 +347,7 @@ class I2cDevice {
   Err write_read(const uint8_t* w, size_t wn, uint8_t* r, size_t rn) { return bus_.write_read(addr_, w, wn, r, rn); }
   Err read_reg(uint8_t reg, uint8_t* buf, size_t n) { return bus_.write_read(addr_, &reg, 1, buf, n); }
   Err read(uint8_t* buf, size_t n) { return bus_.read(addr_, buf, n); }   // no register address first
+  Err limit(uint32_t max_hz) { return bus_.limit(max_hz); }               // a driver's begin(): the fastest clock its part takes
  private:
   I2c& bus_;
   uint8_t addr_;

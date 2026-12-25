@@ -202,6 +202,22 @@ void attach_gpio(PinId id_, Pin::Callback cb, void* ctx, uint8_t edge) {
 }  // namespace
 void Pin::attach(Callback cb, void* ctx, uint8_t edge) { attach_gpio(id_, cb, ctx, edge); }
 
+// ESP-IDF keeps the speed per device: the ones that spoke already are made again, slower, at their next transfer.
+Err I2c::limit(uint32_t max_hz) {
+  if (hz_ <= max_hz) return Err::Ok;
+  hz_ = max_hz;
+  if (bus_.port >= SOC_I2C_NUM) return Err::Invalid;
+  I2cPort& p = g_i2c[bus_.port];
+  if (!p.bus) return Err::Ok;   // not begun yet: begin() takes this speed
+  p.hz = hz_;
+  for (I2cDev* d = p.devs.exchange(nullptr); d;) {
+    I2cDev* next = d->next;
+    i2c_master_bus_rm_device(d->h);
+    delete d;
+    d = next;
+  }
+  return Err::Ok;
+}
 Err I2c::begin() {
   if (bus_.port >= SOC_I2C_NUM) return Err::Invalid;
   I2cPort& p = g_i2c[bus_.port];
