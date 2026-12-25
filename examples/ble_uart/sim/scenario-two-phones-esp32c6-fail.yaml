@@ -1,0 +1,25 @@
+# Negative twin: expects phone 2 to get in while phone 1 is connected; must fail at step 5.
+# Two phones, one at a time (Verino D-055: vr::ble is one serial line). While phone 1 is connected the device
+# does not advertise, so phone 2 is turned away; when phone 1 leaves, phone 2 connects and talks.
+# Build first: pio run -e esp32c6
+board:
+  name: esp32c6-ble-two-phones
+  engine: esp-emu
+  machine: esp32c6
+services:
+  ble: {}
+firmware: ../.pio/build/esp32c6/firmware.elf
+timeout: 14s
+steps:
+  - expect: {ble: {advertising: '^verino-ble$'}, within: 6s}
+  - ble: connect                                   # phone 1
+  - expect: {ble: {ready: true}, within: 2s}
+  - ble: try_connect                               # phone 2 while phone 1 is connected
+  - expect: {ble: {ready: true}, within: 1s}       # wrong: the device is not advertising
+  - ble: disconnect                                # phone 1 leaves
+  - expect: {ble: {advertising: '^verino-ble$'}, within: 1s}
+  - ble: connect                                   # phone 2
+  - expect: {ble: {ready: true}, within: 2s}
+  - send: {ble: {data: "from phone 2\n"}}
+  - expect: {uart: 'BLE got from phone 2', within: 1s}
+  - expect: {ble: {notify: '^echo: from phone 2\n$'}, within: 1s, new: false}

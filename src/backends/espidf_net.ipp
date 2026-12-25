@@ -168,8 +168,32 @@ inline Err start_link(const Wifi&) {
 #else
 constexpr const char* kLinkName = "wifi";
 
-inline void on_wifi(void*, esp_event_base_t, int32_t id, void*) {
-  if (id == WIFI_EVENT_STA_DISCONNECTED) on_link_down();
+// Says once why the access point is not joined; again when the reason changes or after a link that worked.
+inline void say_reason(uint8_t reason) {
+  static uint8_t said;
+  if (g_up) said = 0;
+  if (reason == said) return;
+  said = reason;
+  const char* why = "the link was lost";
+  switch (reason) {
+    case WIFI_REASON_NO_AP_FOUND: why = "no access point with this name"; break;
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: why = "the access point's security does not match"; break;
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_MIC_FAILURE: why = "refused, is the password right?"; break;
+    case WIFI_REASON_BEACON_TIMEOUT: why = "the access point is gone"; break;
+    default: break;
+  }
+  log::warn("net: Wi-Fi: %s (reason %u), trying again", why, unsigned(reason));
+}
+
+inline void on_wifi(void*, esp_event_base_t, int32_t id, void* data) {
+  if (id == WIFI_EVENT_STA_DISCONNECTED) {
+    say_reason(static_cast<wifi_event_sta_disconnected_t*>(data)->reason);
+    on_link_down();
+  }
   if (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED) esp_wifi_connect();   // keeps retrying
 }
 

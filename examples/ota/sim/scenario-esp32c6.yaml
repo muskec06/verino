@@ -1,0 +1,21 @@
+# OTA example in the simulator: version 1 (ota_0) downloads version 2 from the scenario's HTTP server,
+# restarts into ota_1, and version 2 marks itself valid. Build first:
+#   pio run -e esp32c6_sim -e esp32c6_sim_v2
+board:
+  name: esp32c6-ota
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /fw.bin, file: ../.pio/build/esp32c6_sim_v2/firmware.bin, type: application/octet-stream}
+firmware: ../.pio/build/esp32c6_sim/firmware.elf
+timeout: 60s
+steps:
+  - expect: {uart: 'OTA version 1 running from ota_0', within: 5s}
+  - expect: {http: {method: GET, path: '^/fw\.bin$'}, within: 10s}
+  - expect: {uart: 'OTA downloaded in \d+ ms, restarting', within: 40s}
+  - expect: {uart: 'OTA version 2 running from ota_1', within: 10s}
+  - expect: {uart: 'OTA version 2 marked valid', within: 10s}
+  - expect: {uart: 'OTA version 2 up to date', within: 2s, new: false}

@@ -1,0 +1,18 @@
+# Simora scenario for the ESP32-C6 simulation build (pio run -e esp32c6_sim; esp-emulator esp32c6). The runner serves GET /hello at
+# 10.0.2.100:80 inside the guest (services.http); no server to start by hand.
+board:
+  name: esp32c6-net-http
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /hello, body: "hello from the host\n"}
+firmware: ../.pio/build/esp32c6_sim/firmware.elf
+timeout: 10s
+steps:
+  - expect: {uart: 'NET up 10\.0\.2\.2 via wifi', within: 6s}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 2s, new: false}
+  - expect: {uart: 'NET http 200 hello from the host', within: 2s, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 6s}   # the next request, 5 s later

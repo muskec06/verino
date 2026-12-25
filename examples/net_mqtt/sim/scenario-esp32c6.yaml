@@ -1,0 +1,18 @@
+# Simora scenario for the simulation build (pio run -e esp32c6_sim). The runner's broker sits at
+# mqtt://10.0.2.100 inside the guest (services.mqtt).
+board:
+  name: esp32c6-net-mqtt
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+services:
+  mqtt: {}
+firmware: ../.pio/build/esp32c6_sim/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'net: up 10\.0\.2\.2 on wifi', within: 6s}
+  - expect: {mqtt: {topic: verino/demo/status, payload: '^online$'}, within: 3s, new: false}
+  - expect: {mqtt: {topic: verino/demo/count, payload: '^1$'}, within: 3s, new: false}
+  - send: {mqtt: {topic: verino/demo/cmd, payload: led on}}
+  - expect: {uart: 'MQTT cmd led on', within: 1s}
+  - expect: {mqtt: {topic: 'verino/demo/#', payload: '^3$'}, within: 5s}

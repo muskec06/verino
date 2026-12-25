@@ -1,0 +1,27 @@
+# Live web dashboard on an ESP32-C6 (esp-emulator, Wi-Fi; the host reaches port 80 through hostfwd).
+# Build first: pio run -e esp32c6_sim. The page, the JSON API, then WebSocket: the state pushed on connect,
+# a command from the page switching the LED pin, the pot pushed when it moves, a bad command answered.
+board:
+  name: esp32c6-web-dashboard
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+  serve: [80]
+firmware: ../.pio/build/esp32c6_sim/firmware.elf
+timeout: 25s
+steps:
+  - analog: {GPIO3: 1.65}
+  - expect: {uart: 'WEB open http://10\.0\.2\.2/', within: 10s}
+  - request: {http: {port: 80, path: /, reply: '<title>Verino live</title>'}}
+  - request: {http: {port: 80, path: /, gzip: false, status: 406}}   # the page is gzip only: a plain client is told so
+  - request: {http: {port: 80, path: /api/status, reply: '^\{"mv":16[45]\d,"led":false,"up":\d+\}$'}}
+  - request: {ws: {port: 80, path: /ws, reply: '^\{"mv":16[45]\d,"led":false,"up":\d+\}$'}}
+  - expect: {uart: 'WS client \d connected \(1 open\)', within: 1s, new: false}
+  - request: {ws: {port: 80, path: /ws, send: 'led:1', reply: '"led":true'}}
+  - expect: {pin: {name: GPIO2, level: 1}, within: 1s}
+  - expect: {uart: 'WS client \d: led on', within: 1s, new: false}
+  - analog: {GPIO3: 2.4}
+  - request: {ws: {port: 80, path: /ws, reply: '^\{"mv":2(39|40)\d,"led":true,'}}
+  - request: {ws: {port: 80, path: /ws, send: 'blink', reply: 'want led:0 or led:1'}}
+  - request: {ws: {port: 80, path: /ws, send: 'led:0', reply: '"led":false'}}
+  - expect: {pin: {name: GPIO2, level: 0}, within: 1s}

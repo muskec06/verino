@@ -1,0 +1,14 @@
+# No access point with the firmware's network name: it says so.
+# Build first: pio run -e esp32c6_sim
+board:
+  name: esp32c6-net-name
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+  wifi: {ssid: another, password: simora-pass}
+services:
+  mqtt: {}
+firmware: ../.pio/build/esp32c6_sim/firmware.elf
+timeout: 20s
+steps:
+  - expect: {uart: 'net: Wi-Fi: no access point with this name \(reason 201\)', within: 5s}

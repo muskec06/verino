@@ -8,6 +8,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - ESP32 family: PlatformIO's platform `espressif32@9.0.0` (ESP-IDF 6.1.1, GCC 15, Arduino-ESP32 4.0) in the template and the examples, for every chip
   (docs/changes/0032). Do not mix it with 8.0.0 in one project: delete `.pio` and `sdkconfig.<env>` when you move.
 - The CAN example runs on the ESP32-C5 and C6 too, the sleep example on the C6.
+- Wi-Fi: the log says once why the access point is not joined (no such name, refused: is the password right?, security does not match).
+- The network, web, OTA and BLE examples run on the simulated ESP32-C6 (MQTT and BLE on the C5 too) over the chip's own Wi-Fi and BLE driver.
 - ESP32 family: any number of I2C parts on one bus (the ninth address got `Err::Invalid`) and any number of SPI clock and mode settings (the fifth, on the
   ESP32 the fourth, got `Err::Invalid`).
 - `vr::net::unix_time()` and `time()` on STM32, nRF52840 and i.MX RT no longer fall back by 49.7 days when that time has passed since the last

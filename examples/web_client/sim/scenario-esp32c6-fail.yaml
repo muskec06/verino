@@ -1,0 +1,23 @@
+# Twin that must fail (step 6 expects no alarm at 22.5 C over a 22.0 C threshold).
+# Web client on an ESP32-C6 (esp-emulator, Wi-Fi). Build first: pio run -e esp32c6_sim. Simora's HTTP stub at
+# 10.0.2.100 plays the REST server: it gives the settings and takes the readings.
+board:
+  name: esp32c6-web-client
+  engine: esp-emu
+  machine: esp32c6
+  network: user
+services:
+  http:
+    routes:
+      - {method: GET, path: /api/config, type: application/json, body: '{"interval_ms": 1000, "threshold_c": 22.0}'}
+      - {method: POST, path: /api/readings, status: 201, type: application/json, body: '{"ok": true}'}
+firmware: ../.pio/build/esp32c6_sim/firmware.elf
+timeout: 15s
+steps:
+  - expect: {http: {method: GET, path: '^/api/config$'}, within: 8s}
+  - expect: {uart: 'CLIENT config interval 1000 ms, threshold 22\.0 C', within: 2s, new: false}
+  - expect: {http: {method: POST, path: '^/api/readings$', body: '^\{"device":"verino-1","seq":1,"temp_c":20\.5,"alarm":false\}$'}, within: 2s, new: false}
+  - expect: {uart: 'CLIENT reading 1 sent \(20\.5 C\), status 201', within: 1s, new: false}
+  - expect: {http: {method: POST, body: '"seq":4,"temp_c":22,"alarm":false'}, within: 4s}   # 22.0 is not above 22.0
+  - expect: {http: {method: POST, body: '"seq":5,"temp_c":22\.5,"alarm":false'}, within: 2s}
+  - expect: {uart: 'CLIENT reading 5 sent \(22\.5 C\), status 201', within: 1s, new: false}
