@@ -86,7 +86,8 @@ struct Wifi {
 
 // Starts the network and waits up to timeout_ms for an IP address. Err::Ok when up; Err::Timeout when no
 // address came in time (the network keeps trying); Err::Invalid without an SSID on Wi-Fi hardware;
-// Err::Busy when already started. Logs one line with the address and the link (wifi | ethernet (sim)).
+// again on Wi-Fi: leaves the network and joins this one (a password typed wrong); Err::Busy when an Ethernet link was started.
+// Logs one line with the address and the link (wifi | ethernet (sim)).
 Err begin(const Wifi& wifi, uint32_t timeout_ms = 15000);
 #endif
 

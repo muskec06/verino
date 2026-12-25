@@ -189,12 +189,40 @@ inline void say_reason(uint8_t reason) {
   log::warn("net: Wi-Fi: %s (reason %u), trying again", why, unsigned(reason));
 }
 
+inline std::atomic<bool> g_hold{false};   // join() changes the network: no attempts with the old one
+
 inline void on_wifi(void*, esp_event_base_t, int32_t id, void* data) {
+  if (g_hold) return;
   if (id == WIFI_EVENT_STA_DISCONNECTED) {
     say_reason(static_cast<wifi_event_sta_disconnected_t*>(data)->reason);
     on_link_down();
   }
   if (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED) esp_wifi_connect();   // keeps retrying
+}
+
+inline wifi_config_t station(const Wifi& wifi) {
+  wifi_config_t cfg = {};
+  strncpy(reinterpret_cast<char*>(cfg.sta.ssid), wifi.ssid, sizeof(cfg.sta.ssid) - 1);
+  if (wifi.password) strncpy(reinterpret_cast<char*>(cfg.sta.password), wifi.password, sizeof(cfg.sta.password) - 1);
+  return cfg;
+}
+
+// begin() again, with another name or password (typed wrong, or the device moved): leaves the old network and joins this one.
+inline Err join(const Wifi& wifi) {
+  if (!wifi.ssid || !wifi.ssid[0]) return Err::Invalid;
+  wifi_config_t cfg = station(wifi);
+  g_hold = true;
+  on_link_down();
+  esp_err_t e = ESP_FAIL;
+  for (int i = 0; i < 150 && e != ESP_OK; ++i) {   // refused while an attempt runs, up to 3 s
+    esp_wifi_disconnect();
+    e = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (e != ESP_OK) delay_ms(20);
+  }
+  delay_ms(20);   // the last "disconnected" event has passed
+  g_hold = false;
+  esp_wifi_connect();
+  return e == ESP_OK ? Err::Ok : Err::Invalid;
 }
 
 Err start_link(const Wifi& wifi) {
@@ -214,9 +242,7 @@ Err start_link(const Wifi& wifi) {
   esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, nullptr);
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip, nullptr);
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, on_lost_ip, nullptr);
-  wifi_config_t cfg = {};
-  strncpy(reinterpret_cast<char*>(cfg.sta.ssid), wifi.ssid, sizeof(cfg.sta.ssid) - 1);
-  if (wifi.password) strncpy(reinterpret_cast<char*>(cfg.sta.password), wifi.password, sizeof(cfg.sta.password) - 1);
+  wifi_config_t cfg = station(wifi);
   esp_wifi_set_mode(WIFI_MODE_STA);
   esp_wifi_set_config(WIFI_IF_STA, &cfg);
   return esp_wifi_start() == ESP_OK ? Err::Ok : Err::Invalid;
@@ -225,6 +251,12 @@ Err start_link(const Wifi& wifi) {
 }  // namespace detail_esp
 
 namespace detail_esp {
+inline Err wait_ip(uint32_t timeout_ms) {
+  if (xEventGroupWaitBits(g_events, kGotIp, pdFALSE, pdTRUE, pdMS_TO_TICKS(timeout_ms)) & kGotIp) return Err::Ok;
+  log::error("net: no address after %u ms on %s (still trying)", unsigned(timeout_ms), g_link);
+  return Err::Timeout;
+}
+
 // Shared by both begin()s: start the link, then wait for DHCP.
 template <typename Start>
 inline Err begin_with(const char* link, uint32_t timeout_ms, Start start) {
@@ -235,15 +267,17 @@ inline Err begin_with(const char* link, uint32_t timeout_ms, Start start) {
   esp_netif_init();
   esp_event_loop_create_default();   // ESP_ERR_INVALID_STATE when the app made it already: fine
   if (Err e = start(); e != Err::Ok) return e;
-  if (!(xEventGroupWaitBits(g_events, kGotIp, pdFALSE, pdTRUE, pdMS_TO_TICKS(timeout_ms)) & kGotIp)) {
-    log::error("net: no address after %u ms on %s (still trying)", unsigned(timeout_ms), g_link);
-    return Err::Timeout;
-  }
-  return Err::Ok;
+  return wait_ip(timeout_ms);
 }
 }  // namespace detail_esp
 
 inline Err begin(const Wifi& wifi, uint32_t timeout_ms) {
+#ifndef CONFIG_ETH_USE_OPENETH
+  if (detail_esp::g_started && detail_esp::g_link == detail_esp::kLinkName) {
+    if (Err e = detail_esp::join(wifi); e != Err::Ok) return e;
+    return detail_esp::wait_ip(timeout_ms);
+  }
+#endif
   return detail_esp::begin_with(detail_esp::kLinkName, timeout_ms, [&] { return detail_esp::start_link(wifi); });
 }
 #if VR_NET_W5500_ESP

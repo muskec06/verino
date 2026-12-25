@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::net::begin(Wifi)` may be called again, with another name or password; it returned `Err::Busy` (a product that is set up by phone needs it after a typing error).
 - `vr::I2c::limit(max_hz)`, also on `I2cDevice`: a driver tells the bus in `begin()` how fast its part may be clocked; the bus gets slower, never faster
   (docs/changes/0033). `I2c::hz()` gives the speed.
 - ESP32-C5: pin data and the board ESP32-C5-DevKitC-1 for the pin solver, from the data sheet and ESP-IDF's headers. No library code had to change.
