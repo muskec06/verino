@@ -387,7 +387,9 @@ Err AnalogStream::begin() {
     return Err::Busy;
   }
   adc_continuous_handle_cfg_t hc{};
-  hc.max_store_buf_size = 4 * 64 * SOC_ADC_DIGI_RESULT_BYTES;
+  // the driver keeps what comes between two reads: as much as verino.h promises, not less than four frames
+  constexpr uint32_t kKeep = VR_ANALOG_STREAM_SAMPLES > 4 * 64 ? VR_ANALOG_STREAM_SAMPLES : 4 * 64;
+  hc.max_store_buf_size = kKeep * SOC_ADC_DIGI_RESULT_BYTES;
   hc.conv_frame_size = 64 * SOC_ADC_DIGI_RESULT_BYTES;
   hc.flags.flush_pool = 1;
   if (adc_continuous_new_handle(&hc, &g_stream.h) != ESP_OK) return Err::Busy;

@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- ESP32 family: `vr::AnalogStream` keeps `VR_ANALOG_STREAM_SAMPLES` samples between two reads, as documented; it lost samples after 256 whatever the setting.
 - `vr::Settings` on STM32, nRF52840 and i.MX RT erases a sector once in each round, not twice: the flash lasts twice as long, and the pause when an area is full is half as long.
 - `vr::net::begin(Wifi)` may be called again, with another name or password; it returned `Err::Busy` (a product that is set up by phone needs it after a typing error).
 - `vr::I2c::limit(max_hz)`, also on `I2cDevice`: a driver tells the bus in `begin()` how fast its part may be clocked; the bus gets slower, never faster
