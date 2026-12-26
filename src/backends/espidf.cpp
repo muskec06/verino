@@ -3,6 +3,7 @@
 #if defined(ESP_PLATFORM)
 #include "verino.h"
 #include <stdio.h>
+#include <string.h>
 #include <atomic>
 #include <new>
 #include "freertos/FreeRTOS.h"
@@ -369,6 +370,26 @@ void stream_pull() {
 }
 }  // namespace
 
+// adc_continuous_start() keeps ESP-IDF's ADC lock, a mutex, while the stream runs. FreeRTOS takes an inherited priority back only when a
+// task holds no mutex any more, so an application task that owned this one stayed at priority 20 after a Wi-Fi event had waited for it
+// once, and tasks between the two starved. ESP-IDF's timer task owns it instead: it lives as long as the program, at a priority above.
+static esp_err_t stream_start(adc_continuous_handle_t h) {
+  if (strcmp(pcTaskGetName(nullptr), "esp_timer") == 0) return adc_continuous_start(h);
+  struct Job { adc_continuous_handle_t h; esp_err_t e; SemaphoreHandle_t done; } job{h, ESP_FAIL, nullptr};
+  StaticSemaphore_t mem;
+  job.done = xSemaphoreCreateBinaryStatic(&mem);
+  esp_timer_create_args_t a{};
+  a.callback = [](void* p) { auto* j = static_cast<Job*>(p); j->e = adc_continuous_start(j->h); xSemaphoreGive(j->done); };
+  a.arg = &job;
+  a.name = "adc start";
+  esp_timer_handle_t t = nullptr;
+  if (esp_err_t e = esp_timer_create(&a, &t); e != ESP_OK) return e;
+  esp_err_t e = esp_timer_start_once(t, 0);
+  if (e == ESP_OK) { xSemaphoreTake(job.done, portMAX_DELAY); e = job.e; }
+  esp_timer_delete(t);
+  return e;
+}
+
 Err AnalogStream::begin() {
   if (channel_ != 0xFF) return Err::Ok;
   if (hz_ < SOC_ADC_SAMPLE_FREQ_THRES_LOW || hz_ > SOC_ADC_SAMPLE_FREQ_THRES_HIGH) {
@@ -403,7 +424,7 @@ Err AnalogStream::begin() {
   c.adc_pattern = &p;
   c.sample_freq_hz = hz_;
   c.conv_mode = ADC_CONV_SINGLE_UNIT_1;
-  if (adc_continuous_config(g_stream.h, &c) != ESP_OK || adc_continuous_start(g_stream.h) != ESP_OK) {
+  if (adc_continuous_config(g_stream.h, &c) != ESP_OK || stream_start(g_stream.h) != ESP_OK) {
     adc_continuous_deinit(g_stream.h);
     g_stream.h = nullptr;
     return Err::Invalid;
