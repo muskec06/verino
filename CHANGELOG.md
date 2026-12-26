@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::net::begin(Wifi)` on the simulator's Ethernet leaves GPIO5 alone; it took it as the PHY's reset, and I2C on that pin stopped (ESP32-C3).
 - ESP32 family: `vr::AnalogStream` keeps `VR_ANALOG_STREAM_SAMPLES` samples between two reads, as documented; it lost samples after 256 whatever the setting.
 - `vr::Settings` on STM32, nRF52840 and i.MX RT erases a sector once in each round, not twice: the flash lasts twice as long, and the pause when an area is full is half as long.
 - `vr::net::begin(Wifi)` may be called again, with another name or password; it returned `Err::Busy` (a product that is set up by phone needs it after a typing error).

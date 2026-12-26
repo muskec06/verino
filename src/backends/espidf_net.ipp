@@ -157,6 +157,7 @@ inline Err start_link(const Wifi&) {
   eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
   eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
   phy_cfg.autonego_timeout_ms = 100;
+  phy_cfg.reset_gpio_num = -1;   // the default is GPIO5: the application's pin (SCL on an ESP32-C3) would become the PHY's reset
   esp_eth_config_t eth_cfg = ETH_DEFAULT_CONFIG(esp_eth_mac_new_openeth(&mac_cfg), esp_eth_phy_new_generic(&phy_cfg));
   esp_eth_handle_t h = nullptr;
   if (esp_eth_driver_install(&eth_cfg, &h) != ESP_OK) {
