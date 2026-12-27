@@ -1,6 +1,6 @@
 # Timer example on an ESP32-S3 (QEMU esp32s3). Build first: pio run -e esp32s3
 # The 2 Hz timer toggles the LED from its interrupt (a 1 Hz square wave, 50 % duty, measured on the pin); the 1 kHz timer ticks once per millisecond,
-# so the log shows as many ticks as milliseconds since the app started.
+# so the log shows as many ticks as milliseconds since the app started, 0.1 to 0.2 s after the chip.
 board:
   name: esp32s3-timer
   engine: qemu
@@ -8,6 +8,6 @@ board:
 firmware: ../.pio/build/esp32s3/firmware.elf
 timeout: 5s
 steps:
-  - expect: {uart: '1 kHz timer: (7[5-9]\d|8[0-4]\d) ticks, millis: (7[5-9]\d|8[0-4]\d)', within: 2s}
+  - expect: {uart: '1 kHz timer: 8\d\d ticks, millis: 8\d\d', within: 2s}
   - expect: {pwm: {pin: GPIO2, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
   - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}

@@ -1,5 +1,6 @@
 # Sleep example on an ESP32-C6 (esp-emulator). Build first: pio run.
-# Light sleep 500 ms by the RTC timer (499 or 500 ms: the clock is read in whole milliseconds), then deep
+# Light sleep 500 ms by the RTC timer (498.6 ms here: ESP-IDF wakes early by the time a real chip needs to start again, which the
+# emulator does not take; read in whole milliseconds that is 498 or 499), then deep
 # sleep 1 s twice; the start counter lives in RTC memory.
 board:
   name: esp32c6-sleep
@@ -10,7 +11,7 @@ timeout: 10s
 steps:
   - drive: {GPIO0: 1}                      # BOOT button released
   - expect: {uart: 'SLEEP start 1 after power-on', within: 3s}
-  - expect: {uart: 'SLEEP light ended by timer after (499|50\d) ms', within: 1s}
+  - expect: {uart: 'SLEEP light ended by timer after (49[89]|50\d) ms', within: 1s}
   - expect: {uart: 'SLEEP start 2 after timer', within: 3s}
   - expect: {uart: 'SLEEP start 3 after timer', within: 3s}
   - expect: {uart: 'SLEEP done', within: 1s}
