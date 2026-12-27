@@ -121,6 +121,8 @@ void vlog(const char* tag, const char* fmt, va_list ap) {
 
 uint32_t millis() { return uint32_t(esp_timer_get_time() / 1000); }
 uint32_t micros() { return uint32_t(esp_timer_get_time()); }
+uint64_t millis64() { return uint64_t(esp_timer_get_time()) / 1000; }
+uint64_t micros64() { return uint64_t(esp_timer_get_time()); }
 // At least ms, at most one tick more. vTaskDelay(n) ends at the n-th tick interrupt, and the first one can
 // come at once: with the default 100 Hz tick, vTaskDelay(1) waited 0.8 .. 10 ms and pdMS_TO_TICKS(8) is 0
 // (measured in QEMU: delay_ms(8) returned after 0.8 ms, delay_ms(80) after 70.8 ms). So sleep whole ticks

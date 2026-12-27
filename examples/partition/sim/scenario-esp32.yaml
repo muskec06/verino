@@ -1,0 +1,16 @@
+# Partition example on an ESP32 (QEMU): 4 records in each of two starts, the third finds 8. Record 7 holds 7 * 7; flash written twice holds the AND
+# of both words (0xFFFF0F0F & 0x00FFFF00). Build first: pio run -e esp32dev (in examples/partition).
+board:
+  name: esp32-partition
+  engine: qemu
+  machine: esp32
+firmware: ../.pio/build/esp32dev/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'LOG 64 KB, sector 4096, 0 records', within: 3s}
+  - expect: {uart: 'LOG 64 KB, sector 4096, 4 records', within: 3s}
+  - expect: {uart: 'LOG 64 KB, sector 4096, 8 records', within: 3s}
+  - expect: {uart: 'LOG record 7 holds 49$', within: 1s, new: false}
+  - expect: {uart: 'LOG written twice ff0f00$', within: 1s, new: false}
+  - expect: {uart: 'LOG outside: refused', within: 1s, new: false}
+  - expect: {uart: 'LOG after erase 0 records, next sector ff0f00$', within: 1s, new: false}

@@ -7,6 +7,7 @@
 // (the clock the GPT counts at). Apache-2.0.
 #if defined(VR_BACKEND_MCUX)
 #include "verino.h"
+#include "clock64.h"
 #include "wall_clock.h"
 #include "verino_can.h"
 #include "fsl_device_registers.h"
@@ -85,6 +86,18 @@ uint32_t micros() {
     ++ms;
   }
   return ms * 1000u + (kReload - val) * 1000u / (kReload + 1u);
+}
+namespace {
+detail::Clock64 g_clock64;
+}  // namespace
+uint64_t millis64() {
+  NoIrq lock;
+  return g_clock64.ms(millis());
+}
+uint64_t micros64() {
+  NoIrq lock;
+  const uint32_t ms = millis();
+  return g_clock64.us(ms, micros());
 }
 // At least `ms` (change note 0008), asleep between SysTick ticks as on STM32: the first tick may come at once, so
 // one more is waited; WFI saves power and lets an emulator skip the idle time. Before (2026-12-03): millis() - t0 <

@@ -1,0 +1,17 @@
+# at step 5: the second write does not replace the first
+# Partition example on an ESP32-S3 (QEMU): 4 records in each of two starts, the third finds 8. Record 7 holds 7 * 7; flash written twice holds the AND
+# of both words (0xFFFF0F0F & 0x00FFFF00). Build first: pio run -e esp32s3 (in examples/partition).
+board:
+  name: esp32s3-partition
+  engine: qemu
+  machine: esp32s3
+firmware: ../.pio/build/esp32s3/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'LOG 64 KB, sector 4096, 0 records', within: 3s}
+  - expect: {uart: 'LOG 64 KB, sector 4096, 4 records', within: 3s}
+  - expect: {uart: 'LOG 64 KB, sector 4096, 8 records', within: 3s}
+  - expect: {uart: 'LOG record 7 holds 49$', within: 1s, new: false}
+  - expect: {uart: 'LOG written twice ffff00$', within: 1s, new: false}
+  - expect: {uart: 'LOG outside: refused', within: 1s, new: false}
+  - expect: {uart: 'LOG after erase 0 records, next sector ff0f00$', within: 1s, new: false}

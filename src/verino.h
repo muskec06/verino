@@ -56,8 +56,10 @@ inline bool in_ext_ram(const void* p) {
 #endif
 }
 
-uint32_t millis();
-uint32_t micros();
+uint32_t millis();     // turns over after 49.7 days: compare differences (millis() - t0 < 500), never sums
+uint32_t micros();     // turns over after 71.6 minutes
+uint64_t millis64();   // the same clocks without the turn, for time stamps. All chips but the ESP32 family need one call to either
+uint64_t micros64();   // in 49 days to notice it
 void delay_ms(uint32_t ms);
 void delay_us(uint32_t us);
 

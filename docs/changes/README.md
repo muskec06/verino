@@ -38,3 +38,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0032](0032-espressif32-9.md) | ESP32 on espressif32 9.0.0 (ESP-IDF 6.1.1) | applied-pending-review | 0.4 |
 | [0033](0033-i2c-limit.md) | a driver limits the speed of its I2C bus | applied-pending-review | 0.4 |
 | [0034](0034-esp32-adc-only-when-used.md) | ESP32 family: the ADC driver only in programs that use it | applied-pending-review | 0.4 |
+| [0035](0035-clock64-partition.md) | 64-bit clocks and `vr::Partition` | applied-pending-review | 0.4 |

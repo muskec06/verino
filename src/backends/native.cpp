@@ -4,6 +4,7 @@
 #include "verino.h"
 #include "verino_native.h"
 #include "verino_net.h"
+#include "verino_partition.h"
 #include "verino_settings.h"
 #include "verino_sleep.h"
 #include "verino_watchdog.h"
@@ -60,6 +61,7 @@ struct State {
   struct UartHook { native::UartWriteHook fn = nullptr; void* ctx = nullptr; } uart_hook[8];
   struct Wdt { uint32_t timeout_ms = 0; uint32_t fed_ms = 0; uint8_t reset = 0; unsigned restarts = 0; } wdt;
   std::map<std::string, std::pair<uint8_t, std::vector<uint8_t>>> settings;   // "ns/key" -> kind, bytes
+  std::map<std::string, std::vector<uint8_t>> partitions;   // name -> bytes
   struct Net { bool link = true, started = false, up = false; net::ChangeCallback cb = nullptr; void* ctx = nullptr;
                int64_t sntp_s = 0; uint64_t sntp_at_us = 0; bool synced = false; } net;
   uint32_t us = 0;
@@ -216,6 +218,8 @@ void run_clock(uint64_t us) {
 
 uint32_t millis() { return st().us / 1000; }
 uint32_t micros() { return st().us; }
+uint64_t millis64() { return st().clock / 1000; }
+uint64_t micros64() { return st().clock; }
 void delay_ms(uint32_t ms) { run_clock(uint64_t(ms) * 1000); }
 void delay_us(uint32_t us) { run_clock(us); }
 
@@ -756,6 +760,36 @@ Err settings_erase(void*&, const char* ns, const char* key) {
   return Err::Ok;
 }
 }  // namespace verino::detail
+
+// vr::Partition on the host: bytes in State, made by the test. A write clears bits only, like flash.
+namespace verino {
+void native::partition(const char* name, size_t size) { st().partitions[name].assign(size, 0xFF); }
+Err Partition::begin() {   // looked up each time: native::reset() takes the partitions away
+  auto it = name_ ? st().partitions.find(name_) : st().partitions.end();
+  if (it == st().partitions.end()) return Err::Invalid;
+  part_ = &it->second;
+  size_ = it->second.size();
+  sector_ = 4096;
+  write_ = 1;
+  return Err::Ok;
+}
+Err Partition::read(size_t offset, void* out, size_t n) {
+  if (begin() != Err::Ok || !inside(offset, n) || (n && !out)) return Err::Invalid;
+  if (n) memcpy(out, st().partitions[name_].data() + offset, n);
+  return Err::Ok;
+}
+Err Partition::write(size_t offset, const void* data, size_t n) {
+  if (begin() != Err::Ok || !inside(offset, n) || (n && !data)) return Err::Invalid;
+  for (size_t i = 0; i < n; ++i) st().partitions[name_][offset + i] &= static_cast<const uint8_t*>(data)[i];
+  return Err::Ok;
+}
+Err Partition::erase(size_t offset, size_t n) {
+  if (begin() != Err::Ok || !inside(offset, n) || offset % sector_ || n % sector_) return Err::Invalid;
+  std::fill_n(st().partitions[name_].begin() + long(offset), n, uint8_t(0xFF));
+  return Err::Ok;
+}
+}  // namespace verino
+
 // vr::sleep on the host: light() moves the clock until the time or the wake pin; deep() is recorded.
 namespace verino::native {
 unsigned deep_sleep_count() { return st().sleep.deep; }

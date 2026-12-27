@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `vr::millis64()` and `vr::micros64()`: the time since the start without the turn after 49.7 days or 71.6 minutes, on every chip (docs/changes/0035).
+- `vr::Partition` (`verino_partition.h`, ESP32 family and native): raw bytes in a data partition, for loggers and tables (docs/changes/0035); `examples/partition`.
 - ESP32 family: only programs that use `vr::AnalogIn` or `vr::AnalogStream` contain ESP-IDF's ADC driver. It was in every program, and with it a calibration that runs
   before `main()` on all chips but the ESP32 and S2 and waits for the ADC without a limit: on an emulator without an ADC no program started (docs/changes/0034).
 - ESP32 family: with a running `vr::AnalogStream` the application's task could stay at priority 20 after the network came up, and tasks of lower priority starved;

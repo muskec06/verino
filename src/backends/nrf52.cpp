@@ -15,6 +15,7 @@
 // most boards have it; 0 RC oscillator, up to 5 % off).
 #if defined(VR_BACKEND_NRF52)
 #include "verino.h"
+#include "clock64.h"
 #include "wall_clock.h"
 #include "verino_sleep.h"
 #include "verino_watchdog.h"
@@ -92,6 +93,18 @@ NoIrq::~NoIrq() {
 
 uint32_t millis() { return g_ms; }
 uint32_t micros() { return g_us_off + timer_us(1); }
+namespace {
+detail::Clock64 g_clock64;
+}  // namespace
+uint64_t millis64() {
+  NoIrq lock;
+  return g_clock64.ms(millis());
+}
+uint64_t micros64() {
+  NoIrq lock;
+  const uint32_t ms = millis();
+  return g_clock64.us(ms, micros());
+}
 // At least `ms` (change note 0008): the first tick may come at once, so one more is waited.
 void delay_ms(uint32_t ms) {
 #if VR_RTOS
