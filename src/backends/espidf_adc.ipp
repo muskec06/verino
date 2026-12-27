@@ -142,17 +142,20 @@ inline void stream_pull() {
 // once, and tasks between the two starved. ESP-IDF's timer task owns it instead: it lives as long as the program, at a priority above.
 inline esp_err_t stream_start(adc_continuous_handle_t h) {
   if (strcmp(pcTaskGetName(nullptr), "esp_timer") == 0) return adc_continuous_start(h);
-  struct Job { adc_continuous_handle_t h; esp_err_t e; SemaphoreHandle_t done; } job{h, ESP_FAIL, nullptr};
-  StaticSemaphore_t mem;
-  job.done = xSemaphoreCreateBinaryStatic(&mem);
+  struct Job { adc_continuous_handle_t h; esp_err_t e; SemaphoreHandle_t done; };
+  static Job job;                 // static: a late start after the time limit still finds them
+  static StaticSemaphore_t mem;
+  if (!job.done) job.done = xSemaphoreCreateBinaryStatic(&mem);
+  xSemaphoreTake(job.done, 0);
+  job.h = h;
+  job.e = ESP_ERR_TIMEOUT;
   esp_timer_create_args_t a{};
-  a.callback = [](void* p) { auto* j = static_cast<Job*>(p); j->e = adc_continuous_start(j->h); xSemaphoreGive(j->done); };
-  a.arg = &job;
+  a.callback = [](void*) { job.e = adc_continuous_start(job.h); xSemaphoreGive(job.done); };
   a.name = "adc start";
   esp_timer_handle_t t = nullptr;
   if (esp_err_t e = esp_timer_create(&a, &t); e != ESP_OK) return e;
   esp_err_t e = esp_timer_start_once(t, 0);
-  if (e == ESP_OK) { xSemaphoreTake(job.done, portMAX_DELAY); e = job.e; }
+  if (e == ESP_OK) e = xSemaphoreTake(job.done, pdMS_TO_TICKS(1000)) == pdTRUE ? job.e : ESP_ERR_TIMEOUT;
   esp_timer_delete(t);
   return e;
 }

@@ -147,7 +147,7 @@ decisions:
     phase: A
     checks:
       - grep: {paths: [examples/weather/src/app.cpp], pattern: "trigger\\(\\)"}
-      - absent: {paths: ["src/backends/*.cpp"], pattern: "HAL_MAX_DELAY|portMAX_DELAY"}
+      - absent: {paths: ["src/backends/*.cpp", "src/backends/espidf_adc.ipp"], pattern: "HAL_MAX_DELAY|portMAX_DELAY"}
 
   - id: D-017
     title: RTOS and Wi-Fi are not wrapped; the SDK is used directly; STM32 I2C takes a mutex when an RTOS is present
