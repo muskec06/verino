@@ -504,6 +504,10 @@ void system_init();
 }
 }  // namespace verino
 
+#if defined(ESP_PLATFORM)
+#include "backends/espidf_adc.ipp"   // only programs that use AnalogIn or AnalogStream link ESP-IDF's ADC driver
+#endif
+
 namespace vr = verino;
 
 #if defined(VR_MODE_IOC)

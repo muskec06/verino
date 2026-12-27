@@ -8,6 +8,8 @@
 // begin() cannot be undone: once running, the watchdog runs until the chip restarts (STM32's IWDG cannot be
 // stopped at all; on ESP32 Verino keeps the same rule). begin() again sets another timeout.
 // ESP32: ESP-IDF's task watchdog (TIMG0) watches the task that called begin(); feed() must come from that task.
+//   Several tasks: each calls begin() with the same timeout and then feed(); the chip restarts when any one of them stops (the timeout is
+//   one for all: the last begin() sets it).
 //   On a timeout the panic handler prints the hung task's backtrace and restarts the chip. The idle tasks are
 //   not watched by Verino's begin() (only the app). Timeout 1 ms .. ~1 h.
 // STM32: the independent watchdog (IWDG), clocked by the LSI. The LSI is not precise (F4: 17..47 kHz, nominal
