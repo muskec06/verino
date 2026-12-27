@@ -7,6 +7,7 @@ board:
   uart: usart2
   systick_hz: 100000000             # Verino runs the F446 at 100 MHz
   timer_hz: 50000000      # F446 setup: SYSCLK 100 MHz, APB1 /4: the APB1 timers (TIM2..TIM7, TIM12..14) run at 50 MHz
+  timer_hz_apb2: 100000000
 firmware: ../.pio/build/nucleo_f446re/firmware.elf
 timeout: 6s
 steps:
