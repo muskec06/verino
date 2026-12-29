@@ -153,7 +153,7 @@ class AnalogIn {
 // ESP32 ADC1). Rates: STM32 1 Hz .. 1 MHz (a timer triggers ADC1; the sampling time is the longest that
 // fits); ESP32 adc_continuous within the chip's range (ESP32 20 kHz .. 2 MHz, S3 / C3 611 Hz .. 83 kHz),
 // ADC1 pins only; i.MX RT: not DMA but a PIT interrupt per sample (change note 0021), 1 Hz .. 240 kHz;
-// nRF52840 1 Hz .. 200 kHz (SAADC with EasyDMA; samples arrive in groups of about 10 ms).
+// nRF52840 1 Hz .. 200 kHz (SAADC with EasyDMA; samples arrive in groups of about 10 ms); NuMicro M031 1 Hz .. 1 MHz (a timer and PDMA).
 // Raw values are 12 bit; to_mv() converts with the same calibration as AnalogIn.
 class AnalogStream {
  public:

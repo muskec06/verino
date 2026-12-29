@@ -63,7 +63,7 @@ Checked in the simulator (Simora), not yet on hardware:
 - STM32 (STM32Cube, stand-alone): Nucleo F411RE, F446RE, F767ZI, G071RB, G474RE, C071RB, H743ZI, L432KC, L476RG;
   BlackPill F411CE and F401CC, Blue Pill F103C8.
 - Nordic nRF52840 DK; NXP i.MX RT1064 EVK (no `vr::sleep`).
-- Started: Nuvoton NuMaker-M032SE (pins, buses, timers, W5500 and logging so far; in the simulator only).
+- Started: Nuvoton NuMaker-M032SE (pins, buses, analog, PWM, timers, W5500 and logging so far; in the simulator only).
 
 Board data with pins and sources: [`chipdata/boards`](chipdata/boards).
 

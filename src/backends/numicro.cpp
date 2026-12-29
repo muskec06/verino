@@ -7,7 +7,10 @@
 //   The pins have no pull resistors to switch on, only the quasi-bidirectional mode, whose weak pull-up holds a pin that is written high:
 //   InputPullup is that mode; InputPulldown is Err::Invalid; OpenDrain and I2c need their resistors outside.
 //   I2c on I2C0 and I2C1, Spi on SPI0, both polled. Not used: QSPI0 (the M031 with 256 KB and more has it) and the USCI units.
-// Not done yet: AnalogIn, AnalogStream, Pwm, Counter, Encoder, settings, watchdog, sleep. A program that uses them does not build.
+//   AnalogIn and AnalogStream on the ADC (PB0..PB15), against AVDD, 3.3 V assumed; the stream takes a timer and PDMA channel 0.
+//   Pwm on PWM0 and PWM1: three frequencies each, two pins to a frequency (channels 0 and 1, 2 and 3, 4 and 5). Not used: BPWM0, BPWM1.
+//   Counter and Encoder count pin interrupts (soft_counter.h).
+// Not done yet: settings, watchdog, sleep. A program that uses them does not build.
 // Build flags: VR_LOG_UART_PORT, VR_LOG_TX_PIN (console) and VR_NUMICRO_UARTS (UARTs of the part), from chipdata/families.json.
 #if defined(VR_BACKEND_NUMICRO)
 #include "verino.h"
@@ -30,6 +33,13 @@
 #ifndef VR_NUMICRO_UARTS
 #define VR_NUMICRO_UARTS 3
 #endif
+#ifndef VR_NUMICRO_TIMERS
+#define VR_NUMICRO_TIMERS 4   // two on the M031 with 16 and 32 KB
+#endif
+#ifndef VR_ANALOG_STREAM_SAMPLES
+#define VR_ANALOG_STREAM_SAMPLES 256
+#endif
+static_assert(VR_ANALOG_STREAM_SAMPLES >= 16 && VR_ANALOG_STREAM_SAMPLES <= 4096, "VR_ANALOG_STREAM_SAMPLES: 16 .. 4096");
 #ifndef VR_UART_RX_BUFFER
 #define VR_UART_RX_BUFFER 256
 #endif
@@ -132,6 +142,10 @@ void pin_mode(PinId id, GpioMode mode) {
   const uint32_t at = (id & 15u) * 2u;
   port_of(id)->MODE = (port_of(id)->MODE & ~(3u << at)) | mode << at;
 }
+void pin_pullup(PinId id) {
+  line_of(id) = 1;
+  pin_mode(id, kQuasi);
+}
 bool is_output(PinId id) { return (port_of(id)->MODE >> (id & 15u) * 2u & 3u) == kPushPull && ((&SYS->GPA_MFPL)[id >> 3] >> (id & 7u) * 4u & 15u) == 0; }
 
 template <size_t N>
@@ -156,10 +170,7 @@ Err Pin::begin() {
       pin_mode(id_, kPushPull);
       break;
     case Input: pin_mode(id_, kIn); break;
-    case InputPullup:
-      line_of(id_) = 1;
-      pin_mode(id_, kQuasi);
-      break;
+    case InputPullup: pin_pullup(id_); break;
     case InputPulldown:
       log::error("P%c%u: this chip has no pull-down; use a resistor and vr::Input", letter(id_), unsigned(id_ & 15u));
       return Err::Invalid;
@@ -195,35 +206,36 @@ void gpio_isr(uint8_t ports) {   // bit n: port n belongs to this interrupt
       if (p.cb && (p.id >> 4) == port && (pending >> (p.id & 15u) & 1u)) p.cb(p.ctx);
   }
 }
-}  // namespace
 
-void Pin::attach(Callback cb, void* ctx, uint8_t edge) {   // edge: 0 falling, 1 rising, 2 both
-  if (!pin_ok(id_)) return;
+void pin_attach(PinId id, Pin::Callback cb, void* ctx, uint8_t edge) {   // edge: 0 falling, 1 rising, 2 both
+  if (!pin_ok(id)) return;
   uint8_t slot = 0xFF;
   for (uint8_t i = 0; i < kPinIsrs; ++i)
-    if (g_pin_isr[i].cb && g_pin_isr[i].id == id_) slot = i;
+    if (g_pin_isr[i].cb && g_pin_isr[i].id == id) slot = i;
   for (uint8_t i = 0; cb && slot == 0xFF && i < kPinIsrs; ++i)
     if (!g_pin_isr[i].cb) slot = i;
   if (slot == 0xFF) {
-    if (cb) log::error("P%c%u: all %u pin interrupts are in use", letter(id_), unsigned(id_ & 15u), unsigned(kPinIsrs));
+    if (cb) log::error("P%c%u: all %u pin interrupts are in use", letter(id), unsigned(id & 15u), unsigned(kPinIsrs));
     return;
   }
-  GPIO_T* g = port_of(id_);
-  const uint32_t bit = 1u << (id_ & 15u);
+  GPIO_T* g = port_of(id);
+  const uint32_t bit = 1u << (id & 15u);
   {
     NoIrq lock;
     g->INTEN &= ~(bit | bit << 16);   // low half: falling, high half: rising
-    g_pin_isr[slot] = {cb, ctx, id_};
+    g_pin_isr[slot] = {cb, ctx, id};
     if (!cb) return;
     g->INTTYPE &= ~bit;               // edges
     g->INTSRC = bit;
     g->INTEN |= (edge != 1 ? bit : 0) | (edge != 0 ? bit << 16 : 0);
   }
-  const uint8_t port = id_ >> 4;
+  const uint8_t port = id >> 4;
   const IRQn_Type irq = port >= 2 && port <= 5 ? GPIO_PCPDPEPF_IRQn : GPIO_PAPBPGPH_IRQn;
   NVIC_SetPriority(irq, 2);
   NVIC_EnableIRQ(irq);
 }
+}  // namespace
+void Pin::attach(Callback cb, void* ctx, uint8_t edge) { pin_attach(id_, cb, ctx, edge); }
 void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
 void Pin::on_rising(Callback cb, void* ctx) { attach(cb, ctx, 1); }
 
@@ -234,28 +246,40 @@ struct TimerSlot {
   void* ctx;
 };
 TimerSlot g_timer[4];
-uint8_t g_timers_used = 0;
+uint8_t g_timers_taken = 0;   // bit n: TIMERn
+uint8_t timer_take() {        // the lowest free one, 0xFF when there is none
+  for (uint8_t i = 0; i < VR_NUMICRO_TIMERS; ++i)
+    if (!(g_timers_taken >> i & 1u)) {
+      g_timers_taken = uint8_t(g_timers_taken | 1u << i);
+      return i;
+    }
+  return 0xFF;
+}
 TIMER_T* timer_of(uint8_t i) { return reinterpret_cast<TIMER_T*>((i < 2 ? TIMER0_BASE : TIMER2_BASE) + (i & 1u) * 0x20u); }
 void timer_isr(uint8_t i) {
   timer_of(i)->INTSTS = TIMER_INTSTS_TIF_Msk;
   if (g_timer[i].cb) g_timer[i].cb(g_timer[i].ctx);
 }
-}  // namespace
-
-Err Timer::begin() {
-  if (unit_ != 0xFF) return Err::Ok;
-  if (hz_ == 0 || hz_ > 100000u) return Err::Invalid;
-  if (g_timers_used >= 4) return Err::Busy;
-  const uint8_t i = g_timers_used++;
-  g_timer[i] = {cb_, ctx_};
-  const uint32_t clocks = (kClock + hz_ / 2u) / hz_, prescale = clocks >> 24;   // 1 Hz: 48 000 000 / 3 fits the 24-bit counter
+void timer_setup(uint8_t i, uint32_t hz, uint32_t ctl) {   // periodic, not started
+  const uint32_t clocks = (kClock + hz / 2u) / hz, prescale = clocks >> 24;   // 1 Hz: 48 000 000 / 3 fits the 24-bit counter
   CLK->APBCLK0 |= CLK_APBCLK0_TMR0CKEN_Msk << i;
   CLK->CLKSEL1 |= CLK_CLKSEL1_TMR0SEL_Msk << (i * 4u);   // 7: HIRC
   TIMER_T* t = timer_of(i);
   t->CTL = TIMER_CTL_RSTCNT_Msk;
   t->CMP = clocks / (prescale + 1u);
   t->INTSTS = TIMER_INTSTS_TIF_Msk;
-  t->CTL = TIMER_CTL_INTEN_Msk | TIMER_PERIODIC_MODE | prescale;
+  t->CTL = ctl | TIMER_PERIODIC_MODE | prescale;
+}
+}  // namespace
+
+Err Timer::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 100000u) return Err::Invalid;
+  const uint8_t i = timer_take();
+  if (i == 0xFF) return Err::Busy;
+  g_timer[i] = {cb_, ctx_};
+  TIMER_T* t = timer_of(i);
+  timer_setup(i, hz_, TIMER_CTL_INTEN_Msk);
   unit_ = i;
   const IRQn_Type irq = IRQn_Type(TMR0_IRQn + i);
   NVIC_SetPriority(irq, 1);
@@ -595,6 +619,255 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
   }
   return e;
 }
+
+// ---- AnalogIn, AnalogStream on the ADC: 12 bit, 24 MHz, single conversions ----
+namespace {
+constexpr uint32_t kAdcClock = kClock / 2u;   // the data sheet allows 4 .. 34 MHz
+constexpr uint32_t kAdcClocks = 17u, kAdcLonger = 71u;   // one conversion; more sampling time for AnalogIn: 3.7 us in all, for sources of some 10 kOhm
+detail::BusLock g_adc_lock;
+bool g_adc_on = false, g_adc_stream = false;
+
+bool adc_wait(volatile uint32_t& reg, uint32_t bit) {
+  const uint32_t t0 = micros();
+  while (!(reg & bit))
+    if (micros() - t0 > 1000u) return false;
+  return true;
+}
+
+Err adc_open(PinId pin, uint8_t* channel) {
+  if (pin < 16 || pin > 31) {
+    if (pin_ok(pin)) log::error("P%c%u has no ADC input (PB0..PB15 have)", letter(pin), unsigned(pin & 15u));
+    return Err::Invalid;
+  }
+  if (!g_adc_on) {
+    g_adc_lock.create();
+    {
+      NoIrq lock;
+      CLK->CLKSEL2 = (CLK->CLKSEL2 & ~CLK_CLKSEL2_ADCSEL_Msk) | CLK_CLKSEL2_ADCSEL_HIRC;
+      CLK->CLKDIV0 = (CLK->CLKDIV0 & ~CLK_CLKDIV0_ADCDIV_Msk) | (kClock / kAdcClock - 1u) << CLK_CLKDIV0_ADCDIV_Pos;
+      CLK->APBCLK0 |= CLK_APBCLK0_ADCCKEN_Msk;
+    }
+    ADC->ADCR = ADC_ADCR_ADEN_Msk;
+    delay_us(20);   // enable to ready
+    ADC->ADCALSTSR = ADC_ADCALSTSR_CALIF_Msk;   // the chip forgets the calibration without power
+    ADC->ADCALR |= ADC_ADCALR_CALEN_Msk;
+    ADC->ADCR |= ADC_ADCR_ADST_Msk;
+    if (!adc_wait(ADC->ADCALSTSR, ADC_ADCALSTSR_CALIF_Msk)) {
+      log::error("the ADC does not end its calibration");
+      return Err::Timeout;
+    }
+    g_adc_on = true;
+  }
+  pin_mode(pin, kIn);
+  {
+    NoIrq lock;
+    port_of(pin)->DINOFF |= 0x10000u << (pin & 15u);   // the digital input is off, or it takes current at half the supply
+  }
+  pin_function(pin, 1);   // ADC0_CHn on every pin of port B
+  *channel = uint8_t(pin - 16u);
+  return Err::Ok;
+}
+}  // namespace
+
+Err AnalogIn::begin() { return channel_ != 0xFF ? Err::Ok : adc_open(pin_, &channel_); }
+std::optional<uint16_t> AnalogIn::read_raw() {
+  if (channel_ == 0xFF || g_adc_stream) return std::nullopt;
+  detail::BusGuard guard(g_adc_lock, 50);
+  if (!guard.ok()) return std::nullopt;
+  ADC->ESMPCTL = kAdcLonger;
+  ADC->ADCHER = 1u << channel_;
+  ADC->ADSR0 = ADC_ADSR0_ADF_Msk;
+  ADC->ADCR = ADC_ADCR_ADEN_Msk | ADC_ADCR_ADST_Msk;
+  if (!adc_wait(ADC->ADSR0, ADC_ADSR0_ADF_Msk)) return std::nullopt;
+  return uint16_t(ADC->ADDR[channel_] & 0xFFFu);
+}
+// Against AVDD, 3.3 V assumed.
+namespace {
+uint16_t adc_mv(uint16_t raw) { return uint16_t((uint32_t(raw) * 3300u + 2047u) / 4095u); }
+}  // namespace
+std::optional<uint16_t> AnalogIn::read_mv() {
+  const auto raw = read_raw();
+  if (!raw) return std::nullopt;
+  return adc_mv(*raw);
+}
+
+// A timer starts each conversion; PDMA channel 0 puts the result into the ring. Its only descriptor names itself as the next one, so it never ends.
+namespace {
+struct Descriptor {
+  uint32_t ctl, src, dest, next;
+};
+struct {
+  volatile uint16_t ring[VR_ANALOG_STREAM_SAMPLES];
+  Descriptor again;
+} g_stream;
+constexpr uint32_t kStreamCtl = (VR_ANALOG_STREAM_SAMPLES - 1u) << PDMA_DSCT_CTL_TXCNT_Pos | PDMA_WIDTH_16 | PDMA_SAR_FIX | PDMA_DAR_INC | PDMA_REQ_SINGLE | PDMA_OP_SCATTER;
+
+uint16_t stream_head() {   // where the next sample goes: the count of transfers left, less one, is in the descriptor in use
+  const uint32_t left = PDMA->DSCT[0].CTL >> PDMA_DSCT_CTL_TXCNT_Pos;
+  return uint16_t(left < VR_ANALOG_STREAM_SAMPLES ? VR_ANALOG_STREAM_SAMPLES - 1u - left : 0u);
+}
+}  // namespace
+
+Err AnalogStream::begin() {
+  if (channel_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 1000000u) return Err::Invalid;
+  if (g_adc_stream) return Err::Busy;
+  uint8_t channel = 0xFF;
+  if (Err e = adc_open(pin_, &channel); e != Err::Ok) return e;
+  const uint8_t timer = timer_take();
+  if (timer == 0xFF) {
+    log::error("AnalogStream: no timer is free");
+    return Err::Busy;
+  }
+  g_adc_stream = true;
+  channel_ = channel;
+  tail_ = 0;
+  const uint32_t spare = kAdcClock / hz_ - kAdcClocks - 3u;   // the longest sampling time that fits, a few clocks left; 4 at 1 MHz
+  ADC->ESMPCTL = spare < 255u ? spare : 255u;
+  ADC->ADCHER = 1u << channel;
+  {
+    NoIrq lock;
+    CLK->AHBCLK |= CLK_AHBCLK_PDMACKEN_Msk;
+  }
+  g_stream.again = {kStreamCtl, uint32_t(&ADC->ADPDMA), uint32_t(g_stream.ring), 0};
+  PDMA->SCATBA = uint32_t(&g_stream.again) & 0xFFFF0000u;
+  g_stream.again.next = uint32_t(&g_stream.again) & 0xFFFFu;
+  PDMA->CHCTL |= 1u;
+  PDMA->REQSEL0_3 = (PDMA->REQSEL0_3 & ~PDMA_REQSEL0_3_REQSRC0_Msk) | PDMA_ADC_RX << PDMA_REQSEL0_3_REQSRC0_Pos;
+  PDMA->DSCT[0].SA = uint32_t(&ADC->ADPDMA);   // the first round straight from the registers, the next ones from `again`
+  PDMA->DSCT[0].DA = uint32_t(g_stream.ring);
+  PDMA->DSCT[0].NEXT = g_stream.again.next;
+  PDMA->DSCT[0].CTL = PDMA_OP_SCATTER;         // loads `again` at the first request
+  ADC->ADSR0 = ADC_ADSR0_ADF_Msk;
+  ADC->ADCR = ADC_ADCR_ADEN_Msk | ADC_ADCR_PTEN_Msk | ADC_ADCR_TRGS_TIMER | ADC_ADCR_TRGEN_Msk;
+  timer_setup(timer, hz_, TIMER_CTL_TRGADC_Msk);
+  timer_of(timer)->CTL |= TIMER_CTL_CNTEN_Msk;
+  return Err::Ok;
+}
+size_t AnalogStream::available() {
+  if (channel_ == 0xFF) return 0;
+  const int32_t n = int32_t(stream_head()) - int32_t(tail_);
+  return size_t(n < 0 ? n + VR_ANALOG_STREAM_SAMPLES : n);
+}
+size_t AnalogStream::read(uint16_t* raw, size_t n) {
+  if (channel_ == 0xFF) return 0;
+  const uint16_t head = stream_head();
+  size_t k = 0;
+  for (; k < n && tail_ != head; ++k) {
+    raw[k] = g_stream.ring[tail_] & 0xFFFu;
+    tail_ = uint16_t(tail_ + 1u == VR_ANALOG_STREAM_SAMPLES ? 0 : tail_ + 1u);
+  }
+  return k;
+}
+uint16_t AnalogStream::to_mv(uint16_t raw) const { return adc_mv(raw); }
+
+// ---- Pwm on PWM0 and PWM1: counters 0, 2 and 4 count up; high from 0 to the comparator. Changes act at the end of the period ----
+namespace {
+struct PwmCounter {
+  uint32_t hz, top;       // clocks of a period; hz 0: free
+  uint16_t permille[2];
+  uint8_t pins[2];        // of channels 0 and 1 of the pair; 0xFF: free
+};
+PwmCounter g_pwm[6] = {{0, 0, {}, {0xFF, 0xFF}}, {0, 0, {}, {0xFF, 0xFF}}, {0, 0, {}, {0xFF, 0xFF}},
+                       {0, 0, {}, {0xFF, 0xFF}}, {0, 0, {}, {0xFF, 0xFF}}, {0, 0, {}, {0xFF, 0xFF}}};
+PWM_T* pwm_of(uint8_t counter) { return counter < 3 ? PWM0 : PWM1; }
+
+bool pwm_clock(uint32_t hz, uint32_t* prescale, uint32_t* top) {
+  if (hz == 0 || hz > kClock / 100u) return false;   // steps of 1 % at least
+  const uint32_t clocks = (kClock + hz / 2u) / hz;
+  *prescale = (clocks - 1u) >> 16;                   // 732 at 1 Hz, of 12 bits
+  *top = clocks / (*prescale + 1u);
+  return true;
+}
+void pwm_rate(uint8_t c, uint32_t hz, uint32_t prescale, uint32_t top) {
+  g_pwm[c].hz = hz;
+  g_pwm[c].top = top;
+  pwm_of(c)->CLKPSC[c % 3u] = prescale;
+  pwm_of(c)->PERIOD[c % 3u * 2u] = top - 1u;
+}
+void pwm_duty(uint8_t c, uint8_t side) {
+  const PwmCounter& p = g_pwm[c];
+  const uint32_t ch = c % 3u * 2u + side, high = (uint32_t(p.permille[side]) * p.top + 500u) / 1000u;
+  PWM_T* u = pwm_of(c);
+  u->CMPDAT[ch] = high;   // above PERIOD at full duty: it never goes low
+  NoIrq lock;
+  if (high == 0) u->MSKEN |= 1u << ch;   // held low (MSK is 0): with 0 in the comparator both events meet
+  else u->MSKEN &= ~(1u << ch);
+}
+}  // namespace
+
+Err Pwm::begin() {
+  if (timer_ != 0xFF) return Err::Ok;
+  uint32_t prescale, top;
+  if (!pin_ok(pin_) || !pwm_clock(hz_, &prescale, &top)) return Err::Invalid;
+  const PinRoute* route = nullptr;
+  bool any = false;
+  for (int fresh = 0; fresh < 2 && !route; ++fresh)   // first a counter that runs at this rate, then a free one
+    for (const PinRoute& r : kPwmPins) {
+      if (r.pin != pin_) continue;
+      any = true;
+      const PwmCounter& p = g_pwm[(r.signal >> 4) * 3u + (r.signal & 15u) / 2u];
+      if (p.pins[r.signal & 1u] == 0xFF && p.hz == (fresh ? 0u : hz_)) {
+        route = &r;
+        break;
+      }
+    }
+  if (!route) {
+    if (any) log::error("P%c%u: its PWM counter is in use at another frequency, or its channel by another pin", letter(pin_), unsigned(pin_ & 15u));
+    else log::error("P%c%u has no PWM output", letter(pin_), unsigned(pin_ & 15u));
+    return any ? Err::Busy : Err::Invalid;
+  }
+  const uint8_t unit = route->signal >> 4, ch = route->signal & 15u, c = uint8_t(unit * 3u + ch / 2u);
+  PWM_T* u = pwm_of(c);
+  {
+    NoIrq lock;
+    CLK->CLKSEL2 |= CLK_CLKSEL2_PWM0SEL_Msk << unit;   // PCLK0, PCLK1: 48 MHz
+    CLK->APBCLK1 |= CLK_APBCLK1_PWM0CKEN_Msk << unit;
+  }
+  timer_ = c;
+  channel_ = ch & 1u;
+  g_pwm[c].pins[channel_] = uint8_t(pin_);
+  g_pwm[c].permille[channel_] = 0;
+  const bool fresh = g_pwm[c].hz == 0;
+  if (fresh) pwm_rate(c, hz_, prescale, top);
+  pwm_duty(c, channel_);
+  {
+    NoIrq lock;
+    u->WGCTL0 = (u->WGCTL0 & ~(0x30003u << ch * 2u)) | 2u << ch * 2u;   // at 0: high
+    u->WGCTL1 = (u->WGCTL1 & ~(0x30003u << ch * 2u)) | 1u << ch * 2u;   // at the comparator, counting up: low
+    u->POEN |= 1u << ch;
+    if (fresh) u->CNTEN |= 1u << (ch & ~1u);
+  }
+  pin_function(pin_, route->mfp);
+  return Err::Ok;
+}
+bool Pwm::set_duty_permille(uint16_t permille) {
+  if (timer_ == 0xFF) return false;
+  g_pwm[timer_].permille[channel_] = permille > 1000 ? 1000 : permille;
+  pwm_duty(timer_, channel_);
+  return true;
+}
+Err Pwm::set_hz(uint32_t hz) {
+  uint32_t prescale, top;
+  if (timer_ == 0xFF || !pwm_clock(hz, &prescale, &top)) return Err::Invalid;
+  pwm_rate(timer_, hz, prescale, top);
+  for (uint8_t side = 0; side < 2; ++side)
+    if (g_pwm[timer_].pins[side] != 0xFF) pwm_duty(timer_, side);
+  hz_ = hz;
+  return Err::Ok;
+}
+}  // namespace verino
+
+#include "soft_counter.h"   // vr::Counter and vr::Encoder on pin interrupts
+namespace verino {
+bool soft::level(PinId id) { return line_of(id) & 1u; }
+Err soft::input(PinId id) {
+  if (!pin_ok(id)) return Err::Invalid;
+  pin_pullup(id);
+  pin_function(id, 0);
+  return Err::Ok;
+}
+void soft::on_edge(PinId id, void (*cb)(void*), void* ctx, uint8_t edge) { pin_attach(id, cb, ctx, edge); }
 
 // ---- log console, start ----
 namespace {

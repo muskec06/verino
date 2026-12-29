@@ -14,7 +14,7 @@ Verino supports ESP32 (ESP-IDF) and STM32 (STM32Cube). 0010 and 0022 proposed i.
 
 A fifth family: Nuvoton's M031 and M032 (Cortex-M0, 48 MHz), starting with the NuMaker-M032SE. Backend `src/backends/numicro.cpp` on the registers. First
 slice: clock, `millis`/`micros`, delays, logging, `Pin` with interrupts, `Uart`, `Timer`. Second slice: `I2c`, `Spi` and `vr::net` on a W5500.
-Later: `AnalogIn`, `Pwm`, settings, watchdog, sleep.
+Third slice: `AnalogIn`, `AnalogStream`, `Pwm`, `Counter`, `Encoder`. Later: settings, watchdog, sleep.
 
 ## Why
 
@@ -35,9 +35,14 @@ The owner wants low-cost parts that a local distributor stocks; Simora runs firm
 - `I2c` on I2C0 and I2C1, polled. SCL = 48 MHz / (4 x (n + 1)), never faster than asked: 400 kHz and 100 kHz are exact, 1 MHz is the limit. A part may hold the clock
   for 25 ms. A stuck bus is freed and the transfer repeated as in 0031.
 - `Spi` on SPI0, polled through the FIFO, 48 MHz / (n + 1), at most the data sheet's 24 MHz. QSPI0 (the M031 with 256 KB and more) and the USCI units are not used.
+- `AnalogIn` on PB0..PB15, 12 bit, calibrated once at the start, 3.7 us for a conversion; millivolts against an AVDD of 3.3 V, which is assumed.
+- `AnalogStream` up to 1 MHz: a timer starts the conversions, PDMA channel 0 fills the ring with a descriptor that names itself as the next one. It takes one of the
+  four timers.
+- `Pwm` on PWM0 and PWM1: six counters, each with two pins of one frequency, 1 Hz to 480 kHz. BPWM0 and BPWM1 (the M031 with 256 KB and more) are not used.
+- `Counter` and `Encoder` count pin interrupts, as on the i.MX RT and the ESP32-C3: a pulse train faster than the interrupts loses counts. The timers can count only on their own pins.
 - A header for what is missing (`verino_settings.h`, `verino_watchdog.h`, `verino_sleep.h`, `verino_rtos.h`) stops the build with a message; a bus class
   that is missing does not link.
-- Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, each with a twin that must fail), not on a board.
+- Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, `analog`, `stream`, `knob`, each with a twin that must fail), not on a board.
 
 ## Questions for the design session
 

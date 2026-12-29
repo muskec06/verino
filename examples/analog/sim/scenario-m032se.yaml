@@ -1,0 +1,20 @@
+# Analog example on the NuMaker-M032SE (Renode). Build first: pio run -e numaker_m032se
+# The pot wiper on PB7 moves; the log shows the raw value and the millivolts (of AVDD) and the LED duty.
+board:
+  name: m032se-analog
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 6s
+steps:
+  - analog: {PB7: 1.65}
+  - expect: {uart: 'pot: 204[6-9] / 4095  16[45]\d mV  led (499|500) per mille', within: 2s}
+  - expect: {pwm: {pin: PB14, duty: [49, 51], hz: [990, 1010]}, within: 500ms}      # LED, 1 kHz
+  - expect: {pwm: {pin: PC2, duty: [7.3, 7.7], hz: [49.5, 50.5]}, within: 500ms}    # servo: 1.5 ms of 20 ms
+  - at: 2s
+    analog: {PB7: 3.3}
+  - expect: {uart: 'pot: 4095 / 4095  3[23]\d\d mV  led 1000 per mille', within: 1s}
+  - at: 3.5s
+    analog: {PB7: 0}
+  - expect: {uart: 'pot: 0 / 4095  0 mV  led 0 per mille', within: 1s}

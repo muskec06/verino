@@ -138,6 +138,9 @@ jobs:
           - {project: examples/weather, env: numaker_m032se}
           - {project: examples/buses, env: numaker_m032se}
           - {project: examples/net_http, env: numaker_m032se}
+          - {project: examples/analog, env: numaker_m032se}
+          - {project: examples/stream, env: numaker_m032se}
+          - {project: examples/knob, env: numaker_m032se}
           - {project: examples/partition, env: esp32c3}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}
