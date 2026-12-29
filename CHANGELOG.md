@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- Template, examples and `tools/ioc.py` name the version of every PlatformIO platform (docs/changes/0036); projects that exist keep their line.
 - `vr::millis64()` and `vr::micros64()`: the time since the start without the turn after 49.7 days or 71.6 minutes, on every chip (docs/changes/0035).
 - `vr::Partition` (`verino_partition.h`, ESP32 family and native): raw bytes in a data partition, for loggers and tables (docs/changes/0035); `examples/partition`.
 - ESP32 family: only programs that use `vr::AnalogIn` or `vr::AnalogStream` contain ESP-IDF's ADC driver. It was in every program, and with it a calibration that runs
