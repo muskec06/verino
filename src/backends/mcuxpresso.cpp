@@ -66,26 +66,54 @@ GPIO_Type* const kGpio[] = {GPIO1, GPIO2, GPIO3, GPIO4, GPIO5};
 constexpr uint8_t kGpioCount = sizeof kGpio / sizeof kGpio[0];
 }  // namespace
 
+// SysTick time base, as on STM32 (stm32_common.cpp). With interrupts held off (vr::NoIrq: a DHT frame takes ~5 ms) g_ms stops while SysTick
+// keeps wrapping. A down-counter that jumped up by more than half its period since the last look with the same g_ms has wrapped: micros() adds
+// those wraps, and the outermost NoIrq hands them to g_ms when it ends (the pending SysTick interrupt counts one). Holds as long as micros() is
+// called at least every 0.5 ms inside such a section.
+namespace {
+struct {
+  uint32_t ms, val, wraps;
+} g_st;
+
+void systick_look() {   // interrupts off
+  const uint32_t ms = g_ms, val = SysTick->VAL;
+  if (ms != g_st.ms) {
+    g_st.wraps = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) && val > kReload / 2 ? 1u : 0u;   // reloaded, not yet counted
+  } else if (val > g_st.val + kReload / 2) {
+    ++g_st.wraps;
+  }
+  g_st.ms = ms;
+  g_st.val = val;
+}
+
+void systick_catch_up() {   // interrupts off
+  systick_look();
+  const uint32_t pending = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) ? 1u : 0u;
+  if (g_st.wraps > pending) {
+    const uint32_t k = g_st.wraps - pending;
+    g_ms = g_ms + k;
+    g_st.ms += k;
+    g_st.wraps = pending;
+  }
+}
+}  // namespace
+
 NoIrq::NoIrq() : state_(__get_PRIMASK()) { __disable_irq(); }
 NoIrq::~NoIrq() {
-  if (!state_) __enable_irq();
+  if (!state_) {   // nested: only the outermost lock turns interrupts back on
+    systick_catch_up();
+    __enable_irq();
+  }
 }
 
 uint32_t millis() { return g_ms; }
 uint32_t micros() {
-  // With interrupts off a tick that has wrapped is only pending (COUNTFLAG is not used: reading it clears it): count it here, or
-  // micros() falls back by 1 ms and a delay_us() inside a NoIrq ends too early.
-  uint32_t ms, val, pend;
-  do {
-    ms = g_ms;
-    val = SysTick->VAL;
-    pend = SCB->ICSR & SCB_ICSR_PENDSTSET_Msk;
-  } while (ms != g_ms);
-  if (pend) {
-    val = SysTick->VAL;   // read again: the first value may be from before the wrap
-    ++ms;
-  }
-  return ms * 1000u + (kReload - val) * 1000u / (kReload + 1u);
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  systick_look();
+  const uint32_t us = (g_st.ms + g_st.wraps) * 1000u + (kReload - g_st.val) * 1000u / (kReload + 1u);
+  __set_PRIMASK(primask);
+  return us;
 }
 namespace {
 detail::Clock64 g_clock64;
