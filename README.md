@@ -1,6 +1,6 @@
 # Verino
 
-**A light Arduino-like C++ layer on ESP-IDF and STM32Cube, built so an agent can take a firmware project from one sentence to a flashed board.**
+**A light Arduino-like C++ layer on ESP-IDF and STM32Cube (and on the nRF52840 and i.MX RT1064), built so an agent can take a firmware project from one sentence to a flashed board.**
 
 > **Status: phase A, pre-alpha.** The Core is a measured prototype; APIs and file formats will change. Nothing is released yet.
 
@@ -24,7 +24,7 @@ VR_APP() {
 }
 ```
 
-The same file builds for ESP32 and STM32, with or without CubeMX.
+The same file builds for ESP32, STM32, nRF52840 and i.MX RT1064; on STM32 with or without CubeMX.
 
 ## Why
 
@@ -55,10 +55,16 @@ python ../../tools/pins.py solve ../briefs/greenhouse-s3.yaml
 
 [Architecture](docs/architecture.md) · [Phase A plan](docs/plan/phase-a.md) · [Decisions](docs/design/decisions.yaml) · [ADRs](docs/adr/) · [Design sync](docs/design-sync.md) · [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md)
 
-## Hardware (phase A)
+## Hardware
 
-ESP32-S3-DevKitC-1, ESP32-DevKitC, Nucleo-F411RE, BlackPill F411CE, Nucleo-F446RE, Nucleo-G071RB, Blue Pill F103C8, Nucleo-F401RE, BlackPill F401CC, Nucleo-L476RG and Nucleo-L432KC (stand-alone;
-simulator-checked except the L432KC, not yet on hardware).
+Checked in the simulator (Simora), not yet on hardware:
+
+- ESP32 (ESP-IDF): ESP32-DevKitC, ESP32-S3-DevKitC-1, ESP32-C3-DevKitM-1, ESP32-C5-DevKitC-1, ESP32-C6-DevKitC-1, Seeed XIAO ESP32S3.
+- STM32 (STM32Cube, stand-alone): Nucleo F411RE, F446RE, F767ZI, G071RB, G474RE, C071RB, H743ZI, L432KC, L476RG;
+  BlackPill F411CE and F401CC, Blue Pill F103C8.
+- Nordic nRF52840 DK; NXP i.MX RT1064 EVK (no `vr::sleep`).
+
+Board data with pins and sources: [`chipdata/boards`](chipdata/boards).
 
 ## License
 
