@@ -734,10 +734,10 @@ Err AnalogStream::begin() {
   g_stream.again.next = uint32_t(&g_stream.again) & 0xFFFFu;
   PDMA->CHCTL |= 1u;
   PDMA->REQSEL0_3 = (PDMA->REQSEL0_3 & ~PDMA_REQSEL0_3_REQSRC0_Msk) | PDMA_ADC_RX << PDMA_REQSEL0_3_REQSRC0_Pos;
-  PDMA->DSCT[0].SA = uint32_t(&ADC->ADPDMA);   // the first round straight from the registers, the next ones from `again`
+  PDMA->DSCT[0].SA = uint32_t(&ADC->ADPDMA);   // only NEXT counts here: the first request loads `again`
   PDMA->DSCT[0].DA = uint32_t(g_stream.ring);
   PDMA->DSCT[0].NEXT = g_stream.again.next;
-  PDMA->DSCT[0].CTL = PDMA_OP_SCATTER;         // loads `again` at the first request
+  PDMA->DSCT[0].CTL = kStreamCtl;              // loads `again` at the first request; the count says "nothing yet" to stream_head()
   ADC->ADSR0 = ADC_ADSR0_ADF_Msk;
   ADC->ADCR = ADC_ADCR_ADEN_Msk | ADC_ADCR_PTEN_Msk | ADC_ADCR_TRGS_TIMER | ADC_ADCR_TRGEN_Msk;
   timer_setup(timer, hz_, TIMER_CTL_TRGADC_Msk);
