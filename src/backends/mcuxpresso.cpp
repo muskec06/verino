@@ -72,7 +72,7 @@ constexpr uint8_t kGpioCount = sizeof kGpio / sizeof kGpio[0];
 // called at least every 0.5 ms inside such a section.
 namespace {
 struct {
-  uint32_t ms, val, wraps;
+  uint32_t ms = 0, val = kReload, wraps = 0;   // val: the full period, or the first look takes the start for a wrap and micros() falls back at 1 ms
 } g_st;
 
 void systick_look() {   // interrupts off

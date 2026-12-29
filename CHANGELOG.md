@@ -4,7 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
-- i.MX RT: `vr::micros()` and `vr::millis()` stay right while interrupts are off for more than 1 ms (`vr::NoIrq`), as on STM32; a DHT sensor is read there now.
+- i.MX RT: `vr::micros()` and `vr::millis()` stay right while interrupts are off for more than 1 ms (`vr::NoIrq`), as on STM32; a DHT sensor is read there now. The first call
+  no longer counts 1 ms too many, which sent `micros()` back at the first tick (an HC-SR04 read in `begin()` was "missing").
 - Template, examples and `tools/ioc.py` name the version of every PlatformIO platform (docs/changes/0036); projects that exist keep their line.
 - `vr::millis64()` and `vr::micros64()`: the time since the start without the turn after 49.7 days or 71.6 minutes, on every chip (docs/changes/0035).
 - `vr::Partition` (`verino_partition.h`, ESP32 family and native): raw bytes in a data partition, for loggers and tables (docs/changes/0035); `examples/partition`.
