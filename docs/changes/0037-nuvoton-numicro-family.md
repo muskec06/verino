@@ -13,7 +13,8 @@ Verino supports ESP32 (ESP-IDF) and STM32 (STM32Cube). 0010 and 0022 proposed i.
 ## What we need instead
 
 A fifth family: Nuvoton's M031 and M032 (Cortex-M0, 48 MHz), starting with the NuMaker-M032SE. Backend `src/backends/numicro.cpp` on the registers. First
-slice: clock, `millis`/`micros`, delays, logging, `Pin` with interrupts, `Uart`, `Timer`. Later: `I2c`, `Spi`, `AnalogIn`, `Pwm`, settings, watchdog, sleep.
+slice: clock, `millis`/`micros`, delays, logging, `Pin` with interrupts, `Uart`, `Timer`. Second slice: `I2c`, `Spi` and `vr::net` on a W5500.
+Later: `AnalogIn`, `Pwm`, settings, watchdog, sleep.
 
 ## Why
 
@@ -31,10 +32,14 @@ The owner wants low-cost parts that a local distributor stocks; Simora runs firm
 - The Cortex-M0 has no divide instruction and no FPU: `micros()` multiplies instead of dividing; `%f` in a log line brings the software floating point with it.
 - `Uart` keeps its receive rings (256 bytes for each UART of the part) only in programs that open one.
 - `vr::Timer`: four, 1 Hz to 100 kHz. Pin interrupts: eight pins at a time.
-- A header for what is missing (`verino_settings.h`, `verino_watchdog.h`, `verino_sleep.h`, `verino_net.h`, `verino_rtos.h`) stops the build with a message; a bus class
+- `I2c` on I2C0 and I2C1, polled. SCL = 48 MHz / (4 x (n + 1)), never faster than asked: 400 kHz and 100 kHz are exact, 1 MHz is the limit. A part may hold the clock
+  for 25 ms. A stuck bus is freed and the transfer repeated as in 0031.
+- `Spi` on SPI0, polled through the FIFO, 48 MHz / (n + 1), at most the data sheet's 24 MHz. QSPI0 (the M031 with 256 KB and more) and the USCI units are not used.
+- A header for what is missing (`verino_settings.h`, `verino_watchdog.h`, `verino_sleep.h`, `verino_rtos.h`) stops the build with a message; a bus class
   that is missing does not link.
-- Checked in Simora only (`timer`, `button`, `gps`, each with a twin that must fail), not on a board.
+- Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, each with a twin that must fail), not on a board.
 
 ## Questions for the design session
 
+- The manual does not give the duty of SCL. With equal halves the low time at 400 kHz is 1.25 us, and the data sheet asks for 1.3 us: to be measured on a board.
 - Is `tools/platformio/` the right place for a platform of our own, and how does a user's project get it?

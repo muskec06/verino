@@ -5,12 +5,15 @@
 //   Clock: the internal 48 MHz oscillator (HIRC) for the core, the UARTs and the timers; no crystal is needed.
 //   SysTick: millis() and micros().   TIMER0..3: vr::Timer.   Up to 8 pin interrupts.
 //   The pins have no pull resistors to switch on, only the quasi-bidirectional mode, whose weak pull-up holds a pin that is written high:
-//   InputPullup is that mode; InputPulldown is Err::Invalid; OpenDrain needs its resistor outside.
-// Not done yet: I2c, Spi, AnalogIn, AnalogStream, Pwm, Counter, Encoder, settings, watchdog, sleep. A program that uses them does not build.
+//   InputPullup is that mode; InputPulldown is Err::Invalid; OpenDrain and I2c need their resistors outside.
+//   I2c on I2C0 and I2C1, Spi on SPI0, both polled. Not used: QSPI0 (the M031 with 256 KB and more has it) and the USCI units.
+// Not done yet: AnalogIn, AnalogStream, Pwm, Counter, Encoder, settings, watchdog, sleep. A program that uses them does not build.
 // Build flags: VR_LOG_UART_PORT, VR_LOG_TX_PIN (console) and VR_NUMICRO_UARTS (UARTs of the part), from chipdata/families.json.
 #if defined(VR_BACKEND_NUMICRO)
 #include "verino.h"
 #include "clock64.h"
+#include "i2c_free.h"
+#include "rtos_lock.h"
 #include "wall_clock.h"
 #include "NuMicro.h"
 #include "numicro_pins.h"
@@ -380,6 +383,219 @@ size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
   return k;
 }
 
+// ---- I2c on I2C0 and I2C1, master, polled: after each step the unit sets SI and says in STATUS0 what happened ----
+namespace {
+constexpr uint32_t kI2cWaitUs = 25000;   // the longest a part may stretch the clock (as SMBus: 25 ms)
+I2C_T* i2c_of(uint8_t port) { return port ? I2C1 : I2C0; }
+
+Err i2c_pins(const I2cBus& b) {   // the unit drives its pins as open drain
+  const Err e = pin_route(kI2cPins, "I2C", "SDA", uint8_t(b.port << 4), b.sda);
+  return e != Err::Ok ? e : pin_route(kI2cPins, "I2C", "SCL", uint8_t(b.port << 4 | 1), b.scl);
+}
+void i2c_unit(uint8_t port, uint32_t hz) {
+  NoIrq lock;   // the registers are shared with the other units
+  CLK->APBCLK0 |= CLK_APBCLK0_I2C0CKEN_Msk << port;
+  SYS->IPRST1 |= SYS_IPRST1_I2C0RST_Msk << port;
+  SYS->IPRST1 &= ~(SYS_IPRST1_I2C0RST_Msk << port);
+  const uint32_t want = 4u * (hz < 1000000u ? hz : 1000000u);   // SCL = PCLK / (4 * (CLKDIV + 1)); at most 1 MHz, never faster than asked
+  const uint32_t div = (kClock + want - 1u) / want - 1u;
+  I2C_T* u = i2c_of(port);
+  u->CLKDIV = div < 0x3FFu ? div : 0x3FFu;
+  u->CTL0 = I2C_CTL0_I2CEN_Msk;
+}
+
+struct I2cStep {
+  I2C_T* u;
+  bool started = false;   // the START left the unit
+  // Clears SI, which starts the next step; then waits for its end. STATUS0, or -1 when nothing came.
+  int go(uint32_t bits) {
+    u->CTL0 = I2C_CTL0_I2CEN_Msk | I2C_CTL0_SI_Msk | bits;
+    const uint32_t t0 = micros();
+    while (!(u->CTL0 & I2C_CTL0_SI_Msk))
+      if (micros() - t0 > kI2cWaitUs) return -1;
+    return int(u->STATUS0 & 0xFFu);
+  }
+  static Err bad(int status) {
+    if (status < 0) return Err::Timeout;
+    return status == 0x20 || status == 0x30 || status == 0x48 ? Err::Nack : Err::Busy;   // the rest: 0x38 another master, 0x00 a broken frame
+  }
+  Err start(uint8_t addr, bool read) {
+    int s = go(I2C_CTL0_STA_Msk);
+    if (s != 0x08 && s != 0x10) return bad(s);
+    started = true;
+    u->DAT = uint32_t(addr) << 1 | (read ? 1u : 0u);
+    s = go(0);
+    return s == (read ? 0x40 : 0x18) ? Err::Ok : bad(s);
+  }
+  Err send(const uint8_t* d, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+      u->DAT = d[i];
+      if (const int s = go(0); s != 0x28) return bad(s);
+    }
+    return Err::Ok;
+  }
+  Err receive(uint8_t* d, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+      const bool more = i + 1 < n;   // every byte but the last is acknowledged
+      if (const int s = go(more ? I2C_CTL0_AA_Msk : 0); s != (more ? 0x50 : 0x58)) return bad(s);
+      d[i] = uint8_t(u->DAT);
+    }
+    return Err::Ok;
+  }
+  Err stop(Err e) {   // after a good transfer or a NACK
+    u->CTL0 = I2C_CTL0_I2CEN_Msk | I2C_CTL0_SI_Msk | I2C_CTL0_STO_Msk;
+    const uint32_t t0 = micros();
+    while (u->CTL0 & I2C_CTL0_STO_Msk)
+      if (micros() - t0 > kI2cWaitUs) return Err::Timeout;
+    return e;
+  }
+};
+
+struct I2cLines {   // SDA and SCL as open-drain pins
+  PinId da, cl;
+  explicit I2cLines(const I2cBus& b) : da(b.sda), cl(b.scl) {
+    for (PinId p : {da, cl}) {
+      line_of(p) = 1;
+      pin_mode(p, kOpenDrain);
+      pin_function(p, 0);
+    }
+  }
+  void scl(bool high) { line_of(cl) = high; }
+  void sda(bool high) { line_of(da) = high; }
+  bool sda_high() const { return line_of(da) & 1u; }
+};
+detail::BusLock g_i2c_lock[2];
+detail::StuckBus g_i2c_stuck;
+
+// One transfer. After an error other than a NACK the bus is freed and the unit set up again; a transfer that never started is then sent.
+Err i2c_transfer(const I2cBus& bus, uint32_t hz, uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn, bool writes) {
+  if (bus.port > 1 || bus.sda == kNoPin || bus.scl == kNoPin) return Err::Invalid;
+  detail::BusGuard guard(g_i2c_lock[bus.port], 50);
+  if (!guard.ok()) return Err::Busy;
+  for (bool again = false;; again = true) {
+    I2cStep i{i2c_of(bus.port)};
+    Err e = Err::Ok;
+    if (writes) {
+      e = i.start(addr, false);
+      if (e == Err::Ok) e = i.send(w, wn);
+    }
+    if (e == Err::Ok && rn) {   // a repeated START when bytes were written
+      e = i.start(addr, true);
+      if (e == Err::Ok) e = i.receive(r, rn);
+    }
+    if ((e == Err::Ok || e == Err::Nack) && i.started) e = i.stop(e);
+    if (e == Err::Ok || e == Err::Nack) {
+      g_i2c_stuck.works(bus.port);
+      return e;
+    }
+    if (again) return e;
+    const bool free = detail::free_i2c_bus(I2cLines{bus});
+    i2c_pins(bus);
+    i2c_unit(bus.port, hz);
+    g_i2c_stuck.report(bus.port, free);
+    if (!free || i.started) return e;
+  }
+}
+}  // namespace
+
+Err I2c::limit(uint32_t max_hz) {
+  if (hz_ <= max_hz) return Err::Ok;
+  hz_ = max_hz;
+  return begin();   // sets the unit up again
+}
+Err I2c::begin() {
+  if (bus_.port > 1 || hz_ == 0) return Err::Invalid;
+  if (Err e = i2c_pins(bus_); e != Err::Ok) return e;
+  g_i2c_lock[bus_.port].create();
+  i2c_unit(bus_.port, hz_);
+  return Err::Ok;
+}
+Err I2c::do_write(uint8_t addr, const uint8_t* data, size_t n) { return i2c_transfer(bus_, hz_, addr, data, n, nullptr, 0, true); }
+Err I2c::do_write_read(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+  return i2c_transfer(bus_, hz_, addr, w, wn, r, rn, wn != 0);
+}
+
+// ---- Spi on SPI0, master, bytes, polled through the FIFO (eight words); chip select is a GPIO ----
+namespace {
+constexpr uint32_t kSpiMaxHz = 24000000u;   // data sheet rev 2.01, table 8.6-1
+detail::BusLock g_spi_lock;
+bool spi_wait(uint32_t mask, uint32_t want) {
+  const uint32_t t0 = micros();
+  while ((SPI0->STATUS & mask) != want)
+    if (micros() - t0 > 25000u) return false;   // a byte at the slowest clock (94 kHz) takes 85 us
+  return true;
+}
+}  // namespace
+
+Err Spi::begin() {
+  if (bus_.port != 0) return Err::Invalid;
+  if (Err e = pin_route(kSpiPins, "SPI", "CLK", 0, bus_.sck); e != Err::Ok) return e;
+  if (Err e = pin_route(kSpiPins, "SPI", "MOSI", 1, bus_.mosi); e != Err::Ok) return e;
+  if (Err e = pin_route(kSpiPins, "SPI", "MISO", 2, bus_.miso); e != Err::Ok) return e;
+  g_spi_lock.create();
+  NoIrq lock;
+  CLK->CLKSEL2 = (CLK->CLKSEL2 & ~CLK_CLKSEL2_SPI0SEL_Msk) | CLK_CLKSEL2_SPI0SEL_PCLK1;   // 48 MHz, the core's own clock
+  CLK->APBCLK0 |= CLK_APBCLK0_SPI0CKEN_Msk;
+  SYS->IPRST1 |= SYS_IPRST1_SPI0RST_Msk;
+  SYS->IPRST1 &= ~SYS_IPRST1_SPI0RST_Msk;
+  return Err::Ok;
+}
+
+Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t wn, uint8_t* r, size_t rn, bool duplex) {
+  if (bus_.port != 0 || hz == 0 || (cs != kNoPin && !pin_ok(cs))) return Err::Invalid;
+  detail::BusGuard guard(g_spi_lock, 50);   // one CS cycle per task at a time
+  if (!guard.ok()) return Err::Busy;
+  if (hz > kSpiMaxHz) hz = kSpiMaxHz;
+  // Data changes on the edge that the mode does not sample on: the falling one for modes 0 and 3.
+  static constexpr uint32_t kMode[4] = {SPI_CTL_TXNEG_Msk, SPI_CTL_RXNEG_Msk, SPI_CTL_CLKPOL_Msk | SPI_CTL_RXNEG_Msk, SPI_CTL_CLKPOL_Msk | SPI_CTL_TXNEG_Msk};
+  const uint32_t ctl = kMode[mode & 3u] | 8u << SPI_CTL_DWIDTH_Pos;   // SUSPITV 0: no pause but half a clock between bytes
+  uint32_t div = (kClock + hz - 1u) / hz - 1u;                         // never faster than asked
+  if (div > 0x1FFu) div = 0x1FFu;
+  if (SPI0->CTL != (ctl | SPI_CTL_SPIEN_Msk) || SPI0->CLKDIV != div) {   // both only while the unit is off
+    SPI0->CTL = ctl;
+    if (!spi_wait(SPI_STATUS_SPIENSTS_Msk, 0)) return Err::Timeout;
+    SPI0->CLKDIV = div;
+    SPI0->CTL = ctl | SPI_CTL_SPIEN_Msk;
+    if (!spi_wait(SPI_STATUS_SPIENSTS_Msk, SPI_STATUS_SPIENSTS_Msk)) return Err::Timeout;
+  }
+  if (cs != kNoPin) {
+    if (!is_output(cs)) {   // idle high before the first select
+      line_of(cs) = 1;
+      pin_mode(cs, kPushPull);
+      pin_function(cs, 0);
+    }
+    line_of(cs) = 0;
+  }
+  Err e = Err::Ok;
+  const size_t total = duplex ? wn : wn + rn;
+  size_t out = 0, in = 0;
+  uint32_t t0 = micros();
+  while (in < total) {
+    if (out < total && out - in < 8u) {   // no more on the way than the receive FIFO holds
+      SPI0->TX = out < wn && w ? w[out] : 0u;
+      ++out;
+    }
+    if (!(SPI0->STATUS & SPI_STATUS_RXEMPTY_Msk)) {
+      const uint8_t b = uint8_t(SPI0->RX);
+      if (r && duplex) r[in] = b;
+      else if (r && in >= wn) r[in - wn] = b;
+      ++in;
+      t0 = micros();
+    } else if (micros() - t0 > 25000u) {
+      e = Err::Timeout;
+      break;
+    }
+  }
+  if (e == Err::Ok && !spi_wait(SPI_STATUS_BUSY_Msk, 0)) e = Err::Timeout;
+  if (cs != kNoPin) line_of(cs) = 1;
+  if (e != Err::Ok) {   // what is still in the FIFOs must not reach the next transfer
+    NoIrq lock;
+    SYS->IPRST1 |= SYS_IPRST1_SPI0RST_Msk;
+    SYS->IPRST1 &= ~SYS_IPRST1_SPI0RST_Msk;
+  }
+  return e;
+}
+
 // ---- log console, start ----
 namespace {
 void vlog(const char* tag, const char* fmt, va_list ap) {
@@ -426,6 +642,23 @@ void set_wall_clock_ms(int64_t unix_ms) {
 int64_t wall_clock_ms() {
   NoIrq lock;
   return g_wall.read(millis());
+}
+uint32_t device_id(int word) {   // for vr::net's MAC address: words 0 and 1 of the chip's unique ID, through the flash controller
+  NoIrq lock;
+  SYS_UnlockReg();
+  CLK->AHBCLK |= CLK_AHBCLK_ISPCKEN_Msk;
+  FMC->ISPCTL |= FMC_ISPCTL_ISPEN_Msk;
+  FMC->ISPCMD = FMC_ISPCMD_READ_UID;
+  FMC->ISPADDR = uint32_t(word & 1) << 2;
+  FMC->ISPDAT = 0;
+  FMC->ISPTRG = FMC_ISPTRG_ISPGO_Msk;
+  __ISB();
+  while (FMC->ISPTRG & FMC_ISPTRG_ISPGO_Msk) {
+  }
+  const uint32_t id = FMC->ISPDAT;
+  FMC->ISPCTL &= ~FMC_ISPCTL_ISPEN_Msk;
+  SYS_LockReg();
+  return id;
 }
 }  // namespace detail
 }  // namespace verino

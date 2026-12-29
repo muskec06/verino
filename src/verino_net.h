@@ -25,8 +25,6 @@
 #else
 #define VR_HAS_NET 0
 #endif
-#elif defined(VR_BACKEND_NUMICRO)
-#define VR_HAS_NET 0   // not yet
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #define VR_HAS_NET 1
 #else
@@ -42,7 +40,7 @@
 // VR_NET_HAS_W5500: 1 where begin(W5500{...}) exists: STM32, and ESP32 when the project has ESP-IDF's W5500
 // component (idf_component.yml: espressif/w5500); there the W5500 is an Ethernet MAC under ESP-IDF's own
 // network stack (lwIP), so esp-mqtt, esp_http_client, HTTPS and OTA work over it as over Wi-Fi (D-053).
-#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
+#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO)
 #define VR_NET_W5500 1
 #else
 #define VR_NET_W5500 0

@@ -10,6 +10,8 @@ SOURCE, TARGET = ROOT / "chipdata/nuvoton/m031/include/sys.h", ROOT / "src/backe
 # table -> (signal with its unit number, role -> its number); the backend passes unit << 4 | role
 ROUTES = {
     "kUartPins": (r"UART(\d)_(TXD|RXD)", {"TXD": 0, "RXD": 1}),
+    "kI2cPins": (r"I2C(\d)_(SDA|SCL)", {"SDA": 0, "SCL": 1}),
+    "kSpiPins": (r"SPI(\d)_(CLK|MOSI|MISO)", {"CLK": 0, "MOSI": 1, "MISO": 2}),
 }
 
 

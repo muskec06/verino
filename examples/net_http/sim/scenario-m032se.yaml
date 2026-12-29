@@ -1,0 +1,30 @@
+# The same app on a NuMaker-M032SE (Renode) with a W5500 Ethernet module on SPI0. The W5500 model
+# runs DHCP against the runner (10.0.2.15, like QEMU's slirp) and carries the TCP connection to the scenario's
+# http service. Build first: pio run -e numaker_m032se
+board:
+  name: m032se-net-http
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+  parts:
+    - {name: eth, model: w5500, bus: spi0, cs: PA3}
+services:
+  http:
+    routes:
+      - {method: GET, path: /hello, body: "hello from the host\n"}
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 15s
+steps:
+  - expect: {uart: 'net: up 10\.0\.2\.15 on ethernet \(w5500\)', within: 3s}
+  - expect: {uart: 'NET up 10\.0\.2\.15 via ethernet \(w5500\)', within: 100ms, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 2s, new: false}
+  - expect: {uart: 'NET http 200 hello from the host', within: 1s, new: false}
+  - expect: {http: {method: GET, path: '^/hello$'}, within: 6s}   # the next request, 5 s later
+  - at: 7s
+    link: down                                                    # the cable out: PHYCFGR.LNK reads 0
+  - expect: {uart: 'net: link down', within: 200ms}
+  - expect: {uart: 'NET lost', within: 100ms, new: false}
+  - at: 9s
+    link: up
+  - expect: {uart: 'NET back', within: 200ms}
+  - expect: {uart: 'NET http 200 hello from the host', within: 6s}

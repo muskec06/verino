@@ -135,6 +135,9 @@ jobs:
           - {project: examples/timer, env: numaker_m032se}
           - {project: examples/button, env: numaker_m032se}
           - {project: examples/gps, env: numaker_m032se}
+          - {project: examples/weather, env: numaker_m032se}
+          - {project: examples/buses, env: numaker_m032se}
+          - {project: examples/net_http, env: numaker_m032se}
           - {project: examples/partition, env: esp32c3}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}
