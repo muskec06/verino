@@ -24,3 +24,7 @@ Files: src/third_party/fatfs/ff.c.inc, ff.h, diskio.h (ffconf.h is Verino's conf
 This product includes the FreeRTOS Kernel V10.3.1 (http://www.FreeRTOS.org), Copyright (C) 2020 Amazon.com, Inc. or its affiliates,
 MIT License (notice in the files), as distributed in STMicroelectronics' STM32CubeH7 package.
 Files: src/third_party/freertos/ except FreeRTOSConfig.h and portmacro.h, which are Verino's.
+
+This product includes register headers, a startup file and a linker script of the NuMicro M031 series (https://github.com/OpenNuvoton/m031bsp),
+Copyright 2023 Nuvoton Technology Corp., licensed under the Apache License 2.0, and Arm's CMSIS Core headers, Apache License 2.0.
+Files: chipdata/nuvoton/ (origin and commit in its README.md); src/backends/numicro_pins.h is generated from them.

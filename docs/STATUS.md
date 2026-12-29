@@ -20,6 +20,8 @@
   RT scenario pairs (examples and Simora spikes) rerun. Pads are routed by every begin() (0026, NXP's pin data). Clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-67 Nordic nRF52840 (0022, proposed): `src/backends/nrf52.cpp` on Nordic's device files; pins, UART, I2C, SPI, timers,
   ADC, PWM, settings, watchdog and sleep; eight examples pass in Simora on `nrf52840_dk` with twins.
+- Nuvoton NuMicro M031/M032 (0037, proposed), first slice: `src/backends/numicro.cpp`, pins, `Uart`, `Timer`; `timer`, `button` and `gps` pass in Simora on the
+  NuMaker-M032SE with twins. Next: buses, then analog, settings, watchdog, sleep.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
 - Pin solver role `input_pull` (ESP32 and STM32): an input that needs the pin's own pull resistor never lands on
@@ -58,6 +60,7 @@
 |---|---|---|
 | weather | BlackPill F411 / ESP32 (IDF 6.1) / i.MX RT1064 EVK | 14 444 / 157 611 / 7 508 B |
 | weather | nRF52840 DK | 10 030 B |
+| timer / button / gps | NuMaker-M032SE (Cortex-M0, software floating point) | 8 800 / 8 872 / 8 768 B |
 | weather (2.7x smaller than Arduino on F411; ESP32 51 % of Arduino core 3.x) | bench/size, 2026-11-20 | |
 | Simora workbench template (BME280 + SSD1306) | F446RE / G071RB / L432KC / F767ZI | 14 448 / 18 232 / 14 836 / 14 960 B |
 | W5500 MQTT (workbench example) | F446RE / G071RB / L432KC / F767ZI | 17 888 / 22 336 / 18 828 / 19 268 B |

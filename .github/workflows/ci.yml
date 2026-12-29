@@ -132,6 +132,9 @@ jobs:
           - {project: examples/analog, env: nrf52840_dk}
           - {project: examples/settings, env: nrf52840_dk}
           - {project: examples/sleep, env: nrf52840_dk}
+          - {project: examples/timer, env: numaker_m032se}
+          - {project: examples/button, env: numaker_m032se}
+          - {project: examples/gps, env: numaker_m032se}
           - {project: examples/partition, env: esp32c3}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}

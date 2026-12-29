@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- Nuvoton NuMicro M031/M032, first slice (docs/changes/0037): `Pin` with interrupts, `Uart`, `Timer`, delays and logging on the NuMaker-M032SE, with a PlatformIO platform
+  of our own in `tools/platformio/numicro`. Buses, analog, settings, watchdog and sleep are not there yet. Checked in Simora, not on a board.
 - i.MX RT: `vr::micros()` and `vr::millis()` stay right while interrupts are off for more than 1 ms (`vr::NoIrq`), as on STM32; a DHT sensor is read there now. The first call
   no longer counts 1 ms too many, which sent `micros()` back at the first tick (an HC-SR04 read in `begin()` was "missing").
 - Template, examples and `tools/ioc.py` name the version of every PlatformIO platform (docs/changes/0036); projects that exist keep their line.

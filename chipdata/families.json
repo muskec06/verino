@@ -276,5 +276,25 @@
         }
       }
     }
+  },
+  "nuvoton": {
+    "_comment": "Nuvoton NuMicro M031/M032 (change note 0037). Vendored files under chipdata/nuvoton/<series>/, see its README.md; memory sizes come from the PlatformIO board (tools/platformio/numicro/boards). Boards: the console's UART and TX pin; numaker_m032se: PB13 = UART0_TXD to the Nu-Link2-Me's serial port, user manual rev 1.00.",
+    "cxxflags": [
+      "-std=gnu++17",
+      "-fno-exceptions",
+      "-fno-rtti",
+      "-fno-threadsafe-statics",
+      "-fno-use-cxa-atexit"
+    ],
+    "series": {
+      "m031": {
+        "boards": {
+          "numaker_m032se": {
+            "VR_LOG_UART_PORT": 0,
+            "VR_LOG_TX_PIN": 29
+          }
+        }
+      }
+    }
   }
 }

@@ -35,6 +35,8 @@ inline bool settings_name_ok(const char* s) { return s && s[0] && strlen(s) <= 1
 //   Err settings_erase(void*& handle, ns, key);                      // key nullptr: the whole namespace
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_settings.ipp"
+#elif defined(VR_BACKEND_NUMICRO)
+#error "vr::Settings is not on the NuMicro M031/M032 yet"
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
 #include "backends/stm32_settings.ipp"
 #else

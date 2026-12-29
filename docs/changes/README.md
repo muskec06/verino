@@ -39,3 +39,5 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0033](0033-i2c-limit.md) | a driver limits the speed of its I2C bus | applied-pending-review | 0.4 |
 | [0034](0034-esp32-adc-only-when-used.md) | ESP32 family: the ADC driver only in programs that use it | applied-pending-review | 0.4 |
 | [0035](0035-clock64-partition.md) | 64-bit clocks and `vr::Partition` | applied-pending-review | 0.4 |
+| [0036](0036-platform-versions.md) | Every PlatformIO platform has a version | applied-pending-review | 0.4 |
+| [0037](0037-nuvoton-numicro-family.md) | Nuvoton NuMicro M031/M032 as a stand-alone family | proposed | 0.4 |

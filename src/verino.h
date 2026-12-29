@@ -18,7 +18,7 @@
 #else
 #define VR_HAS_DAC 0
 #endif
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO)
 #define VR_HAS_DAC 0
 #else
 #define VR_HAS_DAC 1

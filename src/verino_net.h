@@ -25,6 +25,8 @@
 #else
 #define VR_HAS_NET 0
 #endif
+#elif defined(VR_BACKEND_NUMICRO)
+#define VR_HAS_NET 0   // not yet
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #define VR_HAS_NET 1
 #else

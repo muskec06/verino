@@ -106,6 +106,9 @@ inline void feed() {
 }  // namespace watchdog
 }  // namespace verino
 
+#elif defined(VR_BACKEND_NUMICRO)
+#error "vr::watchdog is not on the NuMicro M031/M032 yet"
+
 #elif defined(VR_BACKEND_NRF52)
 // nRF52 (backends/nrf52.cpp): WDT on the 32768 Hz clock, 1 ms .. 36 h. It runs in light sleep and stops in System OFF.
 // Its timeout cannot be changed once it runs, not even by a software restart: begin() then returns Err::Busy.

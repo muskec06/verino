@@ -404,6 +404,34 @@ elif env.get("PIOPLATFORM") == "nordicnrf52" and not frameworks:  # noqa: F821
     env.BuildSources(str(build / "verino_startup"), str(base / "gcc"), "-<*> +<gcc_startup_*.S>")  # noqa: F821
     env.BuildSources(str(build / "verino_system"), str(base / "src"), f"-<*> +<system_{soc}.c>")  # noqa: F821
     print(f"verino: nordicnrf52 {soc}, cpu={board.get('build.cpu', '')}, fpu={'on' if fpu else 'off'}")
+elif env.get("PIOPLATFORM") == "numicro" and not frameworks:  # noqa: F821
+    # Nuvoton NuMicro M031/M032 without a framework: Nuvoton's headers are vendored in chipdata/nuvoton/<series>/ (change note 0037).
+    root = find_verino(env, "chipdata/nuvoton/README.md")  # noqa: F821
+    if not root:
+        print("verino: ERROR the NuMicro backend needs the Verino library (chipdata/nuvoton); run `pio pkg install` once")
+        env.Exit(1)  # noqa: F821
+    nuvoton = strip_comments(json.loads((root / "chipdata" / "families.json").read_text())["nuvoton"])  # noqa: F821
+    board_id = env.subst("$BOARD")  # noqa: F821
+    series = next((k for k, v in nuvoton["series"].items() if board_id in v["boards"]), None)
+    if not series:
+        print(f"verino: ERROR board {board_id} is not in chipdata/families.json (nuvoton.series)")
+        env.Exit(1)  # noqa: F821
+    base = root / "chipdata" / "nuvoton" / series
+    build = Path(env.subst("$BUILD_DIR"))  # noqa: F821
+    # The clock is the internal 48 MHz oscillator, so Nuvoton's SystemInit() (the crystal's gain) is not needed.
+    defines = ["VR_BACKEND_NUMICRO", "__NO_SYSTEM_INIT", "__STARTUP_CLEAR_BSS", ("__START", "vr_start")]
+    defines += list(nuvoton["series"][series]["boards"][board_id].items())   # console pins
+    env.Append(CXXFLAGS=nuvoton["cxxflags"], CPPDEFINES=defines, CPPPATH=[str(base / "include")])  # noqa: F821
+    script = (base / "gcc" / "gcc_arm_128k.ld").read_text()   # Nuvoton's, with this chip's memory
+    for region, key in (("FLASH", "upload.maximum_size"), ("RAM", "upload.maximum_ram_size")):
+        script = re.sub(rf"(?m)^(\s*{region}\s*\(\w+\)\s*:\s*ORIGIN = \w+, LENGTH = )\w+", rf"\g<1>{int(board.get(key)):#x}", script)
+    ld = build / "verino" / "memory.ld"
+    ld.parent.mkdir(parents=True, exist_ok=True)
+    if not ld.is_file() or ld.read_text() != script:
+        ld.write_text(script)
+    env.Replace(LDSCRIPT_PATH=str(ld))  # noqa: F821
+    env.BuildSources(str(build / "verino_startup"), str(base / "gcc"), "-<*> +<startup_*.S>")  # noqa: F821
+    print(f"verino: numicro {board.get('build.mcu', '')}, cpu={board.get('build.cpu', '')}")
 elif "espidf" in frameworks:
     print("verino: espidf (compiler flags left to ESP-IDF; see template sdkconfig.defaults)")
     if env.GetProjectOption("custom_verino_pins", "auto") == "auto":  # noqa: F821

@@ -1,0 +1,21 @@
+# Button example on the NuMaker-M032SE (Renode): a button to GND on D2 (PC4), its interrupt from the port. Build first: pio run -e numaker_m032se
+# A press (falling edge on PC4) toggles PB14; a release (rising edge) must not count.
+board:
+  name: m032se-button
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PC4: 1}              # released
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {PC4: 0}              # press
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - expect: {pin: {name: PB14, level: 1}, within: 100ms}
+  - at: 1.5s
+    drive: {PC4: 1}              # release: no new press
+  - at: 2s
+    drive: {PC4: 0}              # second press
+  - expect: {uart: 'BTN press 2 led off', within: 500ms, new: false}

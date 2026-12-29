@@ -1,0 +1,468 @@
+// Nuvoton NuMicro M031/M032 backend (change note 0037, Cortex-M0), straight on the registers of chipdata/nuvoton/m031/include.
+// Facts from those headers and the M031/M032 Technical Reference Manual rev 2.02; checked in Simora (Renode) only, NOT on a board. Apache-2.0.
+//
+// PinId = port * 16 + pin, as on STM32: PB14 is 30. Bus numbers are Nuvoton's and start at 0.
+//   Clock: the internal 48 MHz oscillator (HIRC) for the core, the UARTs and the timers; no crystal is needed.
+//   SysTick: millis() and micros().   TIMER0..3: vr::Timer.   Up to 8 pin interrupts.
+//   The pins have no pull resistors to switch on, only the quasi-bidirectional mode, whose weak pull-up holds a pin that is written high:
+//   InputPullup is that mode; InputPulldown is Err::Invalid; OpenDrain needs its resistor outside.
+// Not done yet: I2c, Spi, AnalogIn, AnalogStream, Pwm, Counter, Encoder, settings, watchdog, sleep. A program that uses them does not build.
+// Build flags: VR_LOG_UART_PORT, VR_LOG_TX_PIN (console) and VR_NUMICRO_UARTS (UARTs of the part), from chipdata/families.json.
+#if defined(VR_BACKEND_NUMICRO)
+#include "verino.h"
+#include "clock64.h"
+#include "wall_clock.h"
+#include "NuMicro.h"
+#include "numicro_pins.h"
+
+#include <stdarg.h>
+#include <sys/time.h>
+
+#ifndef VR_LOG_UART_PORT
+#define VR_LOG_UART_PORT 0
+#endif
+#ifndef VR_LOG_TX_PIN
+#define VR_LOG_TX_PIN 29   // PB13
+#endif
+#ifndef VR_NUMICRO_UARTS
+#define VR_NUMICRO_UARTS 3
+#endif
+#ifndef VR_UART_RX_BUFFER
+#define VR_UART_RX_BUFFER 256
+#endif
+static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
+static_assert(VR_NUMICRO_UARTS >= 1 && VR_NUMICRO_UARTS <= 8 && VR_LOG_UART_PORT < VR_NUMICRO_UARTS, "VR_NUMICRO_UARTS: 1 .. 8, with the console");
+
+namespace verino {
+namespace {
+constexpr uint32_t kClock = 48000000u, kReload = kClock / 1000u - 1u;
+volatile uint32_t g_ms = 0;
+
+// SysTick time base, as on STM32 (stm32_common.cpp): while interrupts are off (vr::NoIrq) g_ms stops and SysTick keeps wrapping. A down-counter
+// that jumped up by more than half its period since the last look has wrapped; the outermost NoIrq hands those wraps to g_ms.
+struct {
+  uint32_t ms = 0, val = kReload, wraps = 0;   // val: the full period, or the first look takes the start for a wrap
+} g_st;
+
+void systick_look() {   // interrupts off
+  const uint32_t ms = g_ms, val = SysTick->VAL;
+  if (ms != g_st.ms) {
+    g_st.wraps = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) && val > kReload / 2 ? 1u : 0u;   // reloaded, not yet counted
+  } else if (val > g_st.val + kReload / 2) {
+    ++g_st.wraps;
+  }
+  g_st.ms = ms;
+  g_st.val = val;
+}
+void systick_catch_up() {   // interrupts off
+  systick_look();
+  const uint32_t pending = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) ? 1u : 0u;
+  if (g_st.wraps > pending) {
+    const uint32_t k = g_st.wraps - pending;
+    g_ms = g_ms + k;
+    g_st.ms += k;
+    g_st.wraps = pending;
+  }
+}
+// n / 48 without a division: the Cortex-M0 has none. Exact for every n below 2^16.
+constexpr uint32_t clocks_to_us(uint32_t n) { return (n * 43691u) >> 21; }
+static_assert(kReload < 65536u && clocks_to_us(kReload) == 999u && clocks_to_us(47u) == 0u && clocks_to_us(48u) == 1u && clocks_to_us(47951u) == 998u);
+}  // namespace
+
+NoIrq::NoIrq() : state_(__get_PRIMASK()) { __disable_irq(); }
+NoIrq::~NoIrq() {
+  if (!state_) {   // nested: only the outermost lock turns interrupts back on
+    systick_catch_up();
+    __enable_irq();
+  }
+}
+
+uint32_t millis() { return g_ms; }
+uint32_t micros() {
+  const uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  systick_look();
+  const uint32_t us = (g_st.ms + g_st.wraps) * 1000u + clocks_to_us(kReload - g_st.val);
+  __set_PRIMASK(primask);
+  return us;
+}
+namespace {
+detail::Clock64 g_clock64;
+}  // namespace
+uint64_t millis64() {
+  NoIrq lock;
+  return g_clock64.ms(millis());
+}
+uint64_t micros64() {
+  NoIrq lock;
+  const uint32_t ms = millis();
+  return g_clock64.us(ms, micros());
+}
+// At least `ms` (change note 0008): the first tick may come at once, so one more is waited.
+void delay_ms(uint32_t ms) {
+  const uint32_t t0 = millis();
+  const uint32_t want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
+  while (millis() - t0 < want) __WFI();
+}
+void delay_us(uint32_t us) {
+  const uint32_t t0 = micros();
+  while (micros() - t0 < us) {
+  }
+}
+
+// ---- pins ----
+namespace {
+enum GpioMode : uint32_t { kIn = 0, kPushPull = 1, kOpenDrain = 2, kQuasi = 3 };
+constexpr bool pin_ok(PinId id) { return id < 128; }   // PA0..PH15
+GPIO_T* port_of(PinId id) { return reinterpret_cast<GPIO_T*>(GPIO_BASE + (id >> 4) * 0x40u); }
+volatile uint32_t& line_of(PinId id) { return GPIO_PIN_DATA(id >> 4, id & 15u); }   // one pin, without a read-modify-write
+char letter(PinId id) { return char('A' + (id >> 4)); }
+
+void pin_function(PinId id, uint32_t mfp) {   // SYS->GPA_MFPL .. GPH_MFPH, four bits a pin
+  NoIrq lock;
+  volatile uint32_t& reg = (&SYS->GPA_MFPL)[id >> 3];
+  const uint32_t at = (id & 7u) * 4u;
+  reg = (reg & ~(15u << at)) | mfp << at;
+}
+void pin_mode(PinId id, GpioMode mode) {
+  NoIrq lock;
+  const uint32_t at = (id & 15u) * 2u;
+  port_of(id)->MODE = (port_of(id)->MODE & ~(3u << at)) | mode << at;
+}
+bool is_output(PinId id) { return (port_of(id)->MODE >> (id & 15u) * 2u & 3u) == kPushPull && ((&SYS->GPA_MFPL)[id >> 3] >> (id & 7u) * 4u & 15u) == 0; }
+
+template <size_t N>
+Err pin_route(const PinRoute (&table)[N], const char* unit, const char* role, uint8_t signal, PinId pin) {
+  if (pin == kNoPin) return Err::Ok;
+  for (const PinRoute& r : table)
+    if (r.pin == pin && r.signal == signal) {
+      pin_function(pin, r.mfp);
+      return Err::Ok;
+    }
+  if (!pin_ok(pin)) log::error("pin %u: no such pin", unsigned(pin));
+  else log::error("P%c%u does not carry %s%u %s", letter(pin), unsigned(pin & 15u), unit, unsigned(signal >> 4), role);
+  return Err::Invalid;
+}
+}  // namespace
+
+Err Pin::begin() {
+  if (!pin_ok(id_)) return Err::Invalid;
+  switch (mode_) {
+    case Output:
+      if (!is_output(id_)) line_of(id_) = 0;   // the chip resets its output latches to 1; an output starts low, as on the other chips
+      pin_mode(id_, kPushPull);
+      break;
+    case Input: pin_mode(id_, kIn); break;
+    case InputPullup:
+      line_of(id_) = 1;
+      pin_mode(id_, kQuasi);
+      break;
+    case InputPulldown:
+      log::error("P%c%u: this chip has no pull-down; use a resistor and vr::Input", letter(id_), unsigned(id_ & 15u));
+      return Err::Invalid;
+    case OpenDrain:
+      line_of(id_) = 1;
+      pin_mode(id_, kOpenDrain);
+      break;
+  }
+  pin_function(id_, 0);
+  return Err::Ok;
+}
+void Pin::high() { line_of(id_) = 1; }
+void Pin::low() { line_of(id_) = 0; }
+void Pin::toggle() { line_of(id_) = port_of(id_)->DOUT >> (id_ & 15u) & 1u ? 0 : 1; }
+bool Pin::read() const { return line_of(id_) & 1u; }
+
+namespace {
+struct PinIsr {
+  Pin::Callback cb;
+  void* ctx;
+  uint8_t id;
+};
+constexpr uint8_t kPinIsrs = 8;
+PinIsr g_pin_isr[kPinIsrs];
+void gpio_isr(uint8_t ports) {   // bit n: port n belongs to this interrupt
+  for (uint8_t port = 0; port < 8; ++port) {
+    if (!(ports >> port & 1u)) continue;
+    GPIO_T* g = port_of(PinId(port << 4));
+    const uint32_t pending = g->INTSRC;
+    if (!pending) continue;
+    g->INTSRC = pending;
+    for (const PinIsr& p : g_pin_isr)
+      if (p.cb && (p.id >> 4) == port && (pending >> (p.id & 15u) & 1u)) p.cb(p.ctx);
+  }
+}
+}  // namespace
+
+void Pin::attach(Callback cb, void* ctx, uint8_t edge) {   // edge: 0 falling, 1 rising, 2 both
+  if (!pin_ok(id_)) return;
+  uint8_t slot = 0xFF;
+  for (uint8_t i = 0; i < kPinIsrs; ++i)
+    if (g_pin_isr[i].cb && g_pin_isr[i].id == id_) slot = i;
+  for (uint8_t i = 0; cb && slot == 0xFF && i < kPinIsrs; ++i)
+    if (!g_pin_isr[i].cb) slot = i;
+  if (slot == 0xFF) {
+    if (cb) log::error("P%c%u: all %u pin interrupts are in use", letter(id_), unsigned(id_ & 15u), unsigned(kPinIsrs));
+    return;
+  }
+  GPIO_T* g = port_of(id_);
+  const uint32_t bit = 1u << (id_ & 15u);
+  {
+    NoIrq lock;
+    g->INTEN &= ~(bit | bit << 16);   // low half: falling, high half: rising
+    g_pin_isr[slot] = {cb, ctx, id_};
+    if (!cb) return;
+    g->INTTYPE &= ~bit;               // edges
+    g->INTSRC = bit;
+    g->INTEN |= (edge != 1 ? bit : 0) | (edge != 0 ? bit << 16 : 0);
+  }
+  const uint8_t port = id_ >> 4;
+  const IRQn_Type irq = port >= 2 && port <= 5 ? GPIO_PCPDPEPF_IRQn : GPIO_PAPBPGPH_IRQn;
+  NVIC_SetPriority(irq, 2);
+  NVIC_EnableIRQ(irq);
+}
+void Pin::on_falling(Callback cb, void* ctx) { attach(cb, ctx, 0); }
+void Pin::on_rising(Callback cb, void* ctx) { attach(cb, ctx, 1); }
+
+// ---- vr::Timer on TIMER0..3 in periodic mode: the 24-bit counter starts again at the compare value, so no period is lost ----
+namespace {
+struct TimerSlot {
+  Timer::Callback cb;
+  void* ctx;
+};
+TimerSlot g_timer[4];
+uint8_t g_timers_used = 0;
+TIMER_T* timer_of(uint8_t i) { return reinterpret_cast<TIMER_T*>((i < 2 ? TIMER0_BASE : TIMER2_BASE) + (i & 1u) * 0x20u); }
+void timer_isr(uint8_t i) {
+  timer_of(i)->INTSTS = TIMER_INTSTS_TIF_Msk;
+  if (g_timer[i].cb) g_timer[i].cb(g_timer[i].ctx);
+}
+}  // namespace
+
+Err Timer::begin() {
+  if (unit_ != 0xFF) return Err::Ok;
+  if (hz_ == 0 || hz_ > 100000u) return Err::Invalid;
+  if (g_timers_used >= 4) return Err::Busy;
+  const uint8_t i = g_timers_used++;
+  g_timer[i] = {cb_, ctx_};
+  const uint32_t clocks = (kClock + hz_ / 2u) / hz_, prescale = clocks >> 24;   // 1 Hz: 48 000 000 / 3 fits the 24-bit counter
+  CLK->APBCLK0 |= CLK_APBCLK0_TMR0CKEN_Msk << i;
+  CLK->CLKSEL1 |= CLK_CLKSEL1_TMR0SEL_Msk << (i * 4u);   // 7: HIRC
+  TIMER_T* t = timer_of(i);
+  t->CTL = TIMER_CTL_RSTCNT_Msk;
+  t->CMP = clocks / (prescale + 1u);
+  t->INTSTS = TIMER_INTSTS_TIF_Msk;
+  t->CTL = TIMER_CTL_INTEN_Msk | TIMER_PERIODIC_MODE | prescale;
+  unit_ = i;
+  const IRQn_Type irq = IRQn_Type(TMR0_IRQn + i);
+  NVIC_SetPriority(irq, 1);
+  NVIC_EnableIRQ(irq);
+  t->CTL |= TIMER_CTL_CNTEN_Msk;
+  return Err::Ok;
+}
+void Timer::stop() {
+  if (unit_ != 0xFF) timer_of(unit_)->CTL &= ~TIMER_CTL_CNTEN_Msk;
+}
+void Timer::start() {
+  if (unit_ == 0xFF) return;
+  TIMER_T* t = timer_of(unit_);
+  t->CTL |= TIMER_CTL_RSTCNT_Msk;   // a full period; the bit also clears CNTEN and then itself
+  for (uint8_t n = 0; n < 100 && (t->CTL & (TIMER_CTL_RSTCNT_Msk | TIMER_CTL_ACTSTS_Msk)); ++n) {
+  }
+  t->INTSTS = TIMER_INTSTS_TIF_Msk;
+  t->CTL |= TIMER_CTL_CNTEN_Msk;
+}
+
+// ---- Uart on UART0..7: writes fill the FIFO (16 bytes), an interrupt puts what arrives into a ring ----
+namespace {
+UART_T* uart_of(uint8_t port) { return reinterpret_cast<UART_T*>(UART0_BASE + port * 0x1000u); }
+struct Ring {
+  volatile uint8_t buf[VR_UART_RX_BUFFER];
+  volatile uint16_t head, tail;
+};
+Ring g_rings[VR_NUMICRO_UARTS];
+bool g_uart_open[VR_NUMICRO_UARTS];
+uint32_t g_uart_byte_us[VR_NUMICRO_UARTS];
+void (*g_uart_isr)(uint8_t) = nullptr;   // set by the first Uart: a program with the console only keeps no rings
+
+void uart_isr(uint8_t port) {
+  if (port >= VR_NUMICRO_UARTS || !g_uart_open[port]) return;
+  UART_T* u = uart_of(port);
+  Ring& r = g_rings[port];
+  u->FIFOSTS = u->FIFOSTS & (UART_FIFOSTS_BIF_Msk | UART_FIFOSTS_FEF_Msk | UART_FIFOSTS_PEF_Msk | UART_FIFOSTS_RXOVIF_Msk);
+  while (!(u->FIFOSTS & UART_FIFOSTS_RXEMPTY_Msk)) {
+    const uint8_t c = uint8_t(u->DAT);
+    const uint16_t next = uint16_t(r.head + 1u == VR_UART_RX_BUFFER ? 0 : r.head + 1u);
+    if (next != r.tail) {   // a full ring drops the byte
+      r.buf[r.head] = c;
+      r.head = next;
+    }
+  }
+}
+
+size_t uart_tx(uint8_t port, const uint8_t* d, size_t n) {
+  UART_T* u = uart_of(port);
+  for (size_t i = 0; i < n; ++i) {
+    if (u->FIFOSTS & UART_FIFOSTS_TXFULL_Msk) {
+      const uint32_t t0 = micros();
+      while (u->FIFOSTS & UART_FIFOSTS_TXFULL_Msk)
+        if (micros() - t0 > 2u * g_uart_byte_us[port] + 1000u) return i;
+    }
+    u->DAT = d[i];
+  }
+  return n;
+}
+
+Err uart_open(uint8_t port, PinId tx, PinId rx, uint32_t baud) {
+  const uint32_t div = (kClock + baud / 2u) / baud;   // mode 2: baud = clock / (BRD + 2)
+  if (div < 11u || div > 0xFFFFu) {                   // above 11 clocks a bit the rate is off by less than 5 %
+    log::error("UART%u: %u baud is out of range", unsigned(port), unsigned(baud));
+    return Err::Invalid;
+  }
+  static constexpr uint8_t kSel[] = {CLK_CLKSEL1_UART0SEL_Pos, CLK_CLKSEL1_UART1SEL_Pos, CLK_CLKSEL3_UART2SEL_Pos, CLK_CLKSEL3_UART3SEL_Pos,
+                                     CLK_CLKSEL3_UART4SEL_Pos, CLK_CLKSEL3_UART5SEL_Pos, CLK_CLKSEL3_UART6SEL_Pos, CLK_CLKSEL3_UART7SEL_Pos};
+  volatile uint32_t& sel = port < 2 ? CLK->CLKSEL1 : CLK->CLKSEL3;
+  sel = (sel & ~(7u << kSel[port])) | 3u << kSel[port];   // HIRC
+  CLK->APBCLK0 |= CLK_APBCLK0_UART0CKEN_Msk << port;
+  UART_T* u = uart_of(port);
+  Err e = pin_route(kUartPins, "UART", "TXD", uint8_t(port << 4), tx);
+  if (e == Err::Ok) e = pin_route(kUartPins, "UART", "RXD", uint8_t(port << 4 | 1), rx);
+  if (e != Err::Ok) return e;
+  u->FUNCSEL = 0;
+  u->LINE = UART_WORD_LEN_8;
+  u->FIFO = UART_FIFO_RXRST_Msk | UART_FIFO_TXRST_Msk;   // an interrupt from the first byte on
+  u->BAUD = UART_BAUD_MODE2 | (div - 2u);
+  g_uart_byte_us[port] = 10000000u / baud + 1u;
+  g_uart_open[port] = true;
+  return Err::Ok;
+}
+}  // namespace
+
+Err Uart::begin() {
+  if (bus_.port >= VR_NUMICRO_UARTS || baud_ == 0) return Err::Invalid;
+  if (g_uart_open[bus_.port] && bus_.port != VR_LOG_UART_PORT) return Err::Ok;
+  const Err e = uart_open(bus_.port, bus_.tx, bus_.rx, baud_);
+  if (e != Err::Ok || bus_.rx == kNoPin) return e;
+  static constexpr IRQn_Type kIrq[] = {UART02_IRQn, UART13_IRQn, UART02_IRQn, UART13_IRQn, UART46_IRQn, UART57_IRQn, UART46_IRQn, UART57_IRQn};
+  g_uart_isr = uart_isr;
+  uart_of(bus_.port)->INTEN = UART_INTEN_RDAIEN_Msk;
+  NVIC_SetPriority(kIrq[bus_.port], 2);
+  NVIC_EnableIRQ(kIrq[bus_.port]);
+  return Err::Ok;
+}
+size_t Uart::write(const uint8_t* d, size_t n) { return bus_.port >= VR_NUMICRO_UARTS || !g_uart_open[bus_.port] ? 0 : uart_tx(bus_.port, d, n); }
+Err Uart::flush(uint32_t timeout_ms) {
+  if (bus_.port >= VR_NUMICRO_UARTS || !g_uart_open[bus_.port]) return Err::Invalid;
+  const uint32_t t0 = millis();
+  while (!(uart_of(bus_.port)->FIFOSTS & UART_FIFOSTS_TXEMPTYF_Msk))   // set after the last stop bit
+    if (millis() - t0 > timeout_ms) return Err::Timeout;
+  return Err::Ok;
+}
+size_t Uart::available() {
+  if (bus_.port >= VR_NUMICRO_UARTS) return 0;
+  const Ring& r = g_rings[bus_.port];
+  const int32_t n = int32_t(r.head) - int32_t(r.tail);
+  return size_t(n < 0 ? n + VR_UART_RX_BUFFER : n);
+}
+size_t Uart::read(uint8_t* buf, size_t n, uint32_t timeout_ms) {
+  if (bus_.port >= VR_NUMICRO_UARTS) return 0;
+  Ring& r = g_rings[bus_.port];
+  const uint32_t t0 = millis();
+  size_t k = 0;
+  while (k < n) {
+    if (r.tail != r.head) {
+      buf[k++] = r.buf[r.tail];
+      r.tail = uint16_t(r.tail + 1u == VR_UART_RX_BUFFER ? 0 : r.tail + 1u);
+    } else if (millis() - t0 >= timeout_ms) {
+      break;
+    }
+  }
+  return k;
+}
+
+// ---- log console, start ----
+namespace {
+void vlog(const char* tag, const char* fmt, va_list ap) {
+  char buf[128];
+  size_t n = format(buf, sizeof buf, "[%s] ", tag);
+  n += vformat(buf + n, sizeof buf - n - 2, fmt, ap);
+  if (n > sizeof buf - 3) n = sizeof buf - 3;
+  buf[n++] = '\r';
+  buf[n++] = '\n';
+  uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(buf), n);
+}
+}  // namespace
+namespace log {
+void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
+void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
+void error(const char* f, ...) { va_list ap; va_start(ap, f); vlog("E", f, ap); va_end(ap); }
+void fatal(const char* f, ...) { va_list ap; va_start(ap, f); vlog("F", f, ap); for (;;) {} }
+}  // namespace log
+
+namespace detail {
+void log_raw(const char* s, size_t n) { uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(s), n); }
+
+void system_init() {
+  SYS_UnlockReg();
+  CLK->PWRCTL |= CLK_PWRCTL_HIRCEN_Msk;
+  for (uint32_t n = 0; n < 100000u && !(CLK->STATUS & CLK_STATUS_HIRCSTB_Msk); ++n) {
+  }
+  CLK->CLKSEL0 = (CLK->CLKSEL0 & ~CLK_CLKSEL0_HCLKSEL_Msk) | CLK_CLKSEL0_HCLKSEL_HIRC;   // CONFIG0 may start the chip on the crystal
+  CLK->CLKDIV0 &= ~CLK_CLKDIV0_HCLKDIV_Msk;
+  SYS_LockReg();
+  SysTick->LOAD = kReload;
+  SysTick->VAL = 0;
+  SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
+  uart_open(VR_LOG_UART_PORT, VR_LOG_TX_PIN, kNoPin, 115200);
+}
+
+namespace {
+WallClock g_wall;
+}  // namespace
+void set_wall_clock_ms(int64_t unix_ms) {
+  NoIrq lock;
+  g_wall.set(unix_ms, millis());
+}
+int64_t wall_clock_ms() {
+  NoIrq lock;
+  return g_wall.read(millis());
+}
+}  // namespace detail
+}  // namespace verino
+
+// The startup file ends in __START (= vr_start, set by tools/verino_pre.py): run the C++ constructors (the AutoBegin lists), then main().
+extern "C" int main();
+extern "C" void __libc_init_array(void);
+extern "C" void vr_start() {
+  __libc_init_array();
+  main();
+  for (;;) {}
+}
+extern "C" void SysTick_Handler() { verino::g_ms = verino::g_ms + 1; }
+extern "C" void GPABGH_IRQHandler() { verino::gpio_isr(0xC3); }
+extern "C" void GPCDEF_IRQHandler() { verino::gpio_isr(0x3C); }
+extern "C" void TMR0_IRQHandler() { verino::timer_isr(0); }
+extern "C" void TMR1_IRQHandler() { verino::timer_isr(1); }
+extern "C" void TMR2_IRQHandler() { verino::timer_isr(2); }
+extern "C" void TMR3_IRQHandler() { verino::timer_isr(3); }
+namespace {
+void uart_pair(uint8_t a, uint8_t b) {
+  if (!verino::g_uart_isr) return;
+  verino::g_uart_isr(a);
+  verino::g_uart_isr(b);
+}
+}  // namespace
+extern "C" void UART02_IRQHandler() { uart_pair(0, 2); }
+extern "C" void UART13_IRQHandler() { uart_pair(1, 3); }
+extern "C" void UART46_IRQHandler() { uart_pair(4, 6); }
+extern "C" void UART57_IRQHandler() { uart_pair(5, 7); }
+
+extern "C" int _gettimeofday(struct timeval* tv, void*) {
+  if (tv) {
+    const int64_t ms = verino::detail::wall_clock_ms();
+    tv->tv_sec = time_t(ms / 1000);
+    tv->tv_usec = suseconds_t((ms % 1000) * 1000);
+  }
+  return 0;
+}
+#endif

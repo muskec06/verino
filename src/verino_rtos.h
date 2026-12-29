@@ -28,6 +28,8 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #define VR_RTOS_FREERTOS 1
+#elif defined(VR_BACKEND_NUMICRO)
+#error "verino_rtos.h: FreeRTOS is not on the NuMicro M031/M032"
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52)
 #if defined(VR_MODE_IOC)
 #include "verino_ioc.h"

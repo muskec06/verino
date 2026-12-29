@@ -1,0 +1,11 @@
+# Timer example on the NuMaker-M032SE (Renode): TIMER1 at 1 kHz against millis() on SysTick. Build first: pio run -e numaker_m032se
+board:
+  name: m032se-timer
+  engine: renode
+  platform: "numicro:M032SE3AE"
+  uart: uart0
+firmware: ../.pio/build/numaker_m032se/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: (999|1000) ticks, millis: 1000', within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}
