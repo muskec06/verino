@@ -47,6 +47,8 @@ The owner wants low-cost parts that a local distributor stocks; Simora runs firm
 - `sleep::light` and `deep` are both Power-down mode, the lowest of the chip; `deep` restarts it afterwards. The time comes from a timer on the 38.4 kHz
   oscillator, which is measured against the 48 MHz one once a minute; the first sleep keeps one of the four timers. No wake-up by UART.
 - FreeRTOS with the kernel's Cortex-M0 port, as on the STM32G0. With its 4 KB for the app's stack the `rtos` example takes 9.4 of the chip's 16 KB RAM.
+- Pin solver `tools/pins_numicro.py`: what a pin can carry comes from the same `sys.h` as the backend's table. It keeps ADC pins, the only SPI0 pins and the I2C0
+  pair for what needs them, and refuses what the backend would (eight interrupts, two frequencies on one PWM counter).
 - No CAN on these chips: `verino_can.h` stops the build with a message. BLE and ESP-NOW are Espressif's only, as before.
 - Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, `analog`, `stream`, `knob`, `settings`, `watchdog`, `sleep`, `rtos`, each with a twin that must fail), not on a board.
 
