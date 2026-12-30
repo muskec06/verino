@@ -80,7 +80,8 @@
   0025 i.MX RT pin solver, 0026 i.MX RT pads, 0027 H743 stand-alone, 0028 FreeRTOS without an SDK, 0029 counters on the ESP32-C3,
   0030 a W5500 comes back, 0031 a stuck I2C bus is freed (STM32, nRF52840, i.MX RT),
   0032 every ESP32 chip on espressif32 9.0.0 (ESP32-C5), 0036 a version for every PlatformIO platform.
-- 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String: proposed.
+- 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String,
+  0038 what a driver needs (`uses`, `pins` in its manifest): proposed.
 
 ## Open questions for the design session
 

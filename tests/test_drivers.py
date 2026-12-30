@@ -16,6 +16,7 @@ def make_driver(repo: Path, name="foo", licence="MIT", body="int x;", **verino):
     (d / "src" / f"{name}.cpp").write_text(body)
     (d / "examples" / "basic" / "app.cpp").write_text("// example")
     v = {"level": "build", "bus": "i2c", "i2c_addresses": ["0x10"], "io_voltage": "3.3", "chips": [name.upper()]}
+    v["uses"] = []
     v.update(verino)
     (d / "library.json").write_text(json.dumps({
         "name": f"verino-{name}", "version": "1.0.0", "description": f"{name} sensor", "license": licence,
@@ -148,3 +149,86 @@ def test_requires_and_support_kind(tmp_path):
     shutil.rmtree(p / "lib" / "common")
     assert drivers.missing(p) == ["common"]
     assert any("requires nope" in e for e in drivers.check_driver(make_driver(r, "bar", requires=["nope"])))
+
+
+# ---- what a driver needs (docs/changes/0038)
+
+HEADER = """#include <verino.h>
+// vr::NoIrq in a comment and "vr::Uart" in a string need nothing
+class Foo {
+ public:
+  Foo(vr::Spi& bus, vr::PinId cs, vr::PinId busy, vr::PinId reset = vr::kNoPin) : dev_(bus, cs, vr::mhz(4)), busy_(busy, vr::Input) {}
+  void go() { vr::delay_us(5); const char* s = "vr::Uart"; }
+  static bool probe(vr::PinId other);
+};
+"""
+PINS = {"cs": "spi_cs", "busy": "input", "reset": {"role": "output", "optional": True}}
+
+
+def spi_driver(tmp_path, header=HEADER, uses=("delay", "pin", "spi"), pins=PINS):
+    d = make_driver(tmp_path, bus="spi", uses=list(uses), pins=pins)
+    (d / "src" / "foo.h").write_text(header)
+    return d
+
+
+def test_needs_are_read_from_the_source(tmp_path):
+    d = spi_driver(tmp_path)
+    assert drivers.uses_of(d) == (["delay", "pin", "spi"], [])
+    assert drivers.constructor_pins(d) == {"cs": False, "busy": False, "reset": True}
+    assert drivers.check_driver(d) == []
+
+
+@pytest.mark.parametrize("change, expect", [
+    (dict(uses=("spi",)), "drivers.py needs"),
+    (dict(uses=("delay", "log", "pin", "spi")), "drivers.py needs"),
+    (dict(header=HEADER.replace("vr::delay_us(5)", "vr::warp(5)")), "vr::warp is not in SURFACES"),
+    (dict(header=HEADER + "using namespace vr;"), "written with vr::"),
+    (dict(pins={k: v for k, v in PINS.items() if k != "busy"}), "the constructor takes cs, busy, reset"),
+    (dict(pins={**PINS, "dio1": "input"}), "the constructor takes cs, busy, reset"),
+    (dict(pins={**PINS, "busy": "listen"}), "role 'listen' is not one of"),
+    (dict(pins={**PINS, "busy": "spi_miso"}), "role 'spi_miso' is not one of"),
+    (dict(pins={**PINS, "reset": "output"}), "reset is optional"),
+    (dict(pins={**PINS, "busy": {"role": "input", "optional": True}}), "busy is not optional"),
+    (dict(pins={**PINS, "cs": "output"}), "names its chip select"),
+])
+def test_rules_of_needs(tmp_path, change, expect):
+    errs = drivers.check_driver(spi_driver(tmp_path, **change))
+    assert any(expect in e for e in errs), errs
+
+
+def test_a_missing_uses_is_refused_and_written(repo):
+    f = repo / "drivers" / "foo" / "library.json"
+    m = json.loads(f.read_text())
+    del m["verino"]["uses"]
+    f.write_text(json.dumps(m))
+    (repo / "drivers" / "foo" / "src" / "foo.cpp").write_text("void f() { vr::log::error(\"x\"); }")
+    assert any("drivers.py needs" in e for e in drivers.check_driver(repo / "drivers" / "foo"))
+    assert drivers.write_needs(repo) == ["foo"] and drivers.write_needs(repo) == []
+    assert drivers.manifest(repo / "drivers" / "foo")["verino"]["uses"] == ["log"]
+    assert drivers.main(["index", str(repo)]) == 0 and drivers.check_repo(repo) == []
+    assert drivers.build_index(repo)["drivers"][0]["uses"] == ["log"]
+
+
+def test_needs_follow_requires_and_the_arduino_layer(tmp_path):
+    base = make_driver(tmp_path, "base", body="void f(vr::I2c& b) { vr::delay_ms(1); }", kind="support")
+    top = make_driver(tmp_path, "top", body="#include <Arduino.h>\nuint32_t f() { return vr::millis(); }", requires=["base"])
+    assert drivers.uses_of(base)[0] == ["delay", "i2c"]
+    assert drivers.uses_of(top)[0] == ["arduino", "clock", "delay", "i2c"]
+
+
+def test_a_pin_that_another_constructor_does_without_is_optional(tmp_path):
+    d = make_driver(tmp_path)
+    (d / "src" / "foo.h").write_text("class A { public: A(vr::PinId a, vr::PinId b, const vr::Pin* irq = nullptr); };\n"
+                                     "class B { public: explicit B(vr::PinId a); };")
+    assert drivers.constructor_pins(d) == {"a": False, "b": True, "irq": True}
+
+
+def test_pin_roles_are_those_of_the_solver():
+    import pins
+    assert set(drivers.PIN_ROLES) == pins.ROLES - set(pins.BUS_ROLES)
+
+
+def test_the_names_of_core_in_the_table_exist():
+    core = "".join(p.read_text() for p in (Path(drivers.__file__).resolve().parents[1] / "src").glob("*.h"))
+    import re
+    assert [n for n in drivers.SURFACES if not re.search(rf"\b{n}\b", core)] == []

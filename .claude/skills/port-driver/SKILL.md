@@ -25,7 +25,7 @@ Only MIT, BSD, Apache-2.0 or zlib. Anything else: ask the user (AGENTS.md case 4
 
 ## Mandatory (all four)
 
-1. The driver is a PlatformIO library: `library.json` with name, version, licence, a dependency on `verino` and a `verino` section (`level`, `bus`, `i2c_addresses` for I2C, `io_voltage`, `chips`).
+1. The driver is a PlatformIO library: `library.json` with name, version, licence, a dependency on `verino` and a `verino` section (`level`, `bus`, `i2c_addresses` for I2C, `io_voltage`, `chips`). `pins` names each pin of the constructor with a role of `tools/pins.py` (`"busy": "input"`, `"reset": {"role": "output", "optional": true}`; an SPI driver has `"cs": "spi_cs"`); `uses` is written by `tools/drivers.py needs <repo>`. Write `vr::` out, the tool reads the names.
 2. It depends only on Verino Core (or the Arduino compat layer); no `esp_*` or `HAL_*` calls, unless the driver is bound to one SDK (`"sdk": "espidf"` or `"stm32cube"` in the `verino` section). Unchanged vendor code is listed in `"vendored": ["src/st"]` and keeps its `LICENSE` and `UPSTREAM_COMMIT` next to it.
 3. `examples/basic` builds for the ESP32 and STM32 example boards.
 4. Licence is permissive and the original notice is kept.
@@ -54,4 +54,4 @@ A run on a real board with `-DVR_I2C_TRACE` logs every transaction as a replay-s
 
 ## Check and publish
 
-`python tools/drivers.py check <verino-drivers>` enforces the four mandatory rules and that `index.json` is current (`tools/drivers.py index <repo>` rewrites it). A new driver made inside a project stays in that project's `lib/`; offering it to verino-drivers is a PR, which needs the user's yes.
+`python tools/drivers.py check <verino-drivers>` enforces the four mandatory rules, `uses` and `pins`, and that `index.json` is current (`tools/drivers.py index <repo>` rewrites it). A new driver made inside a project stays in that project's `lib/`; offering it to verino-drivers is a PR, which needs the user's yes.

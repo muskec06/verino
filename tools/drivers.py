@@ -6,8 +6,9 @@
     python tools/drivers.py info lis3dh              one driver's manifest
     python tools/drivers.py fetch bme280 ssd1306     copy into ./lib/<name>/ (--dest DIR, --force)
     python tools/drivers.py sync                     fetch what verino.yaml lists under `drivers:`
+    python tools/drivers.py needs REPO               write what each driver uses of Verino (`uses`) into its library.json
     python tools/drivers.py index REPO               write REPO/index.json from drivers/*/library.json
-    python tools/drivers.py check REPO               the four mandatory rules, and index.json up to date
+    python tools/drivers.py check REPO               the four mandatory rules, what each driver needs, and index.json up to date
 
 The repository is taken from --repo PATH, else $VERINO_DRIVERS (a local clone), else a cached
 shallow clone of DEFAULT_URL in ~/.cache/verino/drivers (--update pulls it).
@@ -103,7 +104,7 @@ def entry(drv: Path, repo: Path) -> dict:
     e = {"name": drv.name, "package": m["name"], "version": m["version"],
          "description": m.get("description", ""), "license": m.get("license", ""),
          "keywords": m.get("keywords", []), "path": drv.relative_to(repo).as_posix()}
-    e.update({k: v[k] for k in ("kind", "chips", "bus", "i2c_addresses", "io_voltage", "level", "sdk", "requires", "size")
+    e.update({k: v[k] for k in ("kind", "chips", "bus", "i2c_addresses", "io_voltage", "level", "sdk", "requires", "uses", "pins", "size")
               if k in v})
     if m.get("platforms"):
         e["platforms"] = m["platforms"]
@@ -121,6 +122,134 @@ def index_text(repo: Path) -> str:
 
 # Rule 2: no SDK calls in a driver unless it says it is for that SDK only.
 SDK_CALL = re.compile(r"\b(esp_[a-z0-9_]+|HAL_[A-Za-z0-9_]+|gpio_[a-z_]+|i2c_master_[a-z_]+)\s*\(")
+
+
+# What a driver needs (docs/changes/0038). `uses`: the parts of Verino Core that its own source names, written by `needs`.
+# None: a type, a constant or a helper that needs nothing of the chip.
+SURFACES = {
+    "I2c": "i2c", "I2cDevice": "i2c",
+    "Spi": "spi", "SpiDevice": "spi", "SpiMode": "spi", "SpiMode0": "spi", "SpiMode1": "spi", "SpiMode2": "spi", "SpiMode3": "spi",
+    "Uart": "uart",
+    "Pin": "pin", "PinMode": "pin", "Output": "pin", "Input": "pin", "InputPullup": "pin", "InputPulldown": "pin", "OpenDrain": "pin",
+    "delay_ms": "delay", "delay_us": "delay",
+    "millis": "clock", "micros": "clock", "millis64": "clock", "micros64": "clock",
+    "NoIrq": "irq.mask", "log": "log",
+    "Err": None, "PinId": None, "kNoPin": None, "mhz": None, "khz": None, "format": None, "vformat": None,
+}
+# The roles of tools/pins.py without the bus lines, which belong to the bus and not to a driver (tests/test_drivers.py holds the two together;
+# pins.py needs PyYAML, this tool does not).
+PIN_ROLES = ("adc", "counter", "dac", "encoder_a", "encoder_b", "input", "input_irq", "input_pull", "output", "pwm", "spi_cs")
+TOKEN = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def code_of(f: Path) -> str:
+    """A source file without its comments and with empty strings."""
+    return TOKEN.sub(lambda m: '""' if m[0][0] == '"' else " ", f.read_text(errors="replace"))
+
+
+def sources(drv: Path) -> list[Path]:
+    return [f for f in sorted((drv / "src").rglob("*")) if f.suffix in (".c", ".cpp", ".h", ".hpp")]
+
+
+def uses_of(drv: Path, _seen: set | None = None) -> tuple[list[str], list[str]]:
+    """(the surfaces that the driver and the drivers it requires use, what is wrong)."""
+    seen = _seen if _seen is not None else set()
+    seen.add(drv.name)
+    uses, errs = set(), []
+    for f in sources(drv):
+        text = code_of(f)
+        where = f"{drv.name}: {f.relative_to(drv)}"
+        if re.search(r"#\s*include\s*<Arduino\.h>", f.read_text(errors="replace")):
+            uses.add("arduino")
+        if re.search(r"\busing\s+namespace\s+vr\b|\bnamespace\s+\w+\s*=\s*vr\b", text):
+            errs.append(f"{where}: names of Verino are written with vr::, so that `uses` can be read from the source")
+        for name in sorted(set(re.findall(r"\bvr\s*::\s*(\w+)", text))):
+            if name not in SURFACES:
+                errs.append(f"{where}: vr::{name} is not in SURFACES (tools/drivers.py): add it with the part of Core that it needs")
+            elif SURFACES[name]:
+                uses.add(SURFACES[name])
+    for r in manifest(drv).get("verino", {}).get("requires", []):
+        if r not in seen and (drv.parent / r / "library.json").is_file():
+            more, wrong = uses_of(drv.parent / r, seen)
+            uses |= set(more)
+            errs += wrong
+    return sorted(uses), errs
+
+
+def constructor_pins(drv: Path) -> dict[str, bool]:
+    """The pins that the driver's constructors take: {name: optional}. A pin is optional when its default is vr::kNoPin (or nullptr
+    for a vr::Pin of the caller), or when another constructor of the driver does without it."""
+    lists = []
+    for f in sources(drv):
+        if f.suffix not in (".h", ".hpp"):
+            continue
+        text = code_of(f)
+        for cls in dict.fromkeys(re.findall(r"\b(?:class|struct)\s+(\w+)[^;{(]*\{", text)):
+            for m in re.finditer(rf"(?<![\w~:.])(?:explicit\s+|constexpr\s+)*\b{cls}\s*\(", text):
+                depth, at = 1, m.end()
+                while depth and at < len(text):
+                    depth += {"(": 1, ")": -1}.get(text[at], 0)
+                    at += 1
+                pins = {}
+                for p in re.finditer(r"\bvr::PinId\s+(\w+)\s*(?:=\s*([\w:]+))?|\bvr::Pin\s*\*\s*(\w+)\s*=\s*nullptr", text[m.end():at - 1]):
+                    pins[p[1] or p[3]] = bool(p[3] or p[2])
+                if pins:
+                    lists.append(pins)
+    out = {}
+    for pins in sorted(lists, key=len, reverse=True):
+        for name, optional in pins.items():
+            out[name] = out.get(name, False) or optional or any(name not in other for other in lists)
+    return out
+
+
+def pin_of(value) -> dict:
+    """A pin of a manifest as {"role", "optional"}; short form: the role alone."""
+    return {"optional": False, **value} if isinstance(value, dict) else {"role": value, "optional": False}
+
+
+def check_needs(drv: Path, v: dict) -> list[str]:
+    where = drv.name
+    uses, errs = uses_of(drv)
+    if v.get("uses") != uses:
+        errs.append(f"{where}: `uses` is {v.get('uses')}, the source uses {uses}: run `python tools/drivers.py needs <repo>`")
+    want, have = constructor_pins(drv), v.get("pins", {})
+    if set(want) != set(have):
+        errs.append(f"{where}: `pins` names {', '.join(have) or 'none'}; the constructor takes {', '.join(want) or 'none'}")
+    for name, value in have.items():
+        p = pin_of(value)
+        if p.get("role") not in PIN_ROLES:
+            errs.append(f"{where}: pin {name}: role {p.get('role')!r} is not one of {', '.join(PIN_ROLES)}")
+        if name in want and p["optional"] is not want[name]:
+            errs.append(f"{where}: pin {name} is {'' if want[name] else 'not '}optional in the constructor")
+    if v.get("bus") == "spi" and v.get("kind") != "support" and pin_of(have.get("cs", "")).get("role") != "spi_cs":
+        errs.append(f"{where}: an SPI driver names its chip select: `pins` has cs with the role spi_cs")
+    return errs
+
+
+def write_needs(repo: Path) -> list[str]:
+    """Writes `uses` of every driver, after `chips`; the names of the manifests that changed."""
+    changed = []
+    for d in sorted(p for p in (repo / "drivers").iterdir() if (p / "library.json").is_file()):
+        m = manifest(d)
+        v = m.setdefault("verino", {})
+        uses, errs = uses_of(d)
+        if errs:
+            raise Error("\n".join(errs))
+        if v.get("uses") == uses:
+            continue
+        if "uses" in v:
+            v["uses"] = uses
+        else:
+            at = next((k for k in ("chips", "io_voltage") if k in v), None)
+            m["verino"] = {}
+            for k, x in v.items():
+                m["verino"][k] = x
+                if k == at:
+                    m["verino"]["uses"] = uses
+            m["verino"].setdefault("uses", uses)
+        (d / "library.json").write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n")
+        changed.append(d.name)
+    return changed
 
 
 def check_driver(drv: Path) -> list[str]:
@@ -181,6 +310,7 @@ def check_driver(drv: Path) -> list[str]:
             errs.append(f"{where}: licence {lic} is not permissive ({', '.join(sorted(ALLOWED))})")
     if len(licences(m.get("license", ""))) > 1 and not (drv / "LICENSE").is_file():
         errs.append(f"{where}: more than one licence: a LICENSE file says which file has which")
+    errs += check_needs(drv, v)
     return errs
 
 
@@ -305,10 +435,15 @@ def main(argv=None) -> int:
         s.add_argument("--dest", help="target folder (default: <project>/lib)")
         s.add_argument("--force", action="store_true", help="overwrite local changes")
         s.add_argument("--accept-licence", action="store_true", help="the user accepted a non-permissive licence")
+    s = sub.add_parser("needs"); s.add_argument("repo")
     s = sub.add_parser("index"); s.add_argument("repo")
     s = sub.add_parser("check"); s.add_argument("repo")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "needs":
+            names = write_needs(Path(a.repo).resolve())
+            print(f"wrote {', '.join(names)}" if names else "every `uses` is up to date")
+            return 0
         if a.cmd == "index":
             repo = Path(a.repo).resolve()
             (repo / "index.json").write_text(index_text(repo))

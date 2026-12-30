@@ -41,3 +41,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0035](0035-clock64-partition.md) | 64-bit clocks and `vr::Partition` | applied-pending-review | 0.4 |
 | [0036](0036-platform-versions.md) | Every PlatformIO platform has a version | applied-pending-review | 0.4 |
 | [0037](0037-nuvoton-numicro-family.md) | Nuvoton NuMicro M031/M032 as a stand-alone family | proposed | 0.4 |
+| [0038](0038-what-a-driver-needs.md) | A driver's manifest says what it needs | proposed | 0.4 |
