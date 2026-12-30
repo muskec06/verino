@@ -49,6 +49,8 @@ The owner wants low-cost parts that a local distributor stocks; Simora runs firm
 - FreeRTOS with the kernel's Cortex-M0 port, as on the STM32G0. With its 4 KB for the app's stack the `rtos` example takes 9.4 of the chip's 16 KB RAM.
 - Pin solver `tools/pins_numicro.py`: what a pin can carry comes from the same `sys.h` as the backend's table. It keeps ADC pins, the only SPI0 pins and the I2C0
   pair for what needs them, and refuses what the backend would (eight interrupts, two frequencies on one PWM counter).
+- Drivers: every driver of `verino-drivers` but `ws2812` (it sends with the ESP32's RMT) has passed a Simora scenario and its failing twin on the NuMaker-M032SE, unchanged; 35 of them
+  together take 35 KB of flash and 3 KB of RAM. `numicro` is in their `platforms`.
 - No CAN on these chips: `verino_can.h` stops the build with a message. BLE and ESP-NOW are Espressif's only, as before.
 - Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, `analog`, `stream`, `knob`, `settings`, `watchdog`, `sleep`, `rtos`, each with a twin that must fail), not on a board.
 
