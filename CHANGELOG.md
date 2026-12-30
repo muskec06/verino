@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino.yaml`: `devices: [{name: flash, driver: w25q}]` is enough for the pin solver, on every chip family: it adds the bus and the driver's pins (`FLASH_CS`), refuses a driver
+  that does not run on the board, and ends `pins.h` with the app's objects as comments to copy (docs/changes/0039). A pin written under `pins:` stays.
 - `tools/drivers.py needs`: a driver's `library.json` names the parts of Verino that it uses (`uses`, read from the source) and the pins that it takes (`pins`); `check` holds both
   against the source, `info` shows them (docs/changes/0038).
 - Nuvoton NuMicro M031/M032 (docs/changes/0037): `Pin` with interrupts, `Uart`, `I2c`, `Spi`, `AnalogIn`, `AnalogStream`, `Pwm`, `Counter`, `Encoder`, `Timer`, `vr::net` on a W5500, `Settings`, watchdog, sleep, FreeRTOS, delays and logging on the NuMaker-M032SE, with a PlatformIO platform
