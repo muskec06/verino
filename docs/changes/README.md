@@ -43,3 +43,4 @@ Coding sessions record deviations from the design here (see [`../design-sync.md`
 | [0037](0037-nuvoton-numicro-family.md) | Nuvoton NuMicro M031/M032 as a stand-alone family | proposed | 0.4 |
 | [0038](0038-what-a-driver-needs.md) | A driver's manifest says what it needs | proposed | 0.4 |
 | [0039](0039-pins-from-drivers.md) | The pin solver reads the drivers | proposed | 0.4 |
+| [0040](0040-one-app-every-chip.md) | One app for every chip, held by a check | proposed | 0.4 |

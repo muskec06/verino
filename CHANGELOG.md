@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `examples/button`, `sleep` and `settings` are one source for every chip, without `#if`; `design_check.py` (row APP-1) holds the examples to it (docs/changes/0040).
+- An application may write `using namespace vr;` (`tests/short_names`); not together with the Arduino layer.
 - `verino.yaml`: `devices: [{name: flash, driver: w25q}]` is enough for the pin solver, on every chip family: it adds the bus and the driver's pins (`FLASH_CS`), refuses a driver
   that does not run on the board, and ends `pins.h` with the app's objects as comments to copy (docs/changes/0039). A pin written under `pins:` stays.
 - `tools/drivers.py needs`: a driver's `library.json` names the parts of Verino that it uses (`uses`, read from the source) and the pins that it takes (`pins`); `check` holds both

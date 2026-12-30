@@ -82,7 +82,8 @@
   0032 every ESP32 chip on espressif32 9.0.0 (ESP32-C5), 0036 a version for every PlatformIO platform.
 - 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String,
   0038 what a driver needs (`uses`, `pins` in its manifest),
-  0039 the pin solver reads the drivers of `devices:`: proposed.
+  0039 the pin solver reads the drivers of `devices:`,
+  0040 one app for every chip (`APP-1` in design_check.py): proposed.
 
 ## Open questions for the design session
 

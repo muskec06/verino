@@ -1,4 +1,2 @@
 sdkconfig.*
 !sdkconfig.sim
-CMakeLists.txt
-src/CMakeLists.txt

@@ -145,6 +145,10 @@ jobs:
           - {project: examples/watchdog, env: numaker_m032se}
           - {project: examples/sleep, env: numaker_m032se}
           - {project: examples/rtos, env: numaker_m032se}
+          - {project: examples/button, env: esp32c3}                 # boards/<chip>/pins.h through CMake
+          - {project: tests/short_names, env: blackpill_f411ce}       # `using namespace vr;` in an application
+          - {project: tests/short_names, env: esp32dev}
+          - {project: tests/short_names, env: numaker_m032se}
           - {project: examples/partition, env: esp32c3}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}

@@ -5,6 +5,8 @@
     python tools/design_check.py --json          # same, machine-readable
     python tools/design_check.py --since <rev>   # which decisions were added/changed/removed since a git revision
 
+It also holds the examples to one app for every chip (`one_app`): what differs between boards is in boards/<board>/pins.h.
+
 Used by Claude Code at the start of a session and after a design sync, and by CI.
 """
 from __future__ import annotations
@@ -21,6 +23,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 DECISIONS = ROOT / "docs" / "design" / "decisions.yaml"
 PHASES = "ABCD"
+# The network examples reach the network by Wi-Fi on one chip and by a W5500 on another: two different programs in one file.
+TWO_WAYS = ("net_http", "net_mqtt", "net_server", "net_time", "web_dashboard")
+CHIP_IF = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif)\b.*\b(ESP_PLATFORM|ARDUINO_ARCH_|CONFIG_IDF_|VR_BACKEND_|VR_BOARD_|STM32|NRF5|CPU_MIMXRT|M03)")
+RAW_PIN = re.compile(r"\b\d+\s*\*\s*(16|32)\s*\+\s*\d+")   # port * 16 + pin
 
 
 def current_phase() -> str:
@@ -71,6 +77,20 @@ def evaluate(data: dict, phase: str) -> list[dict]:
     return rows
 
 
+def one_app(root: Path = ROOT) -> dict:
+    """The row for "one app for every chip": no chip #if and no port * 16 + pin in examples/*/src."""
+    hits = []
+    for p in sorted(root.glob("examples/*/src/**/*")):
+        name = p.relative_to(root).parts[1]
+        if p.suffix not in (".cpp", ".h") or name in TWO_WAYS:
+            continue
+        for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if CHIP_IF.search(line) or RAW_PIN.search(line):
+                hits.append(f"{p.relative_to(root)}:{i}: {line.strip()[:80]}")
+    return {"id": "APP-1", "phase": "C", "state": "fail" if hits else "ok",
+            "title": "An example is one app for every chip; pins and buses are in boards/<board>/pins.h", "details": hits[:5]}
+
+
 def diff_since(rev: str) -> dict:
     rel = DECISIONS.relative_to(ROOT).as_posix()
     old = subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:{rel}"], capture_output=True, text=True)
@@ -101,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     phase = current_phase()
-    rows = evaluate(data, phase)
+    rows = [*evaluate(data, phase), one_app()]
     allowed = set()
     if args.allow_file and args.allow_file.exists():
         allowed = {ln.split()[0] for ln in args.allow_file.read_text().splitlines() if ln.strip() and not ln.startswith("#")}

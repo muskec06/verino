@@ -3,19 +3,7 @@
 // surviving a restart.
 #include <verino.h>
 #include <verino_settings.h>
-#if defined(ESP_PLATFORM)
-#include "esp_system.h"
-#define RESTART() esp_restart()
-#elif defined(VR_BACKEND_NRF52)
-#include "nrf.h"
-#define RESTART() NVIC_SystemReset()
-#elif defined(VR_BACKEND_NUMICRO)
-#include "NuMicro.h"
-#define RESTART() NVIC_SystemReset()
-#else
-#include "vr_hal.h"
-#define RESTART() NVIC_SystemReset()
-#endif
+#include <verino_watchdog.h>   // vr::restart()
 
 struct Calibration {
   float offset_c;
@@ -37,7 +25,7 @@ VR_APP() {
   vr::log::info("SETTINGS boot %u name %s offset %.2f gain %.2f", unsigned(boots), name, cal.offset_c, cal.gain);
   if (boots < 3) {
     vr::delay_ms(200);
-    RESTART();
+    vr::restart();
   }
   vr::log::info("SETTINGS done");
   for (;;) vr::delay_ms(1000);
