@@ -14,7 +14,7 @@ Verino supports ESP32 (ESP-IDF) and STM32 (STM32Cube). 0010 and 0022 proposed i.
 
 A fifth family: Nuvoton's M031 and M032 (Cortex-M0, 48 MHz), starting with the NuMaker-M032SE. Backend `src/backends/numicro.cpp` on the registers. First
 slice: clock, `millis`/`micros`, delays, logging, `Pin` with interrupts, `Uart`, `Timer`. Second slice: `I2c`, `Spi` and `vr::net` on a W5500.
-Third slice: `AnalogIn`, `AnalogStream`, `Pwm`, `Counter`, `Encoder`. Later: settings, watchdog, sleep.
+Third slice: `AnalogIn`, `AnalogStream`, `Pwm`, `Counter`, `Encoder`. Fourth slice: `Settings`, watchdog, sleep, FreeRTOS.
 
 ## Why
 
@@ -40,9 +40,15 @@ The owner wants low-cost parts that a local distributor stocks; Simora runs firm
   four timers.
 - `Pwm` on PWM0 and PWM1: six counters, each with two pins of one frequency, 1 Hz to 480 kHz. BPWM0 and BPWM1 (the M031 with 256 KB and more) are not used.
 - `Counter` and `Encoder` count pin interrupts, as on the i.MX RT and the ESP32-C3: a pulse train faster than the interrupts loses counts. The timers can count only on their own pins.
-- A header for what is missing (`verino_settings.h`, `verino_watchdog.h`, `verino_sleep.h`, `verino_rtos.h`) stops the build with a message; a bus class
-  that is missing does not link.
-- Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, `analog`, `stream`, `knob`, each with a twin that must fail), not on a board.
+- `Settings`: the store of the other flash chips (`stm32_settings.ipp`) in the last 32 pages, 2 x 8 KB. While a page is erased (20 ms) or a word written
+  (60 us) a loop in RAM waits with interrupts off and counts the ticks, so `millis()` stays right; a UART holds 16 bytes meanwhile and loses more.
+- `watchdog` on the 38.4 kHz oscillator, which is off by up to 15 % over temperature and supply. The unit has nine intervals only, each four times the one before: Verino takes the
+  first that is surely not shorter than asked (1000 ms gives 1.7 s), 23 s at most.
+- `sleep::light` and `deep` are both Power-down mode, the lowest of the chip; `deep` restarts it afterwards. The time comes from a timer on the 38.4 kHz
+  oscillator, which is measured against the 48 MHz one once a minute; the first sleep keeps one of the four timers. No wake-up by UART.
+- FreeRTOS with the kernel's Cortex-M0 port, as on the STM32G0. With its 4 KB for the app's stack the `rtos` example takes 9.4 of the chip's 16 KB RAM.
+- No CAN on these chips: `verino_can.h` stops the build with a message. BLE and ESP-NOW are Espressif's only, as before.
+- Checked in Simora only (`timer`, `button`, `gps`, `weather`, `buses`, `net_http`, `analog`, `stream`, `knob`, `settings`, `watchdog`, `sleep`, `rtos`, each with a twin that must fail), not on a board.
 
 ## Questions for the design session
 

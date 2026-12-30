@@ -36,11 +36,17 @@
 #define FLASH_PAGE_SIZE 4096u
 #undef VR_FLASH_SIZE
 #define VR_FLASH_SIZE 0x400000u
+#elif defined(VR_BACKEND_NUMICRO)   // M031/M032: 2 x 8 KB in pages of 512 bytes, a word at a time; numicro.cpp runs the flash controller
+#define FLASH_BASE (( uint32_t)0x00000000)   // written as in M031Series.h, which a program may include too
+#define FLASH_PAGE_SIZE 512u
+namespace verino::detail {
+bool numicro_flash(bool program, uint32_t at, uint32_t w);
+}
 #else
 #include "vr_hal.h"
 #endif
 
-#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
+#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO)
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_F4) || defined(VR_STM32_SERIES_F7)
 constexpr unsigned kAlignBytes = 4;
@@ -67,6 +73,11 @@ extern "C" uint32_t __data_load_start, __data_start, __data_end;
 #define _edata __data_end
 #elif defined(VR_BACKEND_MCUX)   // NXP's linker script: the end of code, data and the functions copied to RAM
 extern "C" uint32_t __DATA_END;
+#elif defined(VR_BACKEND_NUMICRO)   // Nuvoton's linker script
+extern "C" uint32_t __etext, __data_start__, __data_end__;
+#define _sidata __etext
+#define _sdata __data_start__
+#define _edata __data_end__
 #else
 extern "C" uint32_t _sidata, _sdata, _edata;   // end of the firmware image (STM32Cube linker scripts)
 #endif
@@ -331,6 +342,18 @@ struct Store {
     uint32_t w;
     memcpy(&w, p, 4);
     return rt_flash(true, at, w) && word_at(at) == w;
+  }
+#elif defined(VR_BACKEND_NUMICRO)
+  static bool erase(const Sector& s) {   // 20 ms a page, interrupts off
+    bool ok = true;
+    for (uint32_t p = s.base; ok && p < s.base + s.size; p += FLASH_PAGE_SIZE) ok = numicro_flash(false, p, 0);
+    if (!ok) log::error("settings: erasing flash at 0x%08x failed", unsigned(s.base));
+    return ok;
+  }
+  static bool program_unit(uint32_t at, const uint8_t* p) {
+    uint32_t w;
+    memcpy(&w, p, 4);
+    return numicro_flash(true, at, w) && word_at(at) == w;
   }
 #else
   // F7, H7: the data cache, if the application turned it on, still holds the old bytes.

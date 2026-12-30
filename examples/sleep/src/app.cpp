@@ -7,6 +7,8 @@
 
 #if defined(VR_BACKEND_NRF52)
 constexpr vr::PinId kButton = 11;   // nRF52840 DK: BUTTON1, P0.11
+#elif defined(VR_BACKEND_NUMICRO)
+constexpr vr::PinId kButton = 36;   // NuMaker-M032SE: a button to GND on D2, PC4
 #else
 constexpr vr::PinId kButton = 0;
 #endif

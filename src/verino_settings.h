@@ -10,7 +10,7 @@
 // Native: in memory; native::reset() erases it; another Settings object with the same name sees earlier values
 // (a reboot). STM32 (F4, F1, G0, L4): a log-structured store in the last two flash areas (backends/stm32_settings.ipp:
 // power-loss safe, up to 1 KB per value; a full area is compacted into the other one, up to 2 s on F4 once in a while). nRF52: the same store in the last
-// four flash pages (2 x 8 KB).
+// four flash pages (2 x 8 KB); NuMicro M031/M032: in the last 32 pages (2 x 8 KB, 0.3 s to erase one).
 // Values are stored as bytes with their size: get<T> returns nothing when the key is absent or was stored
 // with another size or as a string. Keys are 1..15 characters. Header-only on purpose, like verino_net.h:
 // only programs that include it link the NVS code.
@@ -35,9 +35,7 @@ inline bool settings_name_ok(const char* s) { return s && s[0] && strlen(s) <= 1
 //   Err settings_erase(void*& handle, ns, key);                      // key nullptr: the whole namespace
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_settings.ipp"
-#elif defined(VR_BACKEND_NUMICRO)
-#error "vr::Settings is not on the NuMicro M031/M032 yet"
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO)
 #include "backends/stm32_settings.ipp"
 #else
 namespace verino::detail {

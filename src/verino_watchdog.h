@@ -107,7 +107,17 @@ inline void feed() {
 }  // namespace verino
 
 #elif defined(VR_BACKEND_NUMICRO)
-#error "vr::watchdog is not on the NuMicro M031/M032 yet"
+// NuMicro M031/M032 (backends/numicro.cpp): the WDT on the 38.4 kHz RC oscillator, 1 ms .. 23 s. It has nine intervals, each four times the one
+// before: the one taken is never shorter than the time asked for (15 % is left for the oscillator) and at most about five times as long; 1000 ms
+// gives 1.7 s, 2000 ms gives 6.9 s. It runs in sleep: a vr::sleep longer than the interval restarts the chip.
+namespace verino {
+Reset reset_reason();
+[[noreturn]] void restart();
+namespace watchdog {
+Err begin(uint32_t timeout_ms);
+void feed();
+}  // namespace watchdog
+}  // namespace verino
 
 #elif defined(VR_BACKEND_NRF52)
 // nRF52 (backends/nrf52.cpp): WDT on the 32768 Hz clock, 1 ms .. 36 h. It runs in light sleep and stops in System OFF.

@@ -20,8 +20,8 @@
   RT scenario pairs (examples and Simora spikes) rerun. Pads are routed by every begin() (0026, NXP's pin data). Clock tables are from the Teensy 4 core and the SDK, not the manual.
 - C-67 Nordic nRF52840 (0022, proposed): `src/backends/nrf52.cpp` on Nordic's device files; pins, UART, I2C, SPI, timers,
   ADC, PWM, settings, watchdog and sleep; eight examples pass in Simora on `nrf52840_dk` with twins.
-- Nuvoton NuMicro M031/M032 (0037, proposed): `src/backends/numicro.cpp`, pins, `Uart`, `Timer`, `I2c`, `Spi`, W5500, analog, PWM, counters; `timer`, `button`, `gps`, `weather`, `buses`,
-  `net_http`, `analog`, `stream` and `knob` pass in Simora on the NuMaker-M032SE with twins. Next: settings, watchdog, sleep.
+- Nuvoton NuMicro M031/M032 (0037, proposed): `src/backends/numicro.cpp`, pins, `Uart`, `Timer`, `I2c`, `Spi`, W5500, analog, PWM, counters, settings, watchdog, sleep, FreeRTOS; `timer`, `button`, `gps`, `weather`, `buses`,
+  `net_http`, `analog`, `stream`, `knob`, `settings`, `watchdog`, `sleep` and `rtos` pass in Simora on the NuMaker-M032SE with twins. Not tried on a board.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
 - Pin solver role `input_pull` (ESP32 and STM32): an input that needs the pin's own pull resistor never lands on
@@ -60,9 +60,10 @@
 |---|---|---|
 | weather | BlackPill F411 / ESP32 (IDF 6.1) / i.MX RT1064 EVK | 14 444 / 157 611 / 7 508 B |
 | weather | nRF52840 DK | 10 030 B |
-| timer / button / gps | NuMaker-M032SE (Cortex-M0, software floating point) | 8 936 / 8 944 / 8 816 B |
-| weather / buses / net_http | NuMaker-M032SE | 14 160 / 9 968 / 15 948 B |
-| analog / stream / knob | NuMaker-M032SE | 10 024 / 9 268 / 10 336 B |
+| timer / button / gps | NuMaker-M032SE (Cortex-M0, software floating point) | 9 172 / 9 180 / 9 036 B |
+| weather / buses / net_http | NuMaker-M032SE | 14 396 / 10 188 / 16 184 B |
+| analog / stream / knob | NuMaker-M032SE | 10 244 / 9 500 / 10 568 B |
+| settings / watchdog / sleep / rtos | NuMaker-M032SE | 11 464 / 8 780 / 10 732 / 17 100 B |
 | weather (2.7x smaller than Arduino on F411; ESP32 51 % of Arduino core 3.x) | bench/size, 2026-11-20 | |
 | Simora workbench template (BME280 + SSD1306) | F446RE / G071RB / L432KC / F767ZI | 14 448 / 18 232 / 14 836 / 14 960 B |
 | W5500 MQTT (workbench example) | F446RE / G071RB / L432KC / F767ZI | 17 888 / 22 336 / 18 828 / 19 268 B |

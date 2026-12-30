@@ -425,12 +425,18 @@ elif env.get("PIOPLATFORM") == "numicro" and not frameworks:  # noqa: F821
     script = (base / "gcc" / "gcc_arm_128k.ld").read_text()   # Nuvoton's, with this chip's memory
     for region, key in (("FLASH", "upload.maximum_size"), ("RAM", "upload.maximum_ram_size")):
         script = re.sub(rf"(?m)^(\s*{region}\s*\(\w+\)\s*:\s*ORIGIN = \w+, LENGTH = )\w+", rf"\g<1>{int(board.get(key)):#x}", script)
+    # Added: functions that run from RAM (they wait for the flash) and a section that a restart leaves alone (VR_KEEP).
+    script = script.replace("*(.data*)", "*(.data*)\n\t\t*(.ramfunc*)")
+    script = script.replace("\t.heap (COPY):", "\t.noinit (NOLOAD) :\n\t{\n\t\t. = ALIGN(4);\n\t\t__noinit_start = .;\n\t\t*(.noinit*)\n"
+                            "\t\t. = ALIGN(4);\n\t\t__noinit_end = .;\n\t} > RAM\n\n\t.heap (COPY):")
     ld = build / "verino" / "memory.ld"
     ld.parent.mkdir(parents=True, exist_ok=True)
     if not ld.is_file() or ld.read_text() != script:
         ld.write_text(script)
     env.Replace(LDSCRIPT_PATH=str(ld))  # noqa: F821
     env.BuildSources(str(build / "verino_startup"), str(base / "gcc"), "-<*> +<startup_*.S>")  # noqa: F821
+    env.Append(LINKFLAGS=["-Wl,--no-warn-rwx-segments"], CPPPATH=[str(ld.parent)], CPPDEFINES=[("VR_FLASH_SIZE", hex(int(board.get("upload.maximum_size"))))])  # noqa: F821
+    write_rtos_header(env, ld.parent, board.get("build.cpu", ""))  # noqa: F821
     print(f"verino: numicro {board.get('build.mcu', '')}, cpu={board.get('build.cpu', '')}")
 elif "espidf" in frameworks:
     print("verino: espidf (compiler flags left to ESP-IDF; see template sdkconfig.defaults)")

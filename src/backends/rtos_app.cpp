@@ -1,4 +1,4 @@
-// What Verino's FreeRTOS copy asks of a backend, shared by STM32, i.MX RT and nRF52. Apache-2.0.
+// What Verino's FreeRTOS copy asks of a backend, shared by STM32, i.MX RT, nRF52 and NuMicro. Apache-2.0.
 #include "rtos_kernel.h"
 #if VR_RTOS_KERNEL
 #include "verino.h"

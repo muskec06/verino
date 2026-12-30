@@ -10,15 +10,17 @@
 //   AnalogIn and AnalogStream on the ADC (PB0..PB15), against AVDD, 3.3 V assumed; the stream takes a timer and PDMA channel 0.
 //   Pwm on PWM0 and PWM1: three frequencies each, two pins to a frequency (channels 0 and 1, 2 and 3, 4 and 5). Not used: BPWM0, BPWM1.
 //   Counter and Encoder count pin interrupts (soft_counter.h).
-// Not done yet: settings, watchdog, sleep. A program that uses them does not build.
+//   vr::Settings in the last 16 KB of the flash; vr::watchdog on the WDT; vr::sleep is Power-down mode with a timer on the 38.4 kHz oscillator.
 // Build flags: VR_LOG_UART_PORT, VR_LOG_TX_PIN (console) and VR_NUMICRO_UARTS (UARTs of the part), from chipdata/families.json.
 #if defined(VR_BACKEND_NUMICRO)
 #include "verino.h"
+#include "NuMicro.h"
+#include "verino_sleep.h"
+#include "verino_watchdog.h"
 #include "clock64.h"
 #include "i2c_free.h"
 #include "rtos_lock.h"
 #include "wall_clock.h"
-#include "NuMicro.h"
 #include "numicro_pins.h"
 
 #include <stdarg.h>
@@ -46,8 +48,12 @@ static_assert(VR_ANALOG_STREAM_SAMPLES >= 16 && VR_ANALOG_STREAM_SAMPLES <= 4096
 static_assert(VR_UART_RX_BUFFER >= 16 && VR_UART_RX_BUFFER <= 4096, "VR_UART_RX_BUFFER: 16 .. 4096 bytes");
 static_assert(VR_NUMICRO_UARTS >= 1 && VR_NUMICRO_UARTS <= 8 && VR_LOG_UART_PORT < VR_NUMICRO_UARTS, "VR_NUMICRO_UARTS: 1 .. 8, with the console");
 
+#if VR_RTOS_KERNEL
+extern "C" void xPortSysTickHandler(void);
+#endif
 namespace verino {
 namespace {
+detail::BusLock g_log_lock;   // empty without FreeRTOS
 constexpr uint32_t kClock = 48000000u, kReload = kClock / 1000u - 1u;
 volatile uint32_t g_ms = 0;
 
@@ -113,6 +119,13 @@ uint64_t micros64() {
 }
 // At least `ms` (change note 0008): the first tick may come at once, so one more is waited.
 void delay_ms(uint32_t ms) {
+#if VR_RTOS
+  if (detail::rtos_running()) {   // the other tasks run meanwhile
+    const uint32_t t0 = millis(), want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
+    for (uint32_t done; (done = millis() - t0) < want;) vTaskDelay(TickType_t(want - done));
+    return;
+  }
+#endif
   const uint32_t t0 = millis();
   const uint32_t want = ms < 0xFFFFFFFFu ? ms + 1u : ms;
   while (millis() - t0 < want) __WFI();
@@ -195,15 +208,25 @@ struct PinIsr {
 };
 constexpr uint8_t kPinIsrs = 8;
 PinIsr g_pin_isr[kPinIsrs];
+struct {
+  uint8_t id = 0xFF;       // a pin that ends a sleep, by its level
+  bool woke = false, quiet = false;   // quiet: its own callback did not ask for this edge
+} volatile g_wake_pin;
 void gpio_isr(uint8_t ports) {   // bit n: port n belongs to this interrupt
   for (uint8_t port = 0; port < 8; ++port) {
     if (!(ports >> port & 1u)) continue;
     GPIO_T* g = port_of(PinId(port << 4));
     const uint32_t pending = g->INTSRC;
     if (!pending) continue;
+    const uint8_t w = g_wake_pin.id;
+    const bool woke = (w >> 4) == port && (pending >> (w & 15u) & 1u);
+    if (woke) {
+      g->INTEN &= ~(0x10001u << (w & 15u));   // a level goes on asking
+      g_wake_pin.woke = true;
+    }
     g->INTSRC = pending;
     for (const PinIsr& p : g_pin_isr)
-      if (p.cb && (p.id >> 4) == port && (pending >> (p.id & 15u) & 1u)) p.cb(p.ctx);
+      if (p.cb && !(woke && p.id == w && g_wake_pin.quiet) && (p.id >> 4) == port && (pending >> (p.id & 15u) & 1u)) p.cb(p.ctx);
   }
 }
 
@@ -869,6 +892,289 @@ Err soft::input(PinId id) {
 }
 void soft::on_edge(PinId id, void (*cb)(void*), void* ctx, uint8_t edge) { pin_attach(id, cb, ctx, edge); }
 
+// ---- reset reasons, watchdog, sleep, flash ----
+namespace {
+constexpr uint32_t kMark = 0x51EE9000u;   // plus a sleep::Wake: deep() restarted the chip
+[[gnu::section(".noinit")]] volatile uint32_t g_deep_mark;
+uint32_t g_rststs = 0;
+sleep::Wake g_wake = sleep::Wake::PowerOn;
+bool g_from_sleep = false, g_ram_kept = false;
+
+void unlock(volatile uint32_t& reg, uint32_t clear, uint32_t set) {   // one change of a protected register
+  NoIrq lock;
+  SYS_UnlockReg();
+  reg = (reg & ~clear) | set;
+  SYS_LockReg();
+}
+void lirc_start() {   // 38.4 kHz, runs in Power-down mode too
+  unlock(CLK->PWRCTL, CLK_PWRCTL_PDWKIF_Msk, CLK_PWRCTL_LIRCEN_Msk);
+  const uint32_t t0 = micros();
+  while (!(CLK->STATUS & CLK_STATUS_LIRCSTB_Msk) && micros() - t0 < 5000u) {   // 0.5 ms
+  }
+}
+
+constexpr uint32_t kLirc = 38400u;
+uint8_t g_sleep_timer = 0xFF;
+volatile bool g_sleep_over = false;
+void sleep_isr(void*) {
+  timer_of(g_sleep_timer)->INTSTS = TIMER_INTSTS_TIF_Msk | TIMER_INTSTS_TWKF_Msk;   // both, or the chip does not enter Power-down again
+  g_sleep_over = true;
+}
+void sleep_timer_stop() {
+  TIMER_T* t = timer_of(g_sleep_timer);
+  t->CTL = TIMER_CTL_RSTCNT_Msk;
+  const uint32_t t0 = micros();
+  while ((t->CTL & (TIMER_CTL_RSTCNT_Msk | TIMER_CTL_ACTSTS_Msk)) && micros() - t0 < 500u) {   // some clocks of 26 us
+  }
+}
+void sleep_timer_start(uint32_t ticks) {
+  TIMER_T* t = timer_of(g_sleep_timer);
+  sleep_timer_stop();
+  g_sleep_over = false;
+  t->INTSTS = TIMER_INTSTS_TIF_Msk | TIMER_INTSTS_TWKF_Msk;
+  t->CMP = ticks;
+  t->CTL = TIMER_CTL_INTEN_Msk | TIMER_CTL_WKEN_Msk | TIMER_PERIODIC_MODE;
+  t->CTL |= TIMER_CTL_CNTEN_Msk;
+}
+// The oscillator's rate from the 48 MHz one: it is off by up to 15 % over temperature and supply.
+uint32_t lirc_hz() {
+  static uint32_t hz = 0, at = 0;
+  if (hz && millis() - at < 60000u) return hz;
+  TIMER_T* t = timer_of(g_sleep_timer);
+  sleep_timer_start(0xFFFFFFu);
+  const uint32_t begin = micros();
+  uint32_t t0 = begin, t1, c0 = 0, c1;
+  while ((c0 = t->CNT & TIMER_CNT_CNT_Msk) < 1u && (t0 = micros()) - begin < 1000u) {
+  }
+  t0 = micros();
+  do {
+    c1 = t->CNT & TIMER_CNT_CNT_Msk;
+    t1 = micros();
+  } while (c1 - c0 < 128u && t1 - t0 < 6000u);
+  sleep_timer_stop();
+  const uint32_t us = t1 - t0, found = us ? ((c1 - c0) * 1000000u + us / 2u) / us : 0;
+  hz = found > kLirc * 8u / 10u && found < kLirc * 12u / 10u ? found : kLirc;
+  at = millis();
+  return hz;
+}
+
+// Power-down mode until the time is over or the pin is at its level. SysTick stands still in it; the time is taken from the timer.
+// Other interrupts that wake the chip run and the sleep goes on after them.
+Err idle(uint32_t ms, PinId pin, bool wake_level, sleep::Wake* why) {
+  if (g_sleep_timer == 0xFF) {
+    const uint8_t i = timer_take();
+    if (i == 0xFF) {
+      log::error("sleep: no timer is free");
+      return Err::Busy;
+    }
+    lirc_start();
+    {
+      NoIrq lock;
+      CLK->APBCLK0 |= CLK_APBCLK0_TMR0CKEN_Msk << i;
+      CLK->CLKSEL1 = (CLK->CLKSEL1 & ~(CLK_CLKSEL1_TMR0SEL_Msk << i * 4u)) | 5u << (CLK_CLKSEL1_TMR0SEL_Pos + i * 4u);   // 5: LIRC
+    }
+    g_timer[i] = {sleep_isr, nullptr};
+    g_sleep_timer = i;
+    const IRQn_Type irq = IRQn_Type(TMR0_IRQn + i);
+    NVIC_SetPriority(irq, 1);
+    NVIC_EnableIRQ(irq);
+  }
+  TIMER_T* t = timer_of(g_sleep_timer);
+  const uint32_t hz = lirc_hz();
+  for (uint8_t p = 0; p < VR_NUMICRO_UARTS; ++p) {   // what is being sent goes out first
+    const uint32_t t0 = micros();
+    while (g_uart_open[p] && !(uart_of(p)->FIFOSTS & UART_FIFOSTS_TXEMPTYF_Msk) && micros() - t0 < 20u * g_uart_byte_us[p]) {
+    }
+  }
+
+  uint32_t inten = 0, inttype = 0;
+  const uint32_t bit = pin != kNoPin ? 1u << (pin & 15u) : 0;
+  GPIO_T* g = pin != kNoPin ? port_of(pin) : nullptr;
+  if (g) {
+    const IRQn_Type irq = (pin >> 4) >= 2 && (pin >> 4) <= 5 ? GPIO_PCPDPEPF_IRQn : GPIO_PAPBPGPH_IRQn;
+    {
+      NoIrq lock;
+      inten = g->INTEN & (bit | bit << 16);
+      inttype = g->INTTYPE & bit;
+      g_wake_pin.woke = false;
+      g_wake_pin.quiet = !(inten & (wake_level ? bit << 16 : bit));
+      g_wake_pin.id = uint8_t(pin);
+      g->INTEN &= ~(bit | bit << 16);
+      g->INTTYPE |= bit;   // a level
+      g->INTSRC = bit;
+      g->INTEN |= wake_level ? bit << 16 : bit;
+    }
+    NVIC_SetPriority(irq, 2);
+    NVIC_EnableIRQ(irq);
+  }
+
+  const uint32_t t0 = micros();
+  const uint64_t want = ms ? (uint64_t(ms) * hz + 999u) / 1000u : ~uint64_t(0);
+  uint64_t slept = 0;
+  bool by_pin = false;
+  while (slept < want && !by_pin) {
+    uint32_t part = want - slept > 0xFFFFFFu ? 0xFFFFFFu : uint32_t(want - slept);   // 437 s
+    if (part < 4u) part = 4u;
+    sleep_timer_start(part);
+    for (;;) {
+      __disable_irq();   // an interrupt between the check and WFI still ends the WFI
+      by_pin = g && (g_wake_pin.woke || (line_of(pin) & 1u) == uint32_t(wake_level));
+      if (g_sleep_over || by_pin) {
+        __enable_irq();
+        break;
+      }
+      SYS_UnlockReg();
+      SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;
+      CLK->PWRCTL |= CLK_PWRCTL_PDWKIF_Msk | CLK_PWRCTL_PDEN_Msk;
+      __DSB();
+      __WFI();
+      SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;   // delay_ms() waits with a plain WFI
+      CLK->PWRCTL &= ~CLK_PWRCTL_PDEN_Msk;
+      SYS_LockReg();
+      __enable_irq();
+      __ISB();
+    }
+    uint32_t count = t->CNT & TIMER_CNT_CNT_Msk;
+    if (g_sleep_over) count = part + (t->CNT & TIMER_CNT_CNT_Msk);   // it has begun again
+    slept += count;
+  }
+  sleep_timer_stop();
+  if (g) {
+    NoIrq lock;
+    g_wake_pin.id = 0xFF;
+    g->INTEN &= ~(bit | bit << 16);
+    g->INTTYPE = (g->INTTYPE & ~bit) | inttype;
+    g->INTSRC = bit;
+    g->INTEN |= inten;
+  }
+
+  static uint32_t rest = 0;   // microseconds below one millisecond
+  uint32_t k;
+  {
+    NoIrq lock;
+    const uint32_t awake = micros() - t0;   // SysTick has counted that already
+    const uint64_t all = slept * 1000000u / hz;
+    const uint64_t add = (all > awake ? all - awake : 0u) + rest;
+    k = uint32_t(add / 1000u);
+    rest = uint32_t(add % 1000u);
+    g_ms = g_ms + k;
+    g_st.ms += k;
+  }
+#if VR_RTOS_KERNEL
+  if (detail::rtos_running()) xTaskCatchUpTicks(TickType_t(k));   // every task slept: waits that ran out end now
+#endif
+  *why = by_pin ? sleep::Wake::Pin : sleep::Wake::Timer;
+  return Err::Ok;
+}
+}  // namespace
+
+namespace sleep {
+Wake reason() { return g_wake; }
+
+Err light(uint32_t ms, PinId wake_pin, bool wake_level) {
+  if ((ms == kNoTimer && wake_pin == kNoPin) || (wake_pin != kNoPin && !pin_ok(wake_pin))) return Err::Invalid;
+  return idle(ms, wake_pin, wake_level, &g_wake);
+}
+Err deep(uint32_t ms, PinId wake_pin, bool wake_level) {
+  if ((ms == kNoTimer && wake_pin == kNoPin) || (wake_pin != kNoPin && !pin_ok(wake_pin))) return Err::Invalid;
+  if (wake_pin != kNoPin) {
+    if (wake_level) pin_mode(wake_pin, kIn);
+    else pin_pullup(wake_pin);   // holds the idle level meanwhile
+    pin_function(wake_pin, 0);
+  }
+  Wake why = Wake::Other;
+  if (const Err e = idle(ms, wake_pin, wake_level, &why); e != Err::Ok) return e;
+  g_deep_mark = kMark + uint32_t(why);
+  __DSB();
+  NVIC_SystemReset();
+}
+}  // namespace sleep
+
+Reset reset_reason() {
+  if (g_from_sleep) return Reset::Sleep;
+  if (g_rststs & SYS_RSTSTS_PORF_Msk) return Reset::PowerOn;   // it sets others with it
+  if (g_rststs & SYS_RSTSTS_WDTRF_Msk) return Reset::Watchdog;
+  if (g_rststs & SYS_RSTSTS_CPULKRF_Msk) return Reset::Panic;
+  if (g_rststs & (SYS_RSTSTS_BODRF_Msk | SYS_RSTSTS_LVRF_Msk)) return Reset::Brownout;
+  if (g_rststs & (SYS_RSTSTS_SYSRF_Msk | SYS_RSTSTS_CPURF_Msk)) return Reset::Software;
+  if (g_rststs & SYS_RSTSTS_PINRF_Msk) return Reset::Pin;
+  return Reset::Other;
+}
+void restart() { NVIC_SystemReset(); }
+
+namespace watchdog {
+Err begin(uint32_t timeout_ms) {
+  if (timeout_ms == 0) return Err::Invalid;
+  uint32_t step = 0;   // 2^(4 + 2 * step) clocks, less 15 %, at least the time asked for
+  while (step < 9u && (16u << 2u * step) * 85u / (kLirc / 10u) < timeout_ms) ++step;
+  if (step > 8u) return Err::Invalid;
+  lirc_start();
+  unlock(CLK->APBCLK0, 0, CLK_APBCLK0_WDTCKEN_Msk);
+  unlock(CLK->CLKSEL1, 0, CLK_CLKSEL1_WDTSEL_Msk);   // 3: LIRC
+  const uint32_t t0 = micros();
+  while ((WDT->CTL & WDT_CTL_SYNC_Msk) && micros() - t0 < 1000u) {   // an earlier begin() is still on its way to the 38.4 kHz side
+  }
+  unlock(WDT->CTL, 0xFFFFFFFFu, step << WDT_CTL_TOUTSEL_Pos | WDT_CTL_WDTEN_Msk | WDT_CTL_RSTEN_Msk);
+  feed();
+  return Err::Ok;
+}
+void feed() { WDT->RSTCNT = WDT_RESET_COUNTER_KEYWORD; }
+}  // namespace watchdog
+
+// Runs from RAM with interrupts off: the flash cannot be read while it is written or erased (60 us a word, 20 ms a page), and the CPU would stand
+// still for it. It counts the ticks that SysTick gives meanwhile.
+[[gnu::section(".ramfunc"), gnu::noinline, gnu::long_call]] static uint32_t flash_wait() {
+  uint32_t ticks = 0;
+  FMC->ISPTRG = FMC_ISPTRG_ISPGO_Msk;
+  while (FMC->ISPTRG & FMC_ISPTRG_ISPGO_Msk)
+    if (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) ++ticks;
+  return ticks;
+}
+namespace detail {
+bool numicro_flash(bool program, uint32_t at, uint32_t w);   // stm32_settings.ipp
+}
+bool detail::numicro_flash(bool program, uint32_t at, uint32_t w) {
+  uint32_t lost;
+  bool ok;
+  {
+    NoIrq lock;
+    systick_catch_up();
+    [[maybe_unused]] const uint32_t seen = SysTick->CTRL;   // clears COUNTFLAG
+    const uint32_t before = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) ? 1u : 0u;
+    SYS_UnlockReg();
+    CLK->AHBCLK |= CLK_AHBCLK_ISPCKEN_Msk;
+    FMC->ISPCTL |= FMC_ISPCTL_ISPFF_Msk | FMC_ISPCTL_ISPEN_Msk | FMC_ISPCTL_APUEN_Msk;   // ISPFF: written 1 to clear
+    FMC->ISPCMD = program ? FMC_ISPCMD_PROGRAM : FMC_ISPCMD_PAGE_ERASE;
+    FMC->ISPADDR = at;
+    FMC->ISPDAT = w;
+    lost = before + flash_wait() + (SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk ? 1u : 0u);
+    ok = !(FMC->ISPCTL & FMC_ISPCTL_ISPFF_Msk);
+    FMC->ISPCTL &= ~(FMC_ISPCTL_ISPEN_Msk | FMC_ISPCTL_APUEN_Msk);
+    SYS_LockReg();
+    const uint32_t after = (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) ? 1u : 0u;
+    lost -= lost ? after : 0u;   // its interrupt still counts that one
+    g_ms = g_ms + lost;
+    g_st = {g_ms, SysTick->VAL, after};
+  }
+#if VR_RTOS_KERNEL
+  if (lost && rtos_running()) xTaskCatchUpTicks(TickType_t(lost));
+#endif
+  return ok;
+}
+
+// Before the constructors run: why the chip started, and whether RAM still holds what it did.
+void boot_reason() {
+  g_rststs = SYS->RSTSTS;
+  SYS->RSTSTS = g_rststs;   // the bits add up until written 1
+  const uint32_t mark = g_deep_mark - kMark;
+  g_ram_kept = !(g_rststs & (SYS_RSTSTS_PORF_Msk | SYS_RSTSTS_LVRF_Msk | SYS_RSTSTS_BODRF_Msk));
+  g_deep_mark = 0;
+  if (g_ram_kept && (g_rststs & SYS_RSTSTS_SYSRF_Msk) && (mark == uint32_t(sleep::Wake::Timer) || mark == uint32_t(sleep::Wake::Pin))) {
+    g_wake = sleep::Wake(mark);
+    g_from_sleep = true;
+  }
+}
+
 // ---- log console, start ----
 namespace {
 void vlog(const char* tag, const char* fmt, va_list ap) {
@@ -878,9 +1184,13 @@ void vlog(const char* tag, const char* fmt, va_list ap) {
   if (n > sizeof buf - 3) n = sizeof buf - 3;
   buf[n++] = '\r';
   buf[n++] = '\n';
-  uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(buf), n);
+  detail::BusGuard guard(g_log_lock, 100);
+  if (guard.ok()) uart_tx(VR_LOG_UART_PORT, reinterpret_cast<const uint8_t*>(buf), n);
 }
 }  // namespace
+#if VR_RTOS
+void detail::rtos_locks_create() { g_log_lock.create(); g_adc_lock.create(); }
+#endif
 namespace log {
 void info(const char* f, ...) { va_list ap; va_start(ap, f); vlog("I", f, ap); va_end(ap); }
 void warn(const char* f, ...) { va_list ap; va_start(ap, f); vlog("W", f, ap); va_end(ap); }
@@ -939,12 +1249,21 @@ uint32_t device_id(int word) {   // for vr::net's MAC address: words 0 and 1 of 
 // The startup file ends in __START (= vr_start, set by tools/verino_pre.py): run the C++ constructors (the AutoBegin lists), then main().
 extern "C" int main();
 extern "C" void __libc_init_array(void);
+extern "C" uint32_t __noinit_start, __noinit_end;
 extern "C" void vr_start() {
+  verino::boot_reason();
+  if (!verino::g_ram_kept)
+    for (volatile uint32_t* p = &__noinit_start; p < &__noinit_end; ++p) *p = 0;
   __libc_init_array();
   main();
   for (;;) {}
 }
-extern "C" void SysTick_Handler() { verino::g_ms = verino::g_ms + 1; }
+extern "C" void SysTick_Handler() {
+  verino::g_ms = verino::g_ms + 1;
+#if VR_RTOS_KERNEL
+  if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) xPortSysTickHandler();
+#endif
+}
 extern "C" void GPABGH_IRQHandler() { verino::gpio_isr(0xC3); }
 extern "C" void GPCDEF_IRQHandler() { verino::gpio_isr(0x3C); }
 extern "C" void TMR0_IRQHandler() { verino::timer_isr(0); }

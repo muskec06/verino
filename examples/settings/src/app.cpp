@@ -9,6 +9,9 @@
 #elif defined(VR_BACKEND_NRF52)
 #include "nrf.h"
 #define RESTART() NVIC_SystemReset()
+#elif defined(VR_BACKEND_NUMICRO)
+#include "NuMicro.h"
+#define RESTART() NVIC_SystemReset()
 #else
 #include "vr_hal.h"
 #define RESTART() NVIC_SystemReset()

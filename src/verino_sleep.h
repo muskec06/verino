@@ -105,7 +105,18 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
 #error "vr::sleep is not on the i.MX RT yet (it has no backend there)"
 
 #elif defined(VR_BACKEND_NUMICRO)
-#error "vr::sleep is not on the NuMicro M031/M032 yet"
+// NuMicro M031/M032 (backends/numicro.cpp): both are the chip's Power-down mode, the lowest it has: every clock but the 38.4 kHz RC oscillator
+// stops. A timer on that oscillator wakes it (the first sleep takes one of the four vr::Timers; Err::Busy when none is left), or the pin's
+// interrupt. The oscillator is measured against the 48 MHz one before a sleep, once a minute, which takes 3 ms. vr::Timer and Pwm stand still
+// meanwhile. deep() restarts the chip afterwards, as the other chips do. All RAM is retained, so VR_KEEP variables survive both; they are zero
+// after power-on (an initial value written in the code is ignored). The chip has no pull-down: a pin that wakes on high needs its own.
+#define VR_KEEP __attribute__((section(".noinit")))
+
+namespace verino::sleep {
+Wake reason();
+Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+}  // namespace verino::sleep
 
 #elif defined(VR_BACKEND_NRF52)
 // nRF52 (backends/nrf52.cpp): light() is System ON idle with the clocks off, woken by RTC2 or the pin's SENSE. deep() with

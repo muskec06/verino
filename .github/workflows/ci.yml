@@ -141,6 +141,10 @@ jobs:
           - {project: examples/analog, env: numaker_m032se}
           - {project: examples/stream, env: numaker_m032se}
           - {project: examples/knob, env: numaker_m032se}
+          - {project: examples/settings, env: numaker_m032se}
+          - {project: examples/watchdog, env: numaker_m032se}
+          - {project: examples/sleep, env: numaker_m032se}
+          - {project: examples/rtos, env: numaker_m032se}
           - {project: examples/partition, env: esp32c3}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}
