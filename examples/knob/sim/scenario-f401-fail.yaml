@@ -7,8 +7,6 @@ board:
   engine: renode
   platform: stm32:STM32F401RE
   uart: usart2
-  systick_hz: 84000000             # Verino runs the F411 at 100 MHz
-  timer_hz: 84000000               # SYSCLK 100 MHz, every timer clocked at 100 MHz
 firmware: ../.pio/build/nucleo_f401re/firmware.elf
 timeout: 10s
 steps:

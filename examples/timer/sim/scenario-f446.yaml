@@ -6,9 +6,6 @@ board:
   engine: renode
   platform: stm32:STM32F446RE
   uart: usart2
-  systick_hz: 100000000
-  timer_hz: 50000000         # F446 setup: SYSCLK 100 MHz, APB1 /4: the APB1 timers run at 50 MHz
-  timer_hz_apb2: 100000000   # APB2 /2: the APB2 timers run at 100 MHz
 firmware: ../.pio/build/nucleo_f446re/firmware.elf
 timeout: 5s
 steps:

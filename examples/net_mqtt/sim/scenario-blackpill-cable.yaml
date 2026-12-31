@@ -5,7 +5,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000
   parts:
     - {name: eth, model: w5500, bus: spi1, cs: PA4, set: {link: 0}}
 services:

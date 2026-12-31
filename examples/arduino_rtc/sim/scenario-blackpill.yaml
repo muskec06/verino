@@ -6,7 +6,6 @@ board:
   engine: renode
   platform: stm32:STM32F411CE
   uart: usart1
-  systick_hz: 100000000
   parts:
     - {name: rtc, model: ds3231, bus: i2c1, address: 0x68, set: {temperature_c: 24.5}}
 firmware: ../.pio/build/blackpill_f411ce/firmware.elf

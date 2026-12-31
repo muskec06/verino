@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F401RE
   uart: usart2
-  systick_hz: 100000000
 firmware: ../.pio/build/nucleo_f401re/firmware.elf
 timeout: 10s
 services:

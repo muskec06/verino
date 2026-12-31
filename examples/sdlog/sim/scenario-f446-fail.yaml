@@ -4,7 +4,6 @@ board:
   engine: renode
   platform: stm32:STM32F446RE
   uart: usart2
-  systick_hz: 100000000
   parts:
     - {name: sd, model: sdcard, bus: spi1, cs: PA4}
 firmware: ../.pio/build/nucleo_f446re/firmware.elf
