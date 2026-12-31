@@ -10,7 +10,7 @@ steps:
   - analog: {GPIO4: 1.65}
   - expect: {uart: 'pot: 2220 / 4095  1650 mV  led 542 per mille', within: 3s}
   - expect: {pwm: {pin: GPIO2, duty: [53.7, 54.7], hz: [990, 1010]}, within: 500ms}   # LED, 1 kHz
-  - expect: {pwm: {pin: GPIO18, duty: [7.3, 7.7], hz: [49.5, 50.5]}, within: 500ms}   # servo: 1.5 ms of 20 ms
+  - expect: {pwm: {pin: GPIO18, duty: [7.5, 7.9], hz: [49.5, 50.5]}, within: 500ms}   # servo: 50 + 542 / 20 = 77 per mille of 20 ms
   - at: 4s
     analog: {GPIO4: 3.1}
   - expect: {uart: 'pot: 4095 / 4095  2912 mV  led 1000 per mille', within: 1s}
