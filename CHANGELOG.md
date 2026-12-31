@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino.yaml`: a driver is named once. `pio run -t drivers` copies the drivers of `devices:` too; `drivers:` stays for a driver without a device (docs/changes/0041).
+- `pio run -t pins` and `-t sim-board` work on every platform, not only on the ESP32 family. The build solves an outdated `include/pins.h` there too, when `verino.yaml` names the
+  environment's board; a hand-written `pins.h` is left alone.
+- `gpio: onboard` in `verino.yaml` takes the board's own LED or button on every board. On STM32 boards the button's pin was refused even by its name (`PC13`). NUCLEO-F401RE has a board file.
 - `examples/button`, `sleep` and `settings` are one source for every chip, without `#if`; `design_check.py` (row APP-1) holds the examples to it (docs/changes/0040).
 - An application may write `using namespace vr;` (`tests/short_names`); not together with the Arduino layer.
 - `verino.yaml`: `devices: [{name: flash, driver: w25q}]` is enough for the pin solver, on every chip family: it adds the bus and the driver's pins (`FLASH_CS`), refuses a driver

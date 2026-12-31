@@ -83,7 +83,8 @@
 - 0010 NXP i.MX RT1064 family, 0022 Nordic nRF52840 family, 0017 Arduino layer: overridable Print::write and fixed-size String,
   0038 what a driver needs (`uses`, `pins` in its manifest),
   0039 the pin solver reads the drivers of `devices:`,
-  0040 one app for every chip (`APP-1` in design_check.py): proposed.
+  0040 one app for every chip (`APP-1` in design_check.py),
+  0041 a driver is named once; the pin solver on every platform: proposed.
 
 ## Open questions for the design session
 

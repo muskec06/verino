@@ -117,6 +117,30 @@ def test_sync_and_missing_from_brief(repo, tmp_path):
     assert drivers.missing(p) == []
 
 
+def test_devices_name_their_drivers(repo, tmp_path, capsys):
+    p = tmp_path / "proj"
+    (p / "lib" / "mine").mkdir(parents=True)
+    brief = p / "verino.yaml"
+    brief.write_text("project: x\nboard: esp32dev\ndevices:\n  - {name: a, driver: foo}\n  - {name: b, driver: foo}\n"
+                     "  - {name: c, driver: mine}\n  - {name: d, driver: other}\n")
+    assert drivers.brief_drivers(brief) == ([], ["foo", "mine", "other"])
+    assert drivers.missing(p) == []                       # the build goes on: other may come from platformio.ini
+    assert "foo" in drivers.missing(p, devices=True)
+    assert drivers.main(["--repo", str(repo), "sync", "--project", str(p)]) == 0
+    out = capsys.readouterr().out
+    assert "mine: lib/mine is the project's own" in out and "other: not in verino-drivers" in out
+    assert (p / "lib" / "foo" / drivers.STAMP).is_file() and "foo" not in drivers.missing(p, devices=True)
+    brief.write_text(brief.read_text() + "drivers: [foo]\n")
+    assert drivers.brief_drivers(brief) == (["foo"], ["mine", "other"])
+
+
+def test_devices_without_yaml(tmp_path, monkeypatch):   # PlatformIO's Python before the solver installed pyyaml
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    f = tmp_path / "verino.yaml"
+    f.write_text("devices:\n  - {name: a, driver: foo}   # driver: no\n  - name: b\n    driver: bar-x\n  # - {name: c, driver: old}\n")
+    assert drivers.brief_drivers(f) == ([], ["foo", "bar-x"])
+
+
 def test_search_and_list(repo, capsys):
     assert drivers.main(["--repo", str(repo), "search", "0x10"]) == 0
     assert "foo" in capsys.readouterr().out

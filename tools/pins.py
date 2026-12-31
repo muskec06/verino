@@ -26,6 +26,7 @@ resistor (a button or switch to GND, keypad columns): never an input-only pin, w
 unit (a chip without PCNT counts by interrupts, 4 pins at most); encoder_a / encoder_b, grouped by `bus` like bus pins, take one unit per encoder.
 
 `devices: [{name, driver, bus?}]` adds the pins that the drivers take (tools/pins_devices.py); a pin written under `pins:` wins.
+`gpio: onboard` takes the board's own LED (output, pwm) or button (input, input_pull, input_irq) from chipdata/boards.
 
 Design: v0.4, "ESP32 pin solver". Output is deterministic: same input, same bytes.
 """
@@ -35,7 +36,7 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -291,7 +292,44 @@ def check_resources(board: Board, devices: list[dict], wifi: bool) -> dict[str, 
     return {d["name"]: (freqs.index(int(d.get("hz", 1000))), f"{int(d.get('hz', 1000))} Hz") for d in pwm}
 
 
+ONBOARD = {"output": "led", "pwm": "led", "input": "button", "input_pull": "button", "input_irq": "button"}
+
+
+def on_board(board, devices: list[dict]) -> tuple[list[dict], dict[int, str]]:
+    """(devices with `gpio: onboard` replaced by the pin of the board's own LED or button, what to say about each of them)."""
+    out, told = [dict(d) for d in devices], {}
+    asked = [i for i, d in enumerate(out) if d.get("gpio") == "onboard"]
+    if not asked:
+        return devices, told
+    parts = yaml.safe_load((CHIPDATA / "boards" / f"{board.name}.yaml").read_text()).get("onboard") or []
+    given = {str(d["gpio"]) for d in out if d.get("gpio") is not None}
+    for i in asked:
+        d = out[i]
+        what = ONBOARD.get(d.get("role"))
+        if not what:
+            raise SystemExit(f"pins: '{d['name']}' asks for an on-board part, and a {d.get('role')} has none; use output, pwm or input_pull")
+        part = next((p for p in parts if p["part"] == what and str(p["pin"]) not in given), None)
+        if not part:
+            more = "no free" if any(p["part"] == what for p in parts) else "no"
+            raise SystemExit(f"pins: '{d['name']}' asks for the {what} of {board.name}, and chipdata/boards/{board.name}.yaml has {more} {what}; name its pin with gpio:")
+        given.add(str(part["pin"]))
+        d["gpio"] = part["pin"]
+        told[i] = f"on-board {part.get('name', what)}, active {part['active']}" if part.get("active") else f"on-board {part.get('name', what)}"
+    return out, told
+
+
 def solve(board, devices: list[dict], wifi: bool) -> list[Assignment]:
+    devices, told = on_board(board, devices)
+    if told and not is_named(board):   # an ESP board keeps these pins under `taken`; the word gives them (a locked pin is served first)
+        asked = {devices[i]["gpio"] for i in told}
+        board = replace(board, blocked={n: why for n, why in board.blocked.items() if n not in asked})
+    result = _solve(board, devices, wifi)
+    for i, what in told.items():
+        result[i].detail = ", ".join(x for x in (result[i].detail, what) if x)
+    return result
+
+
+def _solve(board, devices: list[dict], wifi: bool) -> list[Assignment]:
     if is_named(board):
         result = _named_solver(board).solve(board, devices, Assignment)
         check_buses(result)

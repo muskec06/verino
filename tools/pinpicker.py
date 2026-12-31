@@ -58,7 +58,8 @@ def check(brief: dict, board_name: str, locks: dict[str, int]) -> dict:
     """The solver with the locked pins as gpio: -> every entry's pin, function and notes, or the error."""
     entries = [dict(e) for e in brief.get("pins", [])]
     for e in entries:
-        e.pop("gpio", None)
+        if e.get("gpio") != "onboard":   # the board's own LED or button: the solver finds it, a pick by hand replaces it
+            e.pop("gpio", None)
         if e["name"] in locks and locks[e["name"]] is not None:
             e["gpio"] = int(locks[e["name"]])
     try:
@@ -73,7 +74,7 @@ def check(brief: dict, board_name: str, locks: dict[str, int]) -> dict:
 def state(path: Path) -> dict:
     brief = yaml.safe_load(path.read_text())
     board = pins.load_board(brief["board"])
-    locks = {e["name"]: e["gpio"] for e in brief.get("pins", []) if e.get("gpio") is not None}
+    locks = {e["name"]: e["gpio"] for e in brief.get("pins", []) if e.get("gpio") not in (None, "onboard")}
     return {"brief": str(path), "project": brief.get("project", ""), "board": board.name, "chip": board.chip,
             "boards": boards(), "wifi": bool(brief.get("wifi", False)), "entries": brief.get("pins", []),
             "gpios": pin_classes(board), "locks": locks, "result": check(brief, board.name, locks)}
@@ -105,6 +106,8 @@ def save(path: Path, board_name: str, locks: dict[str, int]) -> dict:
             continue
         name = nm.group(1).strip()
         seen.add(name)
+        if locks.get(name) is None and re.search(r"\bgpio:\s*onboard\b", body):
+            continue
         body = re.sub(r",\s*gpio:\s*[^,}]+", "", body)
         body = re.sub(r"\bgpio:\s*[^,}]+,\s*", "", body)
         if locks.get(name) is not None:
@@ -115,7 +118,8 @@ def save(path: Path, board_name: str, locks: dict[str, int]) -> dict:
     else:   # block-style entries: rewrite the whole file
         brief["board"] = board_name
         for e in brief.get("pins", []):
-            e.pop("gpio", None)
+            if e.get("gpio") != "onboard":
+                e.pop("gpio", None)
             if locks.get(e["name"]) is not None:
                 e["gpio"] = int(locks[e["name"]])
         path.write_text(yaml.safe_dump(brief, sort_keys=False))

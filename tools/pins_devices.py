@@ -70,7 +70,7 @@ def expand(brief: dict, board, project: Path | None, drivers) -> tuple[list[dict
         m = manifest(str(driver), project, drivers) if driver else None
         if m is None:
             notes.append(f"{name}: the driver {driver} is in neither lib/ nor a clone of verino-drivers, so only the pins written in verino.yaml are solved "
-                         "(list it under `drivers:` and run `pio run -t drivers`, then `pio run -t pins`)")
+                         "(`pio run -t drivers` copies it, then `pio run -t pins`)")
             continue
         v = m.get("verino", {})
         runs = m.get("platforms", "*")

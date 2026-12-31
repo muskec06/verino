@@ -139,9 +139,10 @@ def solve(board: Stm32Board, devices: list[dict], Assignment) -> list:
             return f"already {used[n]}"
         if board.joined.get(n) in used:
             return f"may be bridged to {pin_name(board.joined[n])} ({used[board.joined[n]]})"
-        if n in board.blocked:
+        asked = fixed and n in board.onboard   # the board's own LED or button, asked for by its pin
+        if n in board.blocked and not asked:
             return board.blocked[n]
-        if n not in board.header:
+        if n not in board.header and not asked:
             return f"not on the {board.name} header"
         if n in board.onboard and not fixed:
             return board.onboard[n]

@@ -5,7 +5,7 @@
     python tools/drivers.py search accelerometer     match name, chips, keywords, description, I2C address
     python tools/drivers.py info lis3dh              one driver's manifest
     python tools/drivers.py fetch bme280 ssd1306     copy into ./lib/<name>/ (--dest DIR, --force)
-    python tools/drivers.py sync                     fetch what verino.yaml lists under `drivers:`
+    python tools/drivers.py sync                     fetch what verino.yaml names under `drivers:` and `devices:`
     python tools/drivers.py needs REPO               write what each driver uses of Verino (`uses`) into its library.json
     python tools/drivers.py index REPO               write REPO/index.json from drivers/*/library.json
     python tools/drivers.py check REPO               the four mandatory rules, what each driver needs, and index.json up to date
@@ -383,8 +383,9 @@ def fetch_one(repo: Path, d: dict, name: str, dest: Path, force: bool, accept_li
     return f"{name} {d['version']} -> {out} (level {level}; licence {d.get('license')})"
 
 
-def brief_drivers(brief: Path) -> list[str]:
-    """`drivers:` from verino.yaml; a plain list of names (or of {name: ...})."""
+def brief_drivers(brief: Path) -> tuple[list[str], list[str]]:
+    """(listed, of the devices): the names under `drivers:` of verino.yaml, a plain list (or of {name: ...}), and the other ones that `devices:`
+    names. A listed driver has to be in lib/; a device's driver may also be one that verino-drivers does not have (docs/changes/0041)."""
     if not brief.is_file():
         raise Error(f"{brief} not found")
     try:
@@ -393,18 +394,19 @@ def brief_drivers(brief: Path) -> list[str]:
     except ImportError:   # the pre-script installs pyyaml; this fallback reads a flow list only
         m = re.search(r"^drivers:\s*\[(.*?)\]", brief.read_text(), re.M)
         data = {"drivers": [s.strip() for s in m.group(1).split(",")]} if m else {}
-    names = []
-    for item in data.get("drivers") or []:
-        names.append(item["name"] if isinstance(item, dict) else str(item))
-    return names
+        data["devices"] = [{"driver": n} for n in re.findall(r"^\s*(?:-\s*\{?)?[^#\n]*\bdriver:\s*([\w-]+)", brief.read_text(), re.M)]
+    listed = [item["name"] if isinstance(item, dict) else str(item) for item in data.get("drivers") or []]
+    used = [str(d["driver"]) for d in data.get("devices") or [] if isinstance(d, dict) and d.get("driver")]
+    return listed, [n for n in dict.fromkeys(used) if n not in listed]
 
 
-def missing(project: Path) -> list[str]:
-    """Drivers verino.yaml lists that are not in lib/, with what they require (the build checks this)."""
+def missing(project: Path, devices: bool = False) -> list[str]:
+    """Drivers that verino.yaml lists and lib/ does not have, with what they require: the build stops on these.
+    devices=True: those that only `devices:` names, which the build tells."""
     brief = project / "verino.yaml"
     if not brief.is_file():
         return []
-    want, out = list(brief_drivers(brief)), []
+    want, out = list(brief_drivers(brief)[devices]), []
     while want:
         n = want.pop(0)
         stamp = project / "lib" / n / STAMP
@@ -478,9 +480,17 @@ def main(argv=None) -> int:
             print(json.dumps(find(index, a.name), indent=2))
         else:
             project = Path(getattr(a, "project", ".")).resolve()
-            names = a.names if a.cmd == "fetch" else brief_drivers(project / "verino.yaml")
+            names, used = (a.names, []) if a.cmd == "fetch" else brief_drivers(project / "verino.yaml")
             dest = Path(a.dest).resolve() if a.dest else project / "lib"
             dest.mkdir(parents=True, exist_ok=True)
+            have = {d["name"] for d in index["drivers"]}
+            for n in used:
+                if (dest / n).is_dir() and not (dest / n / STAMP).is_file():
+                    print(f"{n}: lib/{n} is the project's own, left as it is")
+                elif n not in have:
+                    print(f"{n}: not in verino-drivers; add its library to platformio.ini, or port it with .claude/skills/port-driver/SKILL.md")
+                else:
+                    names = [*names, n]
             for n in names:
                 print(fetch(repo, index, n, dest, a.force, a.accept_licence))
         return 0
