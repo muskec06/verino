@@ -11,6 +11,6 @@ board:
 firmware: ../.pio/build/blackpill_f411ce/firmware.elf
 timeout: 5s
 steps:
-  - expect: {uart: '1 kHz timer: 1000 ticks, millis: 1000', within: 2s}
+  - expect: {uart: '1 kHz timer: (99\d|1000) ticks, millis: (99\d|1000)', within: 2s}   # since the app's start, some ms after the reset
   - expect: {pwm: {pin: PC13, duty: [49, 51], hz: [0.95, 1.05]}, within: 2s}
   - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}
