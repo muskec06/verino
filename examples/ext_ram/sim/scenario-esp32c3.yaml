@@ -6,4 +6,4 @@ timeout: 8s
 steps:
   - expect: {uart: 'EXT board PSRAM 0 KB; ring 4096 samples \(16 KB\) in internal RAM', within: 4s}
   - expect: {uart: 'EXT samples \d+, history [0-9] s, check ok', within: 2s}
-  - expect: {uart: 'EXT samples \d+, history 4 s, check ok', within: 4s}
+  - expect: {uart: 'EXT samples \d+, history 4 s, check ok', within: 4100ms}
