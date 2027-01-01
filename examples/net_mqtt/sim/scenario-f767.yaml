@@ -6,7 +6,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  systick_hz: 216000000
   parts:
     - {name: eth, model: w5500, bus: spi1, cs: PA4}
 services:

@@ -5,9 +5,6 @@ board:
   engine: renode
   platform: simora:stm32f767.repl
   uart: usart3
-  systick_hz: 216000000             # Verino runs the F767 at 216 MHz
-  timer_hz: 108000000               # APB1 /4: TIM2..TIM7 and TIM12..14 run at 108 MHz
-  timer_hz_apb2: 216000000
 firmware: ../.pio/build/nucleo_f767zi/firmware.elf
 timeout: 6s
 steps:
