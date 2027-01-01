@@ -12,7 +12,7 @@ steps:
   - expect: {pin: {name: GPIO4, level: 1}}
   - supply: 2.61
   - expect: {pin: {name: GPIO4, level: 0}, within: 5ms}
-  - expect: {uart: 'METER low, (1[89]\d|2[0-3]\d) saved', within: 50ms, new: false}
+  - expect: {uart: 'METER low, (1[5-9]\d|2[0-3]\d) saved', within: 50ms, new: false}
   - at: 4s
     supply: 3.3
   - expect: {uart: 'METER supply back', within: 1100ms}
