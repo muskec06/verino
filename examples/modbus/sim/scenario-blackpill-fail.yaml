@@ -9,6 +9,8 @@ timeout: 10s
 services:
   modbus:
     uart: 2
+    de: PA1      # a transceiver: the meter hears only while DE is high
+    baud: 9600
     devices:
       meter: {unit: 1, input: {start: 0, values: [2301, 500]}, holding: {start: 16, values: [0]},
               coils: {start: 0, values: [0]}}

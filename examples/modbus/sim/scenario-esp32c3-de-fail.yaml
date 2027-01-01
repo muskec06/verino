@@ -1,0 +1,17 @@
+# MUST FAIL: DE of the transceiver is on GPIO5, which the firmware does not drive, so the meter hears nothing. Build first as for scenario-esp32c3.yaml.
+board:
+  name: esp32c3-modbus
+  engine: qemu
+  machine: esp32c3
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 10s
+services:
+  modbus:
+    uart: 1
+    de: GPIO5      # a transceiver: the meter hears only while DE is high
+    baud: 9600
+    devices:
+      meter: {unit: 1, input: {start: 0, values: [2301, 500]}, holding: {start: 16, values: [0]},
+              coils: {start: 0, values: [0]}}
+steps:
+  - expect: {uart: 'MB config ok', within: 3s}
