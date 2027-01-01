@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## Unreleased
 
+- `verino_power.h`: `vr::power::warn(mv, on_fall)` and `vr::power::fell()` tell when the supply falls, in time to switch a load off and save a value: the STM32's voltage detector, the nRF52840's
+  power-fail comparator, the M031's brown-out detector, and the ESP32, S3 and C3's detector, which warns first and resets at its lowest level. `examples/power` (docs/changes/0042).
 - `verino.yaml`: a driver is named once. `pio run -t drivers` copies the drivers of `devices:` too; `drivers:` stays for a driver without a device (docs/changes/0041).
 - `pio run -t pins` and `-t sim-board` work on every platform, not only on the ESP32 family. The build solves an outdated `include/pins.h` there too, when `verino.yaml` names the
   environment's board; a hand-written `pins.h` is left alone.

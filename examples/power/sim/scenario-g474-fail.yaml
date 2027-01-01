@@ -1,0 +1,14 @@
+# MUST FAIL: without the warning nothing is saved and the count is gone.
+board: {name: g474-power, engine: renode, platform: 'stm32:STM32G474RE', uart: usart2}
+firmware: ../.pio/build/nucleo_g474re/firmware.elf
+timeout: 12s
+steps:
+  - drive: {PA1: 0}
+  - expect: {uart: 'METER start after power-on, count 0', within: 1s}
+  - at: 6s
+    supply: 2.49
+  - at: 6.1s
+    supply: 1.5
+  - at: 7s
+    supply: 3.3
+  - expect: {uart: 'METER start after (power-on|brownout), count (5[4-9]\d|60\d),', within: 1s}

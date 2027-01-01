@@ -1,0 +1,14 @@
+# MUST FAIL: without the warning nothing is saved and the count is gone.
+board: {name: h743-power, engine: renode, platform: 'simora:stm32h743.repl', uart: usart3}
+firmware: ../.pio/build/nucleo_h743zi/firmware.elf
+timeout: 12s
+steps:
+  - drive: {PA1: 0}
+  - expect: {uart: 'METER start after power-on, count 0', within: 1s}
+  - at: 6s
+    supply: 2.42
+  - at: 6.1s
+    supply: 1.5
+  - at: 7s
+    supply: 3.3
+  - expect: {uart: 'METER start after (power-on|brownout), count (5[4-9]\d|60\d),', within: 1s}

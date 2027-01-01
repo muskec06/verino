@@ -103,4 +103,7 @@ bool watchdog_expired();               // the last feed (or begin) is at least t
 void set_reset_reason(uint8_t reason); // what vr::reset_reason() returns, as vr::Reset (reset(): PowerOn)
 unsigned restart_count();              // vr::restart() calls
 
+// vr::power (verino_power.h)
+void set_supply_mv(uint32_t mv);       // the board's supply, 3300 after reset(); a fall below the level of power::warn() calls its function
+
 }  // namespace verino::native

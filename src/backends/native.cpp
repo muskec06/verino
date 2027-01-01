@@ -7,6 +7,7 @@
 #include "verino_partition.h"
 #include "verino_settings.h"
 #include "verino_sleep.h"
+#include "verino_power.h"
 #include "verino_watchdog.h"
 #include "verino_can.h"
 #include <deque>
@@ -511,6 +512,8 @@ void reset() {   // also erases vr::Settings (a fresh flash)
   new (&s) State();
   s.fatal = h;
   s.quiet = quiet;
+  power::off();
+  set_supply_mv(3300);
 }
 void set_micros(uint32_t us) {   // a jump: no timer runs for the skipped time
   State& s = st();

@@ -1,0 +1,8 @@
+# The C071 has no voltage detector: vr::power::warn() says so, and the meter goes on. Build first: pio run -e nucleo_c071rb
+board: {name: c071-power, engine: renode, platform: "stm32:STM32C071RB", uart: usart2}
+firmware: ../.pio/build/nucleo_c071rb/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PA1: 1}                                    # released: the pull-up holds the line high
+  - expect: {uart: 'METER: this chip cannot warn', within: 1s}
+  - expect: {uart: 'METER start after power-on, count 0, warns at 0 mV', within: 100ms}

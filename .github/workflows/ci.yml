@@ -150,6 +150,10 @@ jobs:
           - {project: tests/short_names, env: esp32dev}
           - {project: tests/short_names, env: numaker_m032se}
           - {project: examples/partition, env: esp32c3}
+          - {project: examples/power, env: nucleo_g071rb}
+          - {project: examples/power, env: nrf52840_dk}
+          - {project: examples/power, env: numaker_m032se}
+          - {project: examples/power, env: esp32c3}
           - {project: examples/dac, env: esp32dev}
           - {project: examples/dac, env: esp32-s2-saola-1}
           - {project: examples/stream, env: blackpill_f411ce}

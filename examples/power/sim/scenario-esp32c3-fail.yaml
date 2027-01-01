@@ -1,0 +1,14 @@
+# MUST FAIL: without the warning nothing is saved and the count is gone.
+board: {name: esp32c3-power, engine: qemu, machine: esp32c3}
+firmware: ../.pio/build/esp32c3/firmware.elf
+timeout: 12s
+steps:
+  - drive: {GPIO5: 0}
+  - expect: {uart: 'METER start after power-on, count 0', within: 1s}
+  - at: 6s
+    supply: 2.61
+  - at: 6.1s
+    supply: 2.3
+  - at: 7s
+    supply: 3.3
+  - expect: {uart: 'METER start after (power-on|brownout), count (5[4-9]\d|60\d),', within: 1s}

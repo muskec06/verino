@@ -1,0 +1,9 @@
+# MUST FAIL: no warning can come.
+board: {name: c071-power, engine: renode, platform: "stm32:STM32C071RB", uart: usart2}
+firmware: ../.pio/build/nucleo_c071rb/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PA1: 1}
+  - expect: {uart: 'METER start after power-on', within: 1s}
+  - supply: 2.2
+  - expect: {uart: 'METER low', within: 2s}
