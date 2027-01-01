@@ -54,6 +54,11 @@ i2c_master_dev_handle_t i2c_dev(uint8_t port, uint8_t addr) {
   I2cPort& p = g_i2c[port];
   for (I2cDev* d = p.devs.load(std::memory_order_acquire); d; d = d->next) if (d->addr == addr) return d->h;
   i2c_device_config_t c{};
+#if CONFIG_IDF_TARGET_ESP32
+  c.scl_wait_us = 13000;   // how long a part may stretch the clock: this unit counts to 13.1 ms at most
+#else
+  c.scl_wait_us = 25000;   // as on the other chips (SMBus: 25 ms); ESP-IDF's own 2 ms end a read that a slow part has not answered yet
+#endif
   c.dev_addr_length = I2C_ADDR_BIT_LEN_7;
   c.device_address = addr;
   c.scl_speed_hz = p.hz;
