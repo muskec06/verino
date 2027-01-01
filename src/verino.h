@@ -84,13 +84,14 @@ constexpr bool operator!(E) {
 namespace detail {
 // Core peripherals register themselves; VR_APP() starts them before user code. No heap.
 struct AutoBegin {
-  AutoBegin(bool (*fn)(void*), void* obj) : fn_(fn), obj_(obj), next_(head_) { head_ = this; }
+  AutoBegin(bool (*fn)(void*), void* obj);   // the last member of its object, which may begin right here
   static bool begin_all();
  private:
   bool (*fn_)(void*);
   void* obj_;
   AutoBegin* next_;
   static AutoBegin* head_;
+  static bool started_;
 };
 // Callbacks without a context: a captureless lambda []{ ... } converts to a plain function pointer,
 // which rides in the context slot and is called through this thunk (no heap, no extra state).

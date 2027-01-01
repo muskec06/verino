@@ -25,6 +25,20 @@ static void test_autobegin_starts_core_objects() {
   TEST_ASSERT_TRUE(btn.read());  // pull-up idles high
 }
 
+// After the start an object begins where it is made, and the list does not keep it.
+static void test_an_object_made_in_the_app_begins_at_once() {
+  native::reset();
+  {
+    vr::Pin late{9, vr::Output};
+    TEST_ASSERT_TRUE(native::pin_configured(9));
+    TEST_ASSERT_EQUAL(vr::Output, native::pin_mode(9));
+  }
+  native::reset();
+  TEST_ASSERT_TRUE(vr::detail::AutoBegin::begin_all());
+  TEST_ASSERT_TRUE(native::pin_configured(2));
+  TEST_ASSERT_FALSE(native::pin_configured(9));
+}
+
 static void test_pin_open_drain_idles_released() {
   native::reset();
   vr::Pin wire{7, vr::OpenDrain};
@@ -202,6 +216,7 @@ int main() {
   RUN_TEST(test_log_warn_level);
   RUN_TEST(test_delay_advances_clock);
   RUN_TEST(test_begin_starts_all_and_names_failures);
+  RUN_TEST(test_an_object_made_in_the_app_begins_at_once);
   RUN_TEST(test_pin_open_drain_idles_released);
   RUN_TEST(test_log_format);
   RUN_TEST(test_fatal_calls_handler);
