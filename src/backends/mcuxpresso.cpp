@@ -655,7 +655,7 @@ Err Spi::transfer(PinId cs, uint32_t hz, SpiMode mode, const uint8_t* w, size_t 
 #endif
 namespace {
 LPI2C_Type* const kI2cs[] = {nullptr, LPI2C1, LPI2C2, LPI2C3, LPI2C4};
-constexpr uint32_t kCmdTx = 0u << 8, kCmdRx = 1u << 8, kCmdStop = 3u << 8, kCmdStart = 4u << 8;
+constexpr uint32_t kCmdTx = LPI2C_MTDR_CMD(0u), kCmdRx = LPI2C_MTDR_CMD(1u), kCmdStop = LPI2C_MTDR_CMD(2u), kCmdStart = LPI2C_MTDR_CMD(4u);   // 3 receives and discards
 constexpr uint32_t kMsrErr = 0x7F00u & ~LPI2C_MSR_SDF_MASK & ~(1u << 8);   // NDF, ALF, FEF, PLTF, DMF
 
 bool i2c_wait(LPI2C_Type* i, uint32_t mask) {
