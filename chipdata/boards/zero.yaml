@@ -31,5 +31,5 @@ header:           # Arduino connectors; power side in the Uno R3 order. ICSP: pi
   ICSP: ["MISO:PA12", 5V, "SCK:PB11", "MOSI:PB10", NRST, GND]
 onboard:
   - {pin: PA17, part: led, active: high, name: L}
-  - {pin: PA27, part: led, active: low, name: TX}
-  - {pin: PB3, part: led, active: low, name: RX}
+  - {pin: PA27, part: led, active: low, name: TX_LED}
+  - {pin: PB3, part: led, active: low, name: RX_LED}
