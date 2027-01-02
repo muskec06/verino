@@ -895,14 +895,24 @@ bool AnalogOut::write_raw(uint8_t value) {
 bool AnalogOut::write_mv(uint16_t mv) { return write_raw(uint8_t(mv >= 3300 ? 255 : (uint32_t(mv) * 255 + 1650) / 3300)); }
 
 // ---- Pwm on TCC0 (four channels), TCC1 and TCC2 (two): up to PER, high below the channel's CC. Changes act at the end of the period ----
+// Most pins reach one unit and some two. Whoever begins first must not take the only channel of a later pin, so each further pin may move others.
 namespace {
 struct PwmUnit {
   uint32_t hz, presc, top;   // hz 0: free
   uint16_t permille[4];
-  uint8_t pin[4];            // plus one; 0: free
+};
+struct PwmPin {
+  const PinRoute* route;
+  uint32_t hz;
+  uint16_t permille;
+  PinId pin;
 };
 PwmUnit g_pwm[3];
+PwmPin g_pwm_pins[8];   // in the order they began; as many as there are channels
+uint8_t g_pwm_count = 0;
 constexpr uint8_t kPwmChannels[3] = {4, 2, 2};
+uint8_t pwm_unit(const PinRoute* r) { return r->signal >> 4; }
+uint8_t pwm_channel(const PinRoute* r) { return (r->signal & 15u) % kPwmChannels[pwm_unit(r)]; }
 tcc_registers_t& tcc_of(uint8_t n) { return *reinterpret_cast<tcc_registers_t*>(0x42002000u + n * 0x400u); }
 void tcc_sync(tcc_registers_t& t) {
   while (t.TCC_SYNCBUSY) {
@@ -938,59 +948,105 @@ void pwm_rate(uint8_t unit, uint32_t hz, uint32_t presc, uint32_t top) {
   if (stop) t.TCC_CTRLA |= TCC_CTRLA_ENABLE_Msk;
   tcc_sync(t);
 }
+
+// A route for every pin from i on: one rate for each unit, one pin for each channel. Each pin's present route is tried first.
+bool pwm_fit(uint8_t i, const PinRoute** got) {
+  if (i == g_pwm_count) return true;
+  const PwmPin& p = g_pwm_pins[i];
+  constexpr int kRoutes = sizeof(kTccPins) / sizeof(kTccPins[0]);
+  for (int n = -1; n < kRoutes; ++n) {
+    const PinRoute* r = n < 0 ? p.route : &kTccPins[n];
+    if (!r || r->pin != p.pin) continue;
+    bool ok = true;
+    for (uint8_t k = 0; k < i && ok; ++k)
+      ok = pwm_unit(r) != pwm_unit(got[k]) || (g_pwm_pins[k].hz == p.hz && pwm_channel(r) != pwm_channel(got[k]));
+    uint32_t presc, top;
+    if (!ok || !pwm_clock(pwm_unit(r), p.hz, &presc, &top)) continue;
+    got[i] = r;
+    if (pwm_fit(uint8_t(i + 1), got)) return true;
+  }
+  return false;
+}
+void pwm_apply(const PinRoute* const* got) {
+  for (uint8_t u = 0; u < 3; ++u) {
+    uint32_t hz = 0, presc, top;
+    for (uint16_t& d : g_pwm[u].permille) d = 0;
+    for (uint8_t i = 0; i < g_pwm_count; ++i)
+      if (pwm_unit(got[i]) == u) {
+        hz = g_pwm_pins[i].hz;
+        g_pwm[u].permille[pwm_channel(got[i])] = g_pwm_pins[i].permille;
+      }
+    if (hz == 0) {
+      g_pwm[u].hz = 0;
+      continue;
+    }
+    if (g_pwm[u].hz == 0) {
+      {
+        NoIrq lock;
+        PM_REGS->PM_APBCMASK |= PM_APBCMASK_TCC0_Msk << u;
+      }
+      gclk_give(u == 2 ? GCLK_CLKCTRL_ID_TCC2_TC3_Val : GCLK_CLKCTRL_ID_TCC0_TCC1_Val);
+    }
+    pwm_clock(u, hz, &presc, &top);
+    pwm_rate(u, hz, presc, top);
+  }
+  for (uint8_t i = 0; i < g_pwm_count; ++i) {
+    PwmPin& p = g_pwm_pins[i];
+    if (p.route != got[i]) pin_function(p.pin, got[i]->mux);
+    p.route = got[i];
+  }
+}
 }  // namespace
 
 Err Pwm::begin() {
   if (timer_ != 0xFF) return Err::Ok;
   if (!pin_ok(pin_)) return Err::Invalid;
-  const PinRoute* route = nullptr;
-  bool any = false;
+  bool any = false, twice = false;
   uint32_t presc = 0, top = 0;
-  for (int fresh = 0; fresh < 2 && !route; ++fresh)   // first a unit that runs at this rate, then a free one
-    for (const PinRoute& r : kTccPins) {
-      const uint8_t unit = r.signal >> 4;
-      if (r.pin != pin_) continue;
-      any = true;
-      if (!pwm_clock(unit, hz_, &presc, &top)) return Err::Invalid;
-      if (g_pwm[unit].hz == (fresh ? 0u : hz_) && !g_pwm[unit].pin[(r.signal & 15u) % kPwmChannels[unit]]) {
-        route = &r;
-        break;
-      }
-    }
-  if (!route) {
-    if (any) log::error("P%c%u: its PWM unit is in use at another frequency, or its channel by another pin", letter(pin_), unsigned(pin_ & 31u));
-    else log::error("P%c%u has no PWM output", letter(pin_), unsigned(pin_ & 31u));
-    return any ? Err::Busy : Err::Invalid;
+  for (const PinRoute& r : kTccPins) {
+    if (r.pin != pin_) continue;
+    any = true;
+    if (!pwm_clock(r.signal >> 4, hz_, &presc, &top)) return Err::Invalid;
   }
-  timer_ = route->signal >> 4;
-  channel_ = (route->signal & 15u) % kPwmChannels[timer_];
-  PwmUnit& p = g_pwm[timer_];
-  p.pin[channel_] = uint8_t(pin_ + 1u);
-  p.permille[channel_] = 0;
-  if (p.hz == 0) {
-    {
-      NoIrq lock;
-      PM_REGS->PM_APBCMASK |= PM_APBCMASK_TCC0_Msk << timer_;
-    }
-    gclk_give(timer_ == 2 ? GCLK_CLKCTRL_ID_TCC2_TC3_Val : GCLK_CLKCTRL_ID_TCC0_TCC1_Val);
-    pwm_rate(timer_, hz_, presc, top);
+  if (!any) {
+    log::error("P%c%u has no PWM output", letter(pin_), unsigned(pin_ & 31u));
+    return Err::Invalid;
   }
-  pin_function(pin_, route->mux);
+  for (uint8_t i = 0; i < g_pwm_count; ++i) twice = twice || g_pwm_pins[i].pin == pin_;
+  const PinRoute* got[8];
+  bool fits = false;
+  if (!twice && g_pwm_count < 8) {
+    g_pwm_pins[g_pwm_count++] = {nullptr, hz_, 0, pin_};
+    fits = pwm_fit(0, got);
+    if (!fits) --g_pwm_count;
+  }
+  if (!fits) {
+    log::error("P%c%u: its PWM unit is in use at another frequency, or its channel by another pin", letter(pin_), unsigned(pin_ & 31u));
+    return Err::Busy;
+  }
+  pwm_apply(got);
+  channel_ = uint8_t(g_pwm_count - 1u);   // of g_pwm_pins
+  timer_ = 0;
   return Err::Ok;
 }
 bool Pwm::set_duty_permille(uint16_t permille) {
   if (timer_ == 0xFF) return false;
-  PwmUnit& p = g_pwm[timer_];
-  p.permille[channel_] = permille > 1000 ? 1000 : permille;
-  tcc_registers_t& t = tcc_of(timer_);
+  PwmPin& pin = g_pwm_pins[channel_];
+  const uint8_t unit = pwm_unit(pin.route), ch = pwm_channel(pin.route);
+  pin.permille = g_pwm[unit].permille[ch] = permille > 1000 ? 1000 : permille;
+  tcc_registers_t& t = tcc_of(unit);
   tcc_sync(t);
-  t.TCC_CCB[channel_] = pwm_high(p, channel_);   // above PER at full duty: it never goes low
+  t.TCC_CCB[ch] = pwm_high(g_pwm[unit], ch);   // above PER at full duty: it never goes low
   return true;
 }
 Err Pwm::set_hz(uint32_t hz) {
   uint32_t presc, top;
-  if (timer_ == 0xFF || !pwm_clock(timer_, hz, &presc, &top)) return Err::Invalid;
-  pwm_rate(timer_, hz, presc, top);
+  if (timer_ == 0xFF) return Err::Invalid;
+  const uint8_t unit = pwm_unit(g_pwm_pins[channel_].route);
+  if (!pwm_clock(unit, hz, &presc, &top)) return Err::Invalid;
+  pwm_rate(unit, hz, presc, top);
+  for (uint8_t i = 0; i < g_pwm_count; ++i)
+    if (pwm_unit(g_pwm_pins[i].route) == unit) g_pwm_pins[i].hz = hz;
   hz_ = hz;
   return Err::Ok;
 }
