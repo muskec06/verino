@@ -35,7 +35,7 @@ inline bool settings_name_ok(const char* s) { return s && s[0] && strlen(s) <= 1
 //   Err settings_erase(void*& handle, ns, key);                      // key nullptr: the whole namespace
 #if defined(ESP_PLATFORM)
 #include "backends/espidf_settings.ipp"
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_SAMD21)
 #include "backends/stm32_settings.ipp"
 #else
 namespace verino::detail {

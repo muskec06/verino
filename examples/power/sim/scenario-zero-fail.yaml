@@ -1,0 +1,13 @@
+# MUST FAIL: without the warning nothing is saved and the count is gone.
+board: {name: zero-power, engine: renode, platform: 'samd21:ATSAMD21G18A', uart: sercom5}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 12s
+steps:
+  - drive: {PA14: 0}
+  - expect: {uart: 'METER start after power-on, count 0', within: 1s}
+  - at: 6s
+    supply: 2.4
+  - at: 6.1s
+    power: cycle
+  - supply: 3.3
+  - expect: {uart: 'METER start after (power-on|brownout), count (5[4-9]\d|60\d),', within: 1s}

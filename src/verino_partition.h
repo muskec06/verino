@@ -19,7 +19,7 @@
 #pragma once
 #include "verino.h"
 
-#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_MCUX)
+#if defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_SAMD21) || defined(VR_BACKEND_MCUX)
 #error "verino_partition.h: this chip has no partition table; use vr::Settings (verino_settings.h) or the vendor's flash driver"
 #endif
 

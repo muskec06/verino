@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import pins  # noqa: E402
 
-BOARDS = ["esp32dev", "blackpill_f411ce", "nrf52840_dk", "mimxrt1064_evk", "numaker_m032se"]
-ALL = ["espressif32", "ststm32", "nordicnrf52", "nxpimxrt", "numicro", "native"]
+BOARDS = ["esp32dev", "blackpill_f411ce", "nrf52840_dk", "mimxrt1064_evk", "numaker_m032se", "zero"]
+ALL = ["espressif32", "ststm32", "nordicnrf52", "nxpimxrt", "numicro", "atmelsam", "native"]
 DRIVERS = {
     "sens": {"bus": "i2c", "platforms": ALL},
     "flash": {"bus": "spi", "platforms": ALL, "pins": {"cs": "spi_cs"}},

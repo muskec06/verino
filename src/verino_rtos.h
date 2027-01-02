@@ -28,7 +28,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #define VR_RTOS_FREERTOS 1
-#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO)
+#elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_SAMD21)
 #if defined(VR_MODE_IOC)
 #include "verino_ioc.h"
 #endif

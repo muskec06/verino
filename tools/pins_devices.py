@@ -16,7 +16,7 @@ import os
 import re
 from pathlib import Path
 
-PLATFORM = {"Stm32Board": "ststm32", "Nrf52Board": "nordicnrf52", "ImxrtBoard": "nxpimxrt", "NumicroBoard": "numicro", "Board": "espressif32"}
+PLATFORM = {"Stm32Board": "ststm32", "Nrf52Board": "nordicnrf52", "ImxrtBoard": "nxpimxrt", "NumicroBoard": "numicro", "Samd21Board": "atmelsam", "Board": "espressif32"}
 BUS_PINS = {"i2c": (("sda", "i2c_sda"), ("scl", "i2c_scl")), "spi": (("sck", "spi_clk"), ("mosi", "spi_mosi"), ("miso", "spi_miso")),
             "uart": (("tx", "uart_tx"), ("rx", "uart_rx"))}
 MODE = {"output": "Output", "input": "Input", "input_irq": "Input", "input_pull": "InputPullup"}

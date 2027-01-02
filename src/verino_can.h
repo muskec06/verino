@@ -110,6 +110,8 @@ inline bool Can::receive(can::Frame& f, uint32_t timeout_ms) {
 #include "backends/espidf_can.ipp"
 #elif defined(VR_BACKEND_NUMICRO)
 #error "vr::Can: the M031 and M032 have no CAN controller"
+#elif defined(VR_BACKEND_SAMD21)
+#error "vr::Can: the SAM D21 has no CAN controller"
 #elif defined(VR_BACKEND_NRF52)
 #error "vr::Can: the nRF52 has no CAN controller"
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC) || defined(VR_BACKEND_MCUX)

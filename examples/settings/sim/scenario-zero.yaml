@@ -1,0 +1,14 @@
+# Settings example on the Arduino Zero (Renode, Simora's flash controller): the boot counter in the last flash pages goes
+# 1, 2, 3 across two restarts. Build first: pio run -e zero
+board:
+  name: zero-settings
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 8s
+steps:
+  - expect: {uart: 'SETTINGS boot 1 name greenhouse-1 offset -0\.40 gain 1\.02', within: 3s}
+  - expect: {uart: 'SETTINGS boot 2 name greenhouse-1', within: 3s}
+  - expect: {uart: 'SETTINGS boot 3 name greenhouse-1 offset -0\.40', within: 3s}
+  - expect: {uart: 'SETTINGS done', within: 1s, new: false}

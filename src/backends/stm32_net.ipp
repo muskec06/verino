@@ -12,14 +12,14 @@
 #include <cstring>
 #include <initializer_list>
 
-#if !defined(VR_BACKEND_NRF52) && !defined(VR_BACKEND_MCUX) && !defined(VR_BACKEND_NUMICRO)
+#if !defined(VR_BACKEND_NRF52) && !defined(VR_BACKEND_MCUX) && !defined(VR_BACKEND_NUMICRO) && !defined(VR_BACKEND_SAMD21)
 #include "vr_hal.h"
 #endif
 
 namespace verino::detail {
 void set_wall_clock_ms(int64_t unix_ms);   // stm32_common.cpp
 int64_t wall_clock_ms();                   // 0 until set
-#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO)
+#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_SAMD21)
 uint32_t device_id(int word);              // 64 bits: FICR DEVICEID (nrf52.cpp), OCOTP CFG0 and CFG1 (mcuxpresso.cpp), UID (numicro.cpp)
 #endif
 }  // namespace verino::detail
@@ -565,7 +565,7 @@ inline Err begin(const W5500& eth, uint32_t timeout_ms) {
   }
   // MAC: locally administered (02h), the rest a hash of the chip's unique ID (STM32: 96 bits, nRF52840 and i.MX RT: 64).
   uint32_t h = 2166136261u;
-#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO)
+#if defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_MCUX) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_SAMD21)
   for (uint32_t w : {verino::detail::device_id(0), verino::detail::device_id(1)}) {
 #else
   for (uint32_t w : {HAL_GetUIDw0(), HAL_GetUIDw1(), HAL_GetUIDw2()}) {

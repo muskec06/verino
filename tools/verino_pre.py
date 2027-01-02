@@ -455,6 +455,48 @@ elif env.get("PIOPLATFORM") == "numicro" and not frameworks:  # noqa: F821
     env.Append(LINKFLAGS=["-Wl,--no-warn-rwx-segments"], CPPPATH=[str(ld.parent)], CPPDEFINES=[("VR_FLASH_SIZE", hex(int(board.get("upload.maximum_size"))))])  # noqa: F821
     write_rtos_header(env, ld.parent, board.get("build.cpu", ""))  # noqa: F821
     print(f"verino: numicro {board.get('build.mcu', '')}, cpu={board.get('build.cpu', '')}")
+elif env.get("PIOPLATFORM") == "atmelsam" and not frameworks:  # noqa: F821
+    # Microchip SAM D21 without a framework: Microchip's headers are vendored in chipdata/microchip/<series>/ (change note 0044).
+    root = find_verino(env, "chipdata/microchip/README.md")  # noqa: F821
+    if not root:
+        print("verino: ERROR the SAM D21 backend needs the Verino library (chipdata/microchip); run `pio pkg install` once")
+        env.Exit(1)  # noqa: F821
+    microchip = strip_comments(json.loads((root / "chipdata" / "families.json").read_text())["microchip"])  # noqa: F821
+    board_id = env.subst("$BOARD")  # noqa: F821
+    series = next((k for k, v in microchip["series"].items() if board_id in v["boards"]), None)
+    if not series:
+        print(f"verino: ERROR board {board_id} is not in chipdata/families.json (microchip.series)")
+        env.Exit(1)  # noqa: F821
+    base = root / "chipdata" / "microchip" / series
+    build = Path(env.subst("$BUILD_DIR"))  # noqa: F821
+    start, flash = int(str(board.get("upload.offset_address", "0")), 0), int(board.get("upload.maximum_size"))   # the bootloader keeps what is below
+    script = next((base / "gcc").glob("*.ld")).read_text()   # Microchip's, with this board's memory
+    script = re.sub(r"(?m)^ROM_ORIGIN = .*$", f"ROM_ORIGIN = {start:#x};", script)
+    script = re.sub(r"(?m)^ROM_LENGTH = .*$", f"ROM_LENGTH = {flash - start:#x};", script)
+    script = re.sub(r"(?m)^RAM_LENGTH = .*$", f"RAM_LENGTH = {int(board.get('upload.maximum_ram_size')):#x};", script)
+    # A restart keeps .noinit (VR_KEEP). It is below the 4 KB of the stack: a bootloader that runs first has its data at the other end of the RAM.
+    script = re.sub(r"(?m)^STACK_SIZE = .*$", "STACK_SIZE = DEFINED(STACK_SIZE) ? STACK_SIZE : 0x1000;", script)
+    at = re.search(r"(?s)    \.noinit \(NOLOAD\) :.*?> ram\n", script)
+    script = script.replace(at[0], "").replace("    /* stack section */", """    .noinit (ORIGIN(ram) + LENGTH(ram) - STACK_SIZE - SIZEOF(.noinit)) (NOLOAD) :
+    {
+        __noinit_start = .;
+        *(.noinit .noinit.*)
+        . = ALIGN(8);
+        __noinit_end = .;
+    } > ram
+
+    /* stack section */""")
+    ld = build / "verino" / "memory.ld"
+    ld.parent.mkdir(parents=True, exist_ok=True)
+    if not ld.is_file() or ld.read_text() != script:
+        ld.write_text(script)
+    defines = ["VR_BACKEND_SAMD21", ("VR_FLASH_SIZE", hex(flash))] + list(microchip["series"][series]["boards"][board_id].items())   # console pins
+    env.Append(BUILD_UNFLAGS=["-std=gnu++11"])  # noqa: F821  (the platform adds it later on)
+    env.Append(CXXFLAGS=microchip["cxxflags"], CPPDEFINES=defines, CPPPATH=[str(base / "include"), str(ld.parent)])  # noqa: F821
+    env.Replace(LDSCRIPT_PATH=str(ld))  # noqa: F821
+    env.BuildSources(str(build / "verino_startup"), str(base / "gcc"), "-<*> +<startup_*.c>")  # noqa: F821
+    write_rtos_header(env, ld.parent, board.get("build.cpu", ""))  # noqa: F821
+    print(f"verino: atmelsam {board.get('build.mcu', '')}, cpu={board.get('build.cpu', '')}")
 elif "espidf" in frameworks:
     print("verino: espidf (compiler flags left to ESP-IDF; see template sdkconfig.defaults)")
 

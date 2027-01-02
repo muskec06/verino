@@ -5,7 +5,7 @@
   python tools/boards.py json [board...]  # header, labels and on-board parts as JSON
 
 Header entries, pin 1 first: an int is an ESP GPIO, "TX:21" is GPIO 21 printed as TX,
-"PA0" is an STM32 or NuMicro pin, "P0.13" an nRF52 one, "GPIO1_IO09" an i.MX RT pad, "D13:PA5" is PA5 printed as D13, anything else (GND, 3V3, 5V, EN, RST, NRST, VBAT) is a power or control pin.
+"PA0" is an STM32, NuMicro or SAM D21 pin, "P0.13" an nRF52 one, "GPIO1_IO09" an i.MX RT pad, "D13:PA5" is PA5 printed as D13, anything else (GND, 3V3, 5V, EN, RST, NRST, VBAT) is a power or control pin.
 `shared` lists the pins that two header positions carry on purpose (A4 and D14 on some Arduino headers).
 """
 from __future__ import annotations
@@ -47,7 +47,8 @@ def load(path: Path) -> dict:
     b = yaml.safe_load(path.read_text())
     esp = (CHIPDATA / "espressif" / f"{b['chip']}.yaml").exists()
     out = {"board": b["board"], "chip": b["chip"], "family": "esp32" if esp else "nrf52" if b["chip"].startswith("nrf52")
-           else "imxrt" if b["chip"].startswith("mimxrt") else "numicro" if b["chip"].startswith(("m031", "m032")) else "stm32",
+           else "imxrt" if b["chip"].startswith("mimxrt") else "numicro" if b["chip"].startswith(("m031", "m032"))
+           else "samd21" if b["chip"].startswith("samd21") else "stm32",
            "header": {row: [parse_pin(e, esp) for e in pins] for row, pins in (b.get("header") or {}).items()},
            "morpho": {row: [parse_pin(e, esp) if e is not None else {"label": "", "power": "?"} for e in pins]
                       for row, pins in (b.get("morpho") or {}).items()},

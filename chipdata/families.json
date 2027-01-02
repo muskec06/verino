@@ -277,6 +277,26 @@
       }
     }
   },
+  "microchip": {
+    "_comment": "Microchip SAM D21 (change note 0044). Vendored files under chipdata/microchip/<series>/, see its README.md; memory sizes and the bootloader's place come from the PlatformIO board. Boards: the console's SERCOM and TX pin; zero (Arduino Zero): PB22 = SERCOM5 pad 2 to the EDBG's serial port, Arduino's schematic.",
+    "cxxflags": [
+      "-std=gnu++17",
+      "-fno-exceptions",
+      "-fno-rtti",
+      "-fno-threadsafe-statics",
+      "-fno-use-cxa-atexit"
+    ],
+    "series": {
+      "samd21": {
+        "boards": {
+          "zero": {
+            "VR_LOG_UART_PORT": 5,
+            "VR_LOG_TX_PIN": 54
+          }
+        }
+      }
+    }
+  },
   "nuvoton": {
     "_comment": "Nuvoton NuMicro M031/M032 (change note 0037). Vendored files under chipdata/nuvoton/<series>/, see its README.md; memory sizes come from the PlatformIO board (tools/platformio/numicro/boards). Boards: the console's UART and TX pin; numaker_m032se: PB13 = UART0_TXD to the Nu-Link2-Me's serial port, user manual rev 1.00.",
     "cxxflags": [

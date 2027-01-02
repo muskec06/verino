@@ -7,7 +7,7 @@
 #include <type_traits>
 #include "backends/rtos_kernel.h"
 
-// VR_HAS_DAC: 1 when the chip has a DAC that vr::AnalogOut drives. ESP32 and ESP32-S2 have one; the
+// VR_HAS_DAC: 1 when the chip has a DAC that vr::AnalogOut drives. ESP32, ESP32-S2 and SAM D21 have one; the
 // STM32 lines with stand-alone support (F411) have none, and STM32 DACs in CubeMX mode are not wired
 // to Core yet; native simulates one.
 #ifndef VR_HAS_DAC
@@ -154,7 +154,8 @@ class AnalogIn {
 // ESP32 ADC1). Rates: STM32 1 Hz .. 1 MHz (a timer triggers ADC1; the sampling time is the longest that
 // fits); ESP32 adc_continuous within the chip's range (ESP32 20 kHz .. 2 MHz, S3 / C3 611 Hz .. 83 kHz),
 // ADC1 pins only; i.MX RT: not DMA but a PIT interrupt per sample (change note 0021), 1 Hz .. 240 kHz;
-// nRF52840 1 Hz .. 200 kHz (SAADC with EasyDMA; samples arrive in groups of about 10 ms); NuMicro M031 1 Hz .. 1 MHz (a timer and PDMA).
+// nRF52840 1 Hz .. 200 kHz (SAADC with EasyDMA; samples arrive in groups of about 10 ms); NuMicro M031 1 Hz .. 1 MHz (a timer and PDMA);
+// SAM D21 1 Hz .. 150 kHz (a timer, the event system and DMA channel 0).
 // Raw values are 12 bit; to_mv() converts with the same calibration as AnalogIn.
 class AnalogStream {
  public:
@@ -200,7 +201,7 @@ class Pwm {
   detail::AutoBegin reg_;
 };
 
-// Analog output on a DAC pin, 8 bit (ESP32: GPIO25 and GPIO26, ESP32-S2: GPIO17 and GPIO18). The
+// Analog output on a DAC pin, 8 bit (ESP32: GPIO25 and GPIO26, ESP32-S2: GPIO17 and GPIO18, SAM D21: PA2). The
 // range is 0 .. VDD (nominal 3300 mV, not calibrated; about 13 mV a step). On a chip without a DAC
 // (STM32F411, ESP32-S3, C3, C6) a vr::AnalogOut does not compile: use vr::Pwm with an RC filter.
 // write_raw() and write_mv() may be called from interrupt context (a vr::Timer callback).
@@ -211,7 +212,7 @@ class AnalogOut {
 #else
   template <int NoDac = 0>
   explicit AnalogOut(PinId pin) : pin_(pin), reg_(&thunk, this) {
-    static_assert(NoDac != 0, "vr::AnalogOut: this chip has no DAC (ESP32 and ESP32-S2 have one; STM32F411, "
+    static_assert(NoDac != 0, "vr::AnalogOut: this chip has no DAC (ESP32 and ESP32-S2 have one, SAM D21 too; STM32F411, "
                               "ESP32-S3, C3 and C6 do not). Use vr::Pwm with an RC low-pass filter instead.");
   }
 #endif

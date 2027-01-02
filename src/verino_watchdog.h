@@ -106,6 +106,19 @@ inline void feed() {
 }  // namespace watchdog
 }  // namespace verino
 
+#elif defined(VR_BACKEND_SAMD21)
+// SAM D21 (backends/samd21.cpp): the WDT on the 32 kHz RC oscillator, 1 ms .. 13 s. It has twelve intervals, each twice the one before: the one taken is never
+// shorter than the time asked for (16 % is left for the oscillator) and mostly less than twice as long; 1000 ms gives 2 s. It runs in sleep: a vr::sleep longer
+// than the interval restarts the chip. Err::Busy when the chip's fuses keep it on.
+namespace verino {
+Reset reset_reason();
+[[noreturn]] void restart();
+namespace watchdog {
+Err begin(uint32_t timeout_ms);
+void feed();
+}  // namespace watchdog
+}  // namespace verino
+
 #elif defined(VR_BACKEND_NUMICRO)
 // NuMicro M031/M032 (backends/numicro.cpp): the WDT on the 38.4 kHz RC oscillator, 1 ms .. 23 s. It has nine intervals, each four times the one
 // before: the one taken is never shorter than the time asked for (15 % is left for the oscillator) and at most about five times as long; 1000 ms

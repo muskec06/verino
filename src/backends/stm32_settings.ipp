@@ -42,6 +42,12 @@
 namespace verino::detail {
 bool numicro_flash(bool program, uint32_t at, uint32_t w);
 }
+#elif defined(VR_BACKEND_SAMD21)   // SAM D21: 2 x 8 KB in rows of 256 bytes; samd21.cpp runs the flash controller
+#define FLASH_BASE 0u
+#define FLASH_PAGE_SIZE 256u
+namespace verino::detail {
+bool samd21_flash(uint32_t at, const uint8_t* d);   // erase a row, or write 32 bytes
+}
 #else
 #include "vr_hal.h"
 #endif
@@ -54,6 +60,8 @@ constexpr unsigned kAlignBytes = 4;
 constexpr unsigned kAlignBytes = 4;
 #elif defined(VR_STM32_SERIES_G0) || defined(VR_STM32_SERIES_C0) || defined(VR_STM32_SERIES_L4) || defined(VR_STM32_SERIES_G4)
 constexpr unsigned kAlignBytes = 8;
+#elif defined(VR_BACKEND_SAMD21)
+constexpr unsigned kAlignBytes = 32;   // a row takes eight writes between two erases, no more (DS 36.10)
 #elif defined(VR_STM32_SERIES_H7)
 constexpr unsigned kAlignBytes = 32;
 #if VR_FLASH_SIZE != 0x200000
@@ -78,6 +86,11 @@ extern "C" uint32_t __etext, __data_start__, __data_end__;
 #define _sidata __etext
 #define _sdata __data_start__
 #define _edata __data_end__
+#elif defined(VR_BACKEND_SAMD21)   // Microchip's linker script
+extern "C" uint32_t _etext, _srelocate, _erelocate;
+#define _sidata _etext
+#define _sdata _srelocate
+#define _edata _erelocate
 #else
 extern "C" uint32_t _sidata, _sdata, _edata;   // end of the firmware image (STM32Cube linker scripts)
 #endif
@@ -354,6 +367,16 @@ struct Store {
     uint32_t w;
     memcpy(&w, p, 4);
     return numicro_flash(true, at, w) && word_at(at) == w;
+  }
+#elif defined(VR_BACKEND_SAMD21)
+  static bool erase(const Sector& s) {   // 6 ms a row, interrupts off
+    bool ok = true;
+    for (uint32_t p = s.base; ok && p < s.base + s.size; p += FLASH_PAGE_SIZE) ok = samd21_flash(p, nullptr);
+    if (!ok) log::error("settings: erasing flash at 0x%08x failed", unsigned(s.base));
+    return ok;
+  }
+  static bool program_unit(uint32_t at, const uint8_t* p) {   // 2.5 ms
+    return samd21_flash(at, p) && memcmp(reinterpret_cast<const void*>(at), p, kAlign) == 0;
   }
 #else
   // F7, H7: the data cache, if the application turned it on, still holds the old bytes.

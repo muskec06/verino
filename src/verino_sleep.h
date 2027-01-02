@@ -104,6 +104,20 @@ inline Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false) {
 #elif defined(VR_BACKEND_MCUX)
 #error "vr::sleep is not on the i.MX RT yet (it has no backend there)"
 
+#elif defined(VR_BACKEND_SAMD21)
+// SAM D21 (backends/samd21.cpp): both are STANDBY, the lowest mode of the chip, woken by the RTC or by the pin's level. The RTC counts the 32.768 kHz crystal;
+// in the first second after power-on, or on a board without one, the RC oscillator (off by up to 5 % at 3.3 V). Edges on other pins are not seen meanwhile; the
+// wake pin shares its interrupt line with others (Err::Busy when one of them has it, Err::Invalid on PA8, which has none). deep() restarts the chip afterwards,
+// as the other chips do. All RAM is retained, so VR_KEEP variables survive both; they are zero after power-on (an initial value written in the code is ignored).
+// deep() goes through the board's bootloader, which has RAM of its own: VR_KEEP is not checked behind one yet.
+#define VR_KEEP __attribute__((section(".noinit")))
+
+namespace verino::sleep {
+Wake reason();
+Err light(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+Err deep(uint32_t ms, PinId wake_pin = kNoPin, bool wake_level = false);
+}  // namespace verino::sleep
+
 #elif defined(VR_BACKEND_NUMICRO)
 // NuMicro M031/M032 (backends/numicro.cpp): both are the chip's Power-down mode, the lowest it has: every clock but the 38.4 kHz RC oscillator
 // stops. A timer on that oscillator wakes it (the first sleep takes one of the four vr::Timers; Err::Busy when none is left), or the pin's

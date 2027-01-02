@@ -1,0 +1,21 @@
+# Button example on the Arduino Zero (Renode): a button to GND on D2 (PA14), its interrupt from the port. Build first: pio run -e zero
+# A press (falling edge on PA14) toggles PA17; a release (rising edge) must not count.
+board:
+  name: zero-button
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PA14: 1}              # released
+  - expect: {uart: 'BTN ready', within: 2s}
+  - at: 1s
+    drive: {PA14: 0}              # press
+  - expect: {uart: 'BTN press 1 led on', within: 500ms, new: false}
+  - expect: {pin: {name: PA17, level: 1}, within: 100ms}
+  - at: 1.5s
+    drive: {PA14: 1}              # release: no new press
+  - at: 2s
+    drive: {PA14: 0}              # second press
+  - expect: {uart: 'BTN press 2 led off', within: 500ms, new: false}

@@ -22,6 +22,8 @@
   ADC, PWM, settings, watchdog and sleep; eight examples pass in Simora on `nrf52840_dk` with twins.
 - Nuvoton NuMicro M031/M032 (0037, proposed): `src/backends/numicro.cpp`, pins, `Uart`, `Timer`, `I2c`, `Spi`, W5500, analog, PWM, counters, settings, watchdog, sleep, FreeRTOS; `timer`, `button`, `gps`, `weather`, `buses`,
   `net_http`, `analog`, `stream`, `knob`, `settings`, `watchdog`, `sleep` and `rtos` pass in Simora on the NuMaker-M032SE with twins. Pin solver `tools/pins_numicro.py`. All drivers of `verino-drivers` but `ws2812` run there. Not tried on a board.
+- Microchip SAM D21 (0044, proposed): `src/backends/samd21.cpp`, everything but CAN; fifteen examples and `tests/dac_zero` pass in Simora on the Arduino Zero with twins. Pin solver `tools/pins_samd21.py`.
+  Not tried on a board.
 - C-66 ESP32-C3: every example that the chip can run passes in Simora's QEMU (riscv32) with twins, including
   BLE (NimBLE over UART HCI), ESP-NOW, MQTT, SNTP, link loss, OTA (after a QEMU cache fix in Simora) and sleep.
 - Pin solver role `input_pull` (ESP32 and STM32): an input that needs the pin's own pull resistor never lands on

@@ -19,6 +19,8 @@
 #include "nrf.h"
 #elif defined(VR_BACKEND_NUMICRO)
 #include "NuMicro.h"
+#elif defined(VR_BACKEND_SAMD21)
+#include "samd21g18a.h"
 #elif defined(USE_HAL_DRIVER) || defined(VR_MODE_IOC)
 #include "vr_hal.h"
 #if defined(STM32F1) || defined(STM32F4) || defined(STM32F7) || defined(STM32L4) || defined(STM32G4) || defined(STM32H7) || (defined(STM32G0) && defined(PWR_PVD_SUPPORT))
@@ -144,6 +146,35 @@ void pause() {   // on, the comparator would keep the flash controller from writ
   NRF_POWER->POFCON = 0;
 }
 void stop() { pause(); }
+
+#elif defined(VR_BACKEND_SAMD21)
+// BOD33: 1.437 V and 34 mV a step (data sheet table 36-23, typical; 1.5 to 3.3 V here). As a warning it no longer resets the chip below 1.7 V, as it does by
+// the factory's fuses; the power-on reset still does.
+uint32_t g_level;
+uint32_t pick(uint32_t mv) {
+  if (mv < 1500u) mv = 1500u;
+  g_level = (mv - 1437u + 33u) / 34u;
+  return g_level > 54u ? 0u : 1437u + g_level * 34u;
+}
+bool is_low() { return SYSCTRL_REGS->SYSCTRL_PCLKSR & SYSCTRL_PCLKSR_BOD33DET_Msk; }
+void arm(bool first) {
+  if (!first) return;   // it never stopped
+  const uint32_t set = SYSCTRL_BOD33_LEVEL(g_level) | SYSCTRL_BOD33_ACTION_INTERRUPT | SYSCTRL_BOD33_HYST_Msk | SYSCTRL_BOD33_RUNSTDBY_Msk;
+  SYSCTRL_REGS->SYSCTRL_BOD33 = set;
+  SYSCTRL_REGS->SYSCTRL_BOD33 = set | SYSCTRL_BOD33_ENABLE_Msk;
+  for (uint32_t n = 0; n < 1000u && !(SYSCTRL_REGS->SYSCTRL_PCLKSR & SYSCTRL_PCLKSR_B33SRDY_Msk); ++n) {
+  }
+  delay_us(10);
+  SYSCTRL_REGS->SYSCTRL_INTFLAG = SYSCTRL_INTFLAG_BOD33DET_Msk;
+  SYSCTRL_REGS->SYSCTRL_INTENSET = SYSCTRL_INTENSET_BOD33DET_Msk;
+  NVIC_SetPriority(SYSCTRL_IRQn, 2);
+  NVIC_EnableIRQ(SYSCTRL_IRQn);
+}
+void pause() {}
+void stop() {
+  NVIC_DisableIRQ(SYSCTRL_IRQn);
+  SYSCTRL_REGS->SYSCTRL_BOD33 = 0;
+}
 
 #elif defined(VR_BACKEND_NUMICRO)
 uint32_t g_level;
@@ -279,6 +310,11 @@ extern "C" void vr_power_irq() {
 extern "C" void vr_power_irq() {   // BODIF: through the level, down or up
   bodctl(0, SYS_BODCTL_BODIF_Msk);
   if (is_low()) fire();
+}
+#elif defined(VR_BACKEND_SAMD21)
+extern "C" void vr_power_irq() {
+  SYSCTRL_REGS->SYSCTRL_INTFLAG = SYSCTRL_INTFLAG_BOD33DET_Msk;
+  fire();
 }
 #elif defined(VR_POWER_PVD)
 extern "C" void vr_power_irq() {

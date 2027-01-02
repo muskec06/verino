@@ -28,11 +28,13 @@ void off();             // ESP32 family: ESP-IDF's detector as it was
 
 // The chip's interrupt handler belongs to the programs that include this header, and only to them: one copy, strong, over the start-up file's weak one.
 #if defined(VR_POWER_IMPL)
-#elif defined(USE_HAL_DRIVER) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO) || defined(VR_MODE_IOC)
+#elif defined(USE_HAL_DRIVER) || defined(VR_BACKEND_NRF52) || defined(VR_BACKEND_NUMICRO) || defined(VR_BACKEND_SAMD21) || defined(VR_MODE_IOC)
 #if defined(VR_BACKEND_NRF52)
 #define VR_POWER_IRQ "POWER_CLOCK_IRQHandler"
 #elif defined(VR_BACKEND_NUMICRO)
 #define VR_POWER_IRQ "BOD_IRQHandler"
+#elif defined(VR_BACKEND_SAMD21)
+#define VR_POWER_IRQ "SYSCTRL_Handler"
 #else
 #include "vr_hal.h"
 #if defined(STM32H7)

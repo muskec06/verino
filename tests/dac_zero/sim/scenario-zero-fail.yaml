@@ -1,0 +1,8 @@
+# Negative twin: expects the wave to stay below 1.5 V; must fail at step 2.
+board: {name: zero-dac, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'wave on PA2', within: 1s}
+  - at: 1.5s
+    expect: {dac: {pin: PA2, min: [0, 15], max: [1400, 1500]}, within: 1s}

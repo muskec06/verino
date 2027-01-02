@@ -1,0 +1,11 @@
+# Timer example on the Arduino Zero (Renode): TC3 at 1 kHz against millis() on SysTick. Build first: pio run -e zero
+board:
+  name: zero-timer
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: '1 kHz timer: (999|1000) ticks, millis: 1000', within: 2s}
+  - expect: {uart: '1 kHz timer: \d{4} ticks, millis: \d{4}', within: 2500ms}

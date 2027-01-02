@@ -1,0 +1,8 @@
+# vr::AnalogOut on the Arduino Zero (Renode): a 1 Hz triangle on PA2, over the whole supply. Build first: pio run -e zero
+board: {name: zero-dac, engine: renode, platform: "samd21:ATSAMD21G18A", uart: sercom5}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 5s
+steps:
+  - expect: {uart: 'wave on PA2', within: 1s}
+  - at: 1.5s
+    expect: {dac: {pin: PA2, min: [0, 15], max: [3285, 3300]}, within: 1s}   # 0 and 255 of 255 are 0 and 1023 of 1024 steps of the supply

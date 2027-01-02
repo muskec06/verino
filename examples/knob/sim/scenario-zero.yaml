@@ -1,0 +1,52 @@
+# Knob example on an Arduino Zero (Renode). Build first: pio run -e zero
+# Five falling edges on the pulse pin are counted by interrupts; the encoder (quadrature on two pins, 4 counts per detent) moves the
+# LED brightness by 5 % per detent (the log shows the detent; the LED pin is measured too).
+board:
+  name: zero-knob
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 10s
+steps:
+  - drive: {PA14: 1, PA9: 1, PA20: 1}                 # idle: pull-ups hold every line high
+  - expect: {uart: 'pulses: 0 total', within: 2s}
+  - at: 3.00s
+    drive: {PA20: 0}
+  - at: 3.02s
+    drive: {PA20: 1}
+  - at: 3.10s
+    drive: {PA20: 0}
+  - at: 3.12s
+    drive: {PA20: 1}
+  - at: 3.20s
+    drive: {PA20: 0}
+  - at: 3.22s
+    drive: {PA20: 1}
+  - at: 3.30s
+    drive: {PA20: 0}
+  - at: 3.32s
+    drive: {PA20: 1}
+  - at: 3.40s
+    drive: {PA20: 0}
+  - at: 3.42s
+    drive: {PA20: 1}
+  - expect: {uart: 'pulses: 5 total', within: 3s}
+  - at: 5.50s
+    drive: {PA14: 0, PA9: 1}
+  - at: 5.52s
+    drive: {PA14: 0, PA9: 0}
+  - at: 5.54s
+    drive: {PA14: 1, PA9: 0}
+  - at: 5.56s
+    drive: {PA14: 1, PA9: 1}
+  - at: 5.58s
+    drive: {PA14: 0, PA9: 1}
+  - at: 5.60s
+    drive: {PA14: 0, PA9: 0}
+  - at: 5.62s
+    drive: {PA14: 1, PA9: 0}
+  - at: 5.64s
+    drive: {PA14: 1, PA9: 1}
+  - expect: {uart: 'knob: 2 / 20', within: 1s, new: false}
+  - expect: {pwm: {pin: PA17, duty: [9.5, 10.5], hz: [990, 1010]}, within: 500ms}   # 2 detents x 5 %, 1 kHz

@@ -27,6 +27,10 @@ volatile bool g_changed = false;
 // NuMaker-M032SE, Arduino header: SCK D13 (PA2), MISO D12 (PA1), MOSI D11 (PA0), CS D10 (PA3).
 vr::Spi spi{{0, 2, 0, 1}};
 constexpr vr::PinId kEthCs = 3;
+#elif defined(VR_BACKEND_SAMD21)
+// Arduino Zero, ICSP connector: SCK PB11, MISO PA12, MOSI PB10; CS D10 (PA18).
+vr::Spi spi{{4, 43, 42, 12}};
+constexpr vr::PinId kEthCs = 18;
 #elif VR_NET_W5500
 // W5500 module: SCK PA5, MISO PA6, MOSI PA7, CS PA4 (BlackPill). No reset pin wired.
 vr::Spi spi{{1, 0 * 16 + 5, 0 * 16 + 7, 0 * 16 + 6}};

@@ -1,0 +1,19 @@
+# RTOS example on zero (Renode) with a W25Q32 flash model. Build first: pio run -e zero
+# The press goes interrupt -> queue -> main task; the reader task reads the flash status every 250 ms.
+board:
+  name: zero-rtos
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+  parts:
+    - {name: flash, model: w25q32, bus: sercom4, cs: PA18}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 5s
+steps:
+  - drive: {PA14: 1}                       # released
+  - expect: {uart: 'RTOS ready', within: 2s}
+  - at: 2s
+    drive: {PA14: 0}                       # press
+  - expect: {uart: 'RTOS press at \d+ ms, flash id ef4016, status reads [4-9]', within: 200ms, new: false}
+  - expect: {spi: {device: flash, write: [0x05]}}
+  - expect: {pin: {name: PA17, edge: rising}, within: 1s}

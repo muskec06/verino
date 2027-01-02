@@ -17,6 +17,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
   that does not run on the board, and ends `pins.h` with the app's objects as comments to copy (docs/changes/0039). A pin written under `pins:` stays.
 - `tools/drivers.py needs`: a driver's `library.json` names the parts of Verino that it uses (`uses`, read from the source) and the pins that it takes (`pins`); `check` holds both
   against the source, `info` shows them (docs/changes/0038).
+- Microchip SAM D21, Arduino Zero (docs/changes/0044): `Pin` with interrupts, `Uart`, `I2c`, `Spi`, `vr::net` on a W5500, `AnalogIn`, `AnalogStream`, `AnalogOut`, `Pwm`, `Counter`, `Encoder`, `Timer`, `Settings`,
+  `power`, watchdog, sleep, FreeRTOS. `platform = atmelsam`, `board = zero`, no framework. `tools/pins.py` solves a brief for the board. Checked in Simora, not on a board.
 - Nuvoton NuMicro M031/M032 (docs/changes/0037): `Pin` with interrupts, `Uart`, `I2c`, `Spi`, `AnalogIn`, `AnalogStream`, `Pwm`, `Counter`, `Encoder`, `Timer`, `vr::net` on a W5500, `Settings`, watchdog, sleep, FreeRTOS, delays and logging on the NuMaker-M032SE, with a PlatformIO platform
   of our own in `tools/platformio/numicro`. `tools/pins.py` solves a brief for the board; every driver of `verino-drivers` but `ws2812` runs on it. Checked in Simora, not on a board.
 - i.MX RT: `vr::micros()` and `vr::millis()` stay right while interrupts are off for more than 1 ms (`vr::NoIrq`), as on STM32; a DHT sensor is read there now. The first call

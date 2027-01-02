@@ -1,0 +1,15 @@
+# Must fail (negative twin): the signal never reaches 3 V.
+# Stream example on an Arduino Zero (Renode, a timer starts the ADC through the event system and the DMA reads it into a ring). Build first: pio run -e zero
+# PA2 is sampled at 20 kHz: the log counts the samples of the last second and shows min, max and mean of the signal.
+board:
+  name: zero-stream
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+firmware: ../.pio/build/zero/firmware.elf
+steps:
+  - analog: {PA2: 1.65}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 1650 \.\. 1650 mV, mean 1650 mV', within: 3s}
+  - at: 3s
+    analog: {PA2: 2.5}
+  - expect: {uart: '(19[5-9]\d\d|20[0-4]\d\d) samples/s, 2\d\d\d \.\. 2[45]\d\d mV, mean 30\d\d mV', within: 2.5s}

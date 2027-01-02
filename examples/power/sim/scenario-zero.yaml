@@ -1,0 +1,24 @@
+# The supply falls: below 2.42 V, this chip's level for the 2.4 V asked for, the load goes off and the count is written. It recovers, the meter goes on and
+# warns again at the next fall; then the supply goes, and the next start has the count. Build first: pio run -e zero
+board: {name: zero-power, engine: renode, platform: 'samd21:ATSAMD21G18A', uart: sercom5}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 12s
+steps:
+  - expect: {uart: 'METER start after power-on, count 0, warns at 2423 mV', within: 1s}
+  - at: 2s
+    supply: 2.45                                   # above the level: nothing
+  - expect: {uart: 'METER low', absent: true, within: 300ms}
+  - expect: {pin: {name: PA20, level: 1}}
+  - supply: 2.4
+  - expect: {pin: {name: PA20, level: 0}, within: 5ms}
+  - expect: {uart: 'METER low, (1[89]\d|2[0-3]\d) saved', within: 50ms, new: false}
+  - at: 4s
+    supply: 3.3
+  - expect: {uart: 'METER supply back', within: 1100ms}
+  - at: 6s
+    supply: 2.4
+  - expect: {uart: 'METER low, (5[4-9]\d|60\d) saved', within: 50ms}
+  - at: 6.1s
+    power: cycle
+  - supply: 3.3
+  - expect: {uart: 'METER start after (power-on|brownout), count (5[4-9]\d|60\d),', within: 1s}

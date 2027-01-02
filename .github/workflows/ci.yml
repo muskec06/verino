@@ -149,6 +149,23 @@ jobs:
           - {project: tests/short_names, env: blackpill_f411ce}       # `using namespace vr;` in an application
           - {project: tests/short_names, env: esp32dev}
           - {project: tests/short_names, env: numaker_m032se}
+          - {project: tests/short_names, env: zero}
+          - {project: tests/dac_zero, env: zero}
+          - {project: examples/timer, env: zero}
+          - {project: examples/button, env: zero}
+          - {project: examples/gps, env: zero}
+          - {project: examples/weather, env: zero}
+          - {project: examples/buses, env: zero}
+          - {project: examples/net_http, env: zero}
+          - {project: examples/analog, env: zero}
+          - {project: examples/stream, env: zero}
+          - {project: examples/knob, env: zero}
+          - {project: examples/settings, env: zero}
+          - {project: examples/watchdog, env: zero}
+          - {project: examples/sleep, env: zero}
+          - {project: examples/rtos, env: zero}
+          - {project: examples/power, env: zero}
+          - {project: examples/modbus, env: zero}
           - {project: examples/partition, env: esp32c3}
           - {project: examples/power, env: nucleo_g071rb}
           - {project: examples/power, env: nrf52840_dk}

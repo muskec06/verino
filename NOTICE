@@ -28,3 +28,7 @@ Files: src/third_party/freertos/ except FreeRTOSConfig.h and portmacro.h, which 
 This product includes register headers, a startup file and a linker script of the NuMicro M031 series (https://github.com/OpenNuvoton/m031bsp),
 Copyright 2023 Nuvoton Technology Corp., licensed under the Apache License 2.0, and Arm's CMSIS Core headers, Apache License 2.0.
 Files: chipdata/nuvoton/ (origin and commit in its README.md); src/backends/numicro_pins.h is generated from them.
+
+This product includes register headers, a startup file and a linker script of the SAM D21 (Microchip.SAMD21_DFP 3.9.287, https://packs.download.microchip.com/),
+Copyright (c) 2026 Microchip Technology Inc., licensed under the Apache License 2.0, and Arm's CMSIS Core headers, Apache License 2.0.
+Files: chipdata/microchip/ (origin in its README.md); src/backends/samd21_pins.h is generated from them.

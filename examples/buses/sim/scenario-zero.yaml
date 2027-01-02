@@ -1,0 +1,23 @@
+# Buses example on the Arduino Zero (Renode): a W25Q32 flash on SERCOM4 (CS PA18) and Simora's GPS service on SERCOM0. Build first: pio run -e zero
+# The app reads the flash's JEDEC id, sends a PMTK command to the GPS and logs the GGA sentences it reads back.
+board:
+  name: zero-buses
+  engine: renode
+  platform: "samd21:ATSAMD21G18A"
+  uart: sercom5
+  parts:
+    - {name: flash, model: w25q32, bus: sercom4, cs: PA18}
+firmware: ../.pio/build/zero/firmware.elf
+timeout: 8s
+services:
+  gps:
+    uart: sercom0
+    fix: {lat: 41.0082, lon: 28.9784, alt: 40.0, sats: 8}
+steps:
+  - expect: {uart: 'flash JEDEC id ef 40 16', within: 3s}
+  - expect: {gps: {received: '^\$PMTK220,1000\*1F'}, within: 2s, new: false}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,4100\.4920,N,02858\.7040,E,1,08,0\.9,40\.0,M', within: 3s}
+  - at: 3s
+    gps: {lat: 39.93, lon: 32.86}
+  - expect: {uart: '\$GPGGA,\d{6}\.00,3955\.8000,N,03251\.6000,E', within: 3s}
+  - expect: {uart: '[1-9]\d* sentences', within: 6s}
