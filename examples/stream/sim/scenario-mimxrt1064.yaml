@@ -7,7 +7,6 @@ board:
   engine: renode
   platform: platforms/boards/mimxrt1064_evk.repl
   uart: lpuart1
-  pit_hz: 24000000        # the backend's VR_MCUX_PIT_HZ (assumed PERCLK)
 firmware: ../.pio/build/mimxrt1064_evk/firmware.elf
 timeout: 8s
 steps:

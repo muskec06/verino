@@ -4,7 +4,7 @@
 // pad that does not carry the signal. Simulator-first: the clock tree, the baud divider and the boot header are not done
 // yet, so the build is meant for Simora (Renode, RAM link) until the hardware check of C-65 step 7.
 // Build flags: VR_MCUX_SYSTICK_HZ (the clock SysTick counts at; Renode fixes it at 72 MHz) and VR_MCUX_GPT_HZ
-// (the clock the GPT counts at). Apache-2.0.
+// and VR_MCUX_PIT_HZ (PERCLK, which the GPTs and the PIT count; 24 MHz, set by this file unless one of the two says another). Apache-2.0.
 #if defined(VR_BACKEND_MCUX)
 #include "verino.h"
 #include "clock64.h"
@@ -23,6 +23,9 @@
 #endif
 #ifndef VR_MCUX_GPT_HZ
 #define VR_MCUX_GPT_HZ 24000000u
+#endif
+#ifndef VR_MCUX_PIT_HZ
+#define VR_MCUX_PIT_HZ 24000000u
 #endif
 #ifndef VR_LOG_UART_PORT
 #define VR_LOG_UART_PORT 1
@@ -301,6 +304,15 @@ void timer_isr(uint8_t i) {
 }
 }  // namespace
 
+// PERCLK from the crystal, undivided (RT1064 header, CCM_CSCMR1): what the boot ROM leaves is not relied on. A build that names another
+// rate has set the clock itself.
+static void perclk_24m() {
+#if VR_MCUX_GPT_HZ == 24000000u && VR_MCUX_PIT_HZ == 24000000u
+  const uint32_t want = (CCM->CSCMR1 & ~(CCM_CSCMR1_PERCLK_PODF_MASK | CCM_CSCMR1_PERCLK_CLK_SEL_MASK)) | CCM_CSCMR1_PERCLK_CLK_SEL(1);
+  if (CCM->CSCMR1 != want) CCM->CSCMR1 = want;
+#endif
+}
+
 Err Timer::begin() {
   if (unit_ != 0xFF) return Err::Ok;
   if (hz_ == 0 || hz_ > VR_MCUX_GPT_HZ / 2u) return Err::Invalid;
@@ -309,6 +321,7 @@ Err Timer::begin() {
   TimerSlot& t = g_timer[unit_];
   t.cb = cb_;
   t.ctx = ctx_;
+  perclk_24m();
   t.gpt->CR = 0;
   t.gpt->PR = 0;
   t.period = VR_MCUX_GPT_HZ / hz_;
@@ -492,14 +505,11 @@ std::optional<uint16_t> AnalogIn::read_mv() {
 // previous tick (COCO0 set) and starts the next one, so it never waits for the ADC. One stream at a time; the
 // stream owns its ADC unit's HC0, so an AnalogIn on the same unit reads while streaming are not allowed.
 // Not ADC_ETC/XBAR/eDMA (hardware-triggered, no interrupt per sample): Renode has none of them, and at 20 kHz
-// the interrupt costs a few percent of a 600 MHz Cortex-M7. The PIT counts PERCLK_CLK_ROOT, assumed to be
-// VR_MCUX_PIT_HZ (default 24 MHz) because the clock tree is not set up yet (C-65); its clock gate CCGR1 CG6
+// the interrupt costs a few percent of a 600 MHz Cortex-M7. The PIT counts PERCLK_CLK_ROOT,
+// VR_MCUX_PIT_HZ (24 MHz, perclk_24m()); its clock gate CCGR1 CG6
 // is from the SDK's fsl_clock.h (kCLOCK_Pit). NOT checked on a real board.
 #ifndef VR_ANALOG_STREAM_SAMPLES
 #define VR_ANALOG_STREAM_SAMPLES 256
-#endif
-#ifndef VR_MCUX_PIT_HZ
-#define VR_MCUX_PIT_HZ 24000000u
 #endif
 namespace {
 struct StreamState {
@@ -538,6 +548,7 @@ Err AnalogStream::begin() {
   g_stream.channel = ch;
   g_stream.head = 0;
   g_stream.adc = adc_base(unit);
+  perclk_24m();
   CCM->CCGR1 |= CCM_CCGR1_CG6_MASK;   // PIT clock gate (kCLOCK_Pit)
   PIT->MCR = 0;                        // module on (MDIS = 0), timers run in debug halt too (FRZ = 0)
   PIT->CHANNEL[0].TCTRL = 0;
