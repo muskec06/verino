@@ -21,6 +21,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
   `power`, watchdog, sleep, FreeRTOS. `platform = atmelsam`, `board = zero`, no framework. `tools/pins.py` solves a brief for the board. Checked in Simora, not on a board.
 - Nuvoton NuMicro M031/M032 (docs/changes/0037): `Pin` with interrupts, `Uart`, `I2c`, `Spi`, `AnalogIn`, `AnalogStream`, `Pwm`, `Counter`, `Encoder`, `Timer`, `vr::net` on a W5500, `Settings`, watchdog, sleep, FreeRTOS, delays and logging on the NuMaker-M032SE, with a PlatformIO platform
   of our own in `tools/platformio/numicro`. `tools/pins.py` solves a brief for the board; every driver of `verino-drivers` but `ws2812` runs on it. Checked in Simora, not on a board.
+- i.MX RT: the log console sets its rate, 115200 baud. It was left at the reset's 1.25 Mbaud: a terminal would have shown nothing readable. Found by Simora's LPUART model; no board has run it yet.
 - i.MX RT: `vr::micros()` and `vr::millis()` stay right while interrupts are off for more than 1 ms (`vr::NoIrq`), as on STM32; a DHT sensor is read there now. The first call
   no longer counts 1 ms too many, which sent `micros()` back at the first tick (an HC-SR04 read in `begin()` was "missing").
 - Template, examples and `tools/ioc.py` name the version of every PlatformIO platform (docs/changes/0036); projects that exist keep their line.

@@ -342,6 +342,9 @@ struct Ring {
 };
 Ring g_rings[9];
 bool g_uart_open[9];
+uint32_t lpuart_baud(uint32_t was, uint32_t sbr) {
+  return (was & ~(LPUART_BAUD_SBR_MASK | LPUART_BAUD_OSR_MASK)) | LPUART_BAUD_SBR(sbr) | LPUART_BAUD_OSR(15);
+}
 }  // namespace
 
 void uart_isr(uint8_t n) {
@@ -366,7 +369,7 @@ Err Uart::begin() {
   if (Err e = pad_route(kUartPads, "LPUART", "TX", sig, bus_.tx, kPadPlain); e != Err::Ok) return e;
   if (Err e = pad_route(kUartPads, "LPUART", "RX", sig | 1u, bus_.rx, kPadUp); e != Err::Ok) return e;
   u->CTRL = 0;
-  u->BAUD = (u->BAUD & ~(LPUART_BAUD_SBR_MASK | LPUART_BAUD_OSR_MASK)) | LPUART_BAUD_SBR(sbr) | LPUART_BAUD_OSR(15);
+  u->BAUD = lpuart_baud(u->BAUD, sbr);
   u->CTRL = LPUART_CTRL_TE_MASK | (bus_.rx != kNoPin ? (LPUART_CTRL_RE_MASK | LPUART_CTRL_RIE_MASK) : 0u);
   if (bus_.rx != kNoPin) {
     IRQn_Type irq = IRQn_Type(LPUART1_IRQn + bus_.port - 1);
@@ -1103,6 +1106,8 @@ void log_raw(const char* s, size_t n) { log_write(s, n); }   // Arduino layer: S
 void system_init() {
   pad_route(kUartPads, "LPUART", "TX", VR_LOG_UART_PORT << 4, VR_LOG_TX_PIN, kPadPlain);
   LPUART_Type* u = kUarts[VR_LOG_UART_PORT];
+  u->CTRL = 0;
+  u->BAUD = lpuart_baud(u->BAUD, (VR_MCUX_UART_CLK_HZ + 8u * 115200u) / (16u * 115200u));
   u->CTRL = LPUART_CTRL_TE_MASK | LPUART_CTRL_RE_MASK;
   SysTick->LOAD = kReload;
   SysTick->VAL = 0;
